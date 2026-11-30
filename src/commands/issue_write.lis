@@ -568,7 +568,8 @@ fn delete_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError>
   let p = input.parsed
   let id = p.first()
   // Deleting by inferred branch is too dangerous; the ID must be explicit.
-  if id == "" { return Err(flags.usage_error("usage: lll issue delete KEY-123 [--yes] [--force]")) }
+  if id == "" { return Err(flags.usage_error("usage: lll issue delete KEY-123 [--yes] [--force [--reason \"why\"]]")) }
+  let reason = strings.TrimSpace(forced_reason(p, p.given("--force"), "deleting an issue that has an open ask")?)
 
   let issue = records.fetch_issue(ctx, id)?
   let label = f"{issue.expand.team.key}-{issue.number}"
@@ -586,6 +587,16 @@ fn delete_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError>
       return Err(pb.fail(pb.ErrorKind.Refused, f"{label} is claimed by {holder}; 'lll issue delete {label} --force' releases the claim and deletes it"))
     }
   }
+  // LLL-856: the server refuses to delete an issue that has an open ask,
+  // because the question would go with it. --force --reason closes the ask
+  // unanswered in the delete. Checked here, before the claim is released,
+  // so a refusal leaves the claim alone; the server checks again.
+  let asks = issue.open_asks()
+  if !asks.is_empty() && reason == "" {
+    let questions = strings.Join(asks.map(|a| f"\"{a.question}\""), ", ")
+    let unless = if p.given("--force") { "forcing the delete over an open ask needs a reason; " } else { "" }
+    return Err(pb.fail(pb.ErrorKind.Refused, f"{label} has {asks.length()} open ask(s): {questions}; {unless}'lll issue answer {label} \"...\"' answers it; 'lll issue delete {label} --force --reason \"why\"' deletes it anyway, closing the ask unanswered"))
+  }
   if !p.given("--yes") && !confirmed(f"delete {label}?") {
     // D6: --force never skips the confirmation. A script that used it to
     // (before 1.0) is told which flag does.
@@ -599,10 +610,16 @@ fn delete_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError>
     let by = writes.ClaimAs { caller: pb.Caller.Process, agent, force: true, reason: "deleting the issue" }
     let _ = writes.release_claim(ctx, issue.id, h.id, by).map_err(|e| e.with_message(f"{label}: {e.message}"))?
   }
-  writes.delete_issue(ctx, issue.id).map_err(|e| {
+  let deleted = if asks.is_empty() { writes.delete_issue(ctx, issue.id) } else { writes.delete_issue_over_asks(ctx, issue.id, agent_label(ctx, p)?, reason) }
+  deleted.map_err(|e| {
     if held.is_some() { e.with_message(f"{e.message}\nthe claim on {label} was released, but the issue was not deleted") } else { e }
   })?
-  Ok(output.line(f"Deleted {label}"))
+  let mut out = output.line(f"Deleted {label}")
+  if !asks.is_empty() {
+    let questions = strings.Join(asks.map(|a| f"\"{a.question}\""), ", ")
+    out = out.line(f"Forced past {asks.length()} open ask(s), closed unanswered and deleted with the issue: {questions}")
+  }
+  Ok(out)
 }
 
 fn comment(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {

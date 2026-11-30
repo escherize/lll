@@ -107,7 +107,9 @@ func prepareProjectCascade(app core.App, auth *core.Record, id string) (cascadeP
 						}
 						allowed := target == "projects" && source.Name == "issues" && inside[record.Id]
 						if target == "issues" {
-							allowed = source.Name == "comments" || source.Name == "favorites" || source.Name == "asks" || source.Name == "issues" && inside[record.Id]
+							// An open ask blocks, as a claim does (LLL-856): the
+							// question would go with the issue. A closed one goes.
+							allowed = source.Name == "comments" || source.Name == "favorites" || source.Name == "asks" && record.GetString("status") != askOpen || source.Name == "issues" && inside[record.Id]
 						}
 						if !allowed {
 							blocked[source.Name+"."+field.GetName()]++

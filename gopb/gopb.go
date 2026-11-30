@@ -99,6 +99,7 @@ func Serve(dataDir, addr, adminEmail, adminPassword, version, allowedOriginsSpec
 	registerArchivedTeamGuard(app)
 	registerAssigneeTeamGuard(app)
 	registerClaimedIssueDeleteGuard(app)
+	registerOpenAskDeleteGuard(app)
 	registerSystemCommentGuard(app)
 	registerIssueNumbering(app)
 	registerClaimEventActors(app)
