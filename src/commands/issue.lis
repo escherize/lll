@@ -683,7 +683,7 @@ pub fn issue_commands() -> Slice<flags.Command> {
       spec: issue_evidence_spec(),
       page: issue_evidence_page(),
       positional: "[KEY-123]",
-      example: "lll issue evidence DEMO-4 --command \"mise run test\" --exit-code 0 --artifact test.log",
+      example: "lll issue evidence DEMO-4 --command \"make test\" --exit-code 0 --agent worker-1",
       run: evidence,
       ..,
     },
