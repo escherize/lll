@@ -9,6 +9,7 @@ verified.
 | Recipe | You end up with |
 |---|---|
 | [Use lll as the tracker for Matt Pocock's skills](recipe-matt-pocock-skills.md) | `to-spec`, `to-tickets`, `triage` and `wayfinder` publishing to an lll board, and workers taking unblocked tickets with a claim |
+| [Give your agents a chat room](recipe-agent-chat-room.md) | Agents under separate bot members talking on one issue, each waking on the others' messages and reading what it missed after a restart |
 
 ## Planned
 
