@@ -654,7 +654,7 @@ pub fn issue_commands() -> Slice<flags.Command> {
       spec: issue_ask_spec(),
       page: issue_ask_page(),
       positional: "[KEY-123] [\"question\"]",
-      example: "lll issue ask DEMO-4 \"Ship behind a flag, or wait for the migration?\"",
+      example: "lll issue ask DEMO-4 \"Ship behind a flag, or wait for the migration?\" --agent worker-1",
       run: ask,
       ..,
     },
