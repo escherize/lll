@@ -42,11 +42,9 @@ async page => {
     if (!(await empty.text()).includes('answer is required')) throw new Error('empty answer accepted');
 
     await answer.fill('Ship behind the flag.');
-    for (const width of [1280, 390]) {
-      await page.setViewportSize({width, height: 1000});
-      await page.screenshot({path: `/tmp/lll-837-ask-${width}.png`, fullPage: true});
-      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('ask block overflow');
-    }
+    // The viewport is left alone: the session is shared with later drivers.
+    await page.screenshot({path: '/tmp/lll-837-ask.png', fullPage: true});
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('ask block overflow');
     await board.screenshot({path: '/tmp/lll-837-board.png'});
     const askID = await asks.locator('input[name=ask]').inputValue();
     await asks.locator('button[type=submit]').click();
