@@ -71,7 +71,7 @@ pub fn fetch_issue_record(ctx: pb.Client, id: string) -> Result<string, pb.CliEr
   // blocked_by.team: a blocker's key is ITS team's key, not this issue's
   // (LLL-674).
   ctx.get(
-    f"/api/collections/issues/records/{item.id}?expand=team,assignee,labels,project,blocked_by,blocked_by.team,creator,{asks_expand()}",
+    f"/api/collections/issues/records/{item.id}?expand=team,assignee,labels,project,blocked_by,blocked_by.team,creator,{asks_expand()},{evidence_expand()}",
   )
 }
 

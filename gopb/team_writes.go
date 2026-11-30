@@ -35,13 +35,13 @@ import (
 // relate to teams or issues and are left out, each on purpose, are listed
 // with the reason in scripts/test_archived_guard.py, which fails when a
 // new one appears in the schema unclassified.
-var archivedGuarded = []string{"issues", "comments", "claims", "asks", "docs", "labels", "projects", "webhooks"}
+var archivedGuarded = []string{"issues", "comments", "claims", "asks", "evidence", "docs", "labels", "projects", "webhooks"}
 
 // recordTeam is the id of the team record belongs to, "" when it has none
 // or its issue no longer exists.
 func recordTeam(app core.App, record *core.Record) string {
 	switch record.Collection().Name {
-	case "comments", "claims", "asks":
+	case "comments", "claims", "asks", "evidence":
 		issue, err := app.FindRecordById("issues", record.GetString("issue"))
 		if err != nil {
 			return ""

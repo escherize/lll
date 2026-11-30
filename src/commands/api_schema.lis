@@ -47,7 +47,7 @@ Rules: list @request.auth.id != \"\" && (@request.auth.scope = \"all\" || @reque
 | field | type | required | notes |
 |-------|------|----------|-------|
 | seq | number | yes |  |
-| collection | select | yes | values: issues, comments, claims, asks |
+| collection | select | yes | values: issues, comments, claims, asks, evidence |
 | record | text | yes |  |
 | action | select | yes | values: create, update, delete |
 | team | text |  |  |
@@ -113,6 +113,21 @@ Rules: list @request.auth.id != \"\" && (@request.auth.scope = \"all\" || @reque
 | confidence_note | text |  |  |
 | author | relation |  | relation to members |
 | last_editor | relation |  | relation to members |
+
+## evidence (base)
+
+Rules: list @request.auth.id != \"\" && (@request.auth.scope = \"all\" || @request.auth.teams.id ?= issue.team) && (@request.auth.owner = \"\" || @request.auth.owner.scope = \"all\" || @request.auth.owner.teams.id ?= issue.team) view @request.auth.id != \"\" && (@request.auth.scope = \"all\" || @request.auth.teams.id ?= issue.team) && (@request.auth.owner = \"\" || @request.auth.owner.scope = \"all\" || @request.auth.owner.teams.id ?= issue.team) create (superuser only) update (superuser only) delete (superuser only)
+
+| field | type | required | notes |
+|-------|------|----------|-------|
+| issue | relation | yes | relation to issues |
+| command | text | yes |  |
+| exit_code | number |  |  |
+| artifact | file |  |  |
+| member | relation |  | relation to members |
+| member_name | text |  |  |
+| agent | text |  |  |
+| created | autodate |  | set on create |
 
 ## favorites (base)
 
