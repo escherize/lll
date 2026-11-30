@@ -70,6 +70,12 @@ pass `--force --reason "why"` to `lll issue close` or
 `--force` without `--reason` is refused there. The command prints what it
 forced past: open asks, open descendants, or both.
 
+Deleting an issue with an open ask is refused the same way.
+`lll issue delete APP-1 --force --reason "why"` deletes it anyway and closes
+the ask unanswered first, so the audit log (`lll activity`) keeps the ask
+closing and the delete. The reason is required and not stored: a comment
+would be deleted with the issue.
+
 ## Break work into subtasks
 
 An issue can have one parent and children of its own. For example:
@@ -218,9 +224,9 @@ lll project delete NAME --cascade --if-preview REVISION --yes --json
 ```
 
 Use the preview's `revision` in the second command. A changed issue, comment or
-reference invalidates it. Execution is atomic and refuses claims or external
-references (including children, blockers, linked docs and webhook filters);
-release or detach those first. Preview performs no writes and works for
+reference invalidates it. Execution is atomic and refuses claims, open asks
+or external references (including children, blockers, linked docs and webhook
+filters); release, answer or detach those first. Preview performs no writes and works for
 read-only members who can see the project. Without `--if-preview`, execution
 still checks its fresh preview again inside the delete transaction. Terminal
 confirmation goes to stderr; scripts do not prompt. Older servers refuse the

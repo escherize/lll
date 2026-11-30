@@ -105,7 +105,7 @@ fn project_cascade(
     }
     for blocker in blockers {
       lines = lines.append(
-        f"Blocked: {blocker.count} {blocker.kind} reference(s); release or detach them first",
+        f"Blocked: {blocker.count} {blocker.kind} reference(s); release, answer or detach them first",
       )
     }
     lines = lines.append(f"Preview: {preview.revision}")
@@ -114,7 +114,7 @@ fn project_cascade(
   if !blockers.is_empty() {
     return Err(pb.fail(
       pb.ErrorKind.Refused,
-      "project has claims or external references; use --cascade --dry-run to inspect, then release or detach them",
+      "project has claims, open asks or external references; use --cascade --dry-run to inspect, then release, answer or detach them",
     ))
   }
   let accepted = cascade_confirm(

@@ -1,10 +1,14 @@
 package gopb
 
 import (
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/router"
 )
@@ -406,4 +410,152 @@ func TestForcedFinishCommentNamesOverriddenDescendants(t *testing.T) {
 	}
 	assertComments(t, app, issueID, beta+": Beta forced this issue to done with an open ask unanswered:\n\n- \"Ship behind a flag?\"\n\n"+
 		"The same force also overrode 1 open descendant(s), left unchanged.\n\nReason: superseded")
+}
+
+// askDeleteHTTP is askFixture with the delete guard bound as Serve binds it,
+// and the records API in front of it: DELETE the issue as a superuser under
+// the agent label "desk", and get the status and the decoded body.
+func askDeleteHTTP(t *testing.T) (core.App, string, string, string, func(query string) (int, map[string]any)) {
+	t.Helper()
+	app, issueID, alpha, beta := askFixture(t)
+	registerOpenAskDeleteGuard(app)
+	supers, err := app.FindCachedCollectionByNameOrId(core.CollectionNameSuperusers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	su := core.NewRecord(supers)
+	su.SetEmail("su@example.test")
+	su.SetPassword("password123")
+	if err := app.Save(su); err != nil {
+		t.Fatal(err)
+	}
+	token, err := su.NewAuthToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux, err := routes.BuildMux()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app, issueID, alpha, beta, func(query string) (int, map[string]any) {
+		req := httptest.NewRequest(http.MethodDelete, "/api/collections/issues/records/"+issueID+query, nil)
+		req.Header.Set("Authorization", token)
+		req.Header.Set(agentHeader, "desk")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		var body map[string]any
+		if rec.Body.Len() > 0 {
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return rec.Code, body
+	}
+}
+
+// LLL-856: deleting an issue over an open ask is refused, naming the
+// question, and deletes nothing; force alone is refused too, as on a finish.
+func TestDeletingIsRefusedWithAnOpenAsk(t *testing.T) {
+	app, issueID, alpha, _, del := askDeleteHTTP(t)
+	ask, err := openAsk(app, issueID, "Ship behind\n a flag?", "", releaser{memberID: alpha})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(auditRows(t, app))
+	for query, want := range map[string]string{"": "answer first", "?force=true": "needs a reason", "?force=true&reason=%20": "needs a reason"} {
+		code, body := del(query)
+		data, _ := body["data"].(map[string]any)
+		message, _ := body["message"].(string)
+		if code != http.StatusConflict || data["code"] != "open_asks" || !strings.Contains(message, `"Ship behind a flag?"`) || !strings.Contains(message, want) {
+			t.Fatalf("delete%s with an open ask: %d %v", query, code, body)
+		}
+	}
+	if _, err := app.FindRecordById("issues", issueID); err != nil {
+		t.Fatal("a refused delete removed the issue")
+	}
+	stored, err := app.FindRecordById("asks", ask.Id)
+	if err != nil || stored.GetString("status") != askOpen {
+		t.Fatalf("a refused delete changed the ask: %v %v", stored, err)
+	}
+	if rows := auditRows(t, app)[before:]; len(rows) != 0 {
+		t.Fatalf("a refused delete wrote audit rows: %+v", rows)
+	}
+}
+
+// A forced delete with a reason closes each open ask unanswered and deletes
+// the issue in one transaction. The audit log keeps the ask closing under
+// whoever forced it, the question in the ask's own delete row, and the
+// issue's delete, so the question outlives the issue.
+func TestForcedDeleteClosesAsksUnansweredAndIsAudited(t *testing.T) {
+	app, issueID, alpha, _, del := askDeleteHTTP(t)
+	ask, err := openAsk(app, issueID, "Ship behind a flag?", "", releaser{memberID: alpha, agent: "wt-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(auditRows(t, app))
+	if code, body := del("?force=true&reason=obsolete"); code != http.StatusNoContent {
+		t.Fatalf("forced delete: %d %v", code, body)
+	}
+	if _, err := app.FindRecordById("issues", issueID); err == nil {
+		t.Fatal("the forced delete left the issue")
+	}
+	if _, err := app.FindRecordById("asks", ask.Id); err == nil {
+		t.Fatal("the ask outlived its issue")
+	}
+	var closed, gone, issue *auditRow
+	rows := auditRows(t, app)[before:]
+	for i, row := range rows {
+		switch {
+		case row.collection == "asks" && row.action == "update":
+			closed = &rows[i]
+		case row.collection == "asks" && row.action == "delete":
+			gone = &rows[i]
+		case row.collection == "issues" && row.action == "delete":
+			issue = &rows[i]
+		}
+	}
+	if closed == nil || gone == nil || issue == nil {
+		t.Fatalf("audit rows of the forced delete: %+v", rows)
+	}
+	if closed.kind != "superuser" || closed.agent != "desk" || closed.changes["status"].From != askOpen || closed.changes["status"].To != askUnanswered {
+		t.Fatalf("ask closing row: %+v", closed)
+	}
+	if closed.seq > gone.seq || gone.changes["question"].From != "Ship behind a flag?" || gone.changes["status"].From != askUnanswered {
+		t.Fatalf("ask delete row: %+v after %+v", gone, closed)
+	}
+	if issue.kind != "superuser" || issue.agent != "desk" {
+		t.Fatalf("issue delete row: %+v", issue)
+	}
+}
+
+// An issue whose asks are all closed, answered or unanswered, deletes
+// without force.
+func TestDeletingIsFreeOnceEveryAskIsClosed(t *testing.T) {
+	app, issueID, alpha, beta, del := askDeleteHTTP(t)
+	answered, err := openAsk(app, issueID, "Ship behind a flag?", "", releaser{memberID: alpha})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := answerAsk(app, issueID, answered.Id, "Yes.", releaser{memberID: beta}); err != nil {
+		t.Fatal(err)
+	}
+	// Closed as a forced finish closes it. The finish itself would leave a
+	// comment, which this fixture's comments collection does not cascade.
+	unanswered, err := openAsk(app, issueID, "Which region?", "", releaser{memberID: alpha})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := closeUnanswered(app, []*core.Record{unanswered}, releaser{memberID: beta}); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := del(""); code != http.StatusNoContent {
+		t.Fatalf("delete with only closed asks: %d %v", code, body)
+	}
+	if _, err := app.FindRecordById("issues", issueID); err == nil {
+		t.Fatal("the delete left the issue")
+	}
 }
