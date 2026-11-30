@@ -219,6 +219,25 @@ visible blockers, in `blocked_by` order. Keys use each blocker's own team.
 Hidden or deleted blockers are omitted from refs; their ids remain in
 `blocked_by`, so missing refs do not mean the issue is ready.
 
+They also add `evidence`: the issue's evidence entries, `[]` when there are
+none, in the order the server returns them. `lll issue evidence KEY --json`
+prints the same objects in the list envelope, oldest first, and
+`lll issue evidence KEY --command ... --json` prints the one it recorded:
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | evidence record id |
+| `issue` | string | issue record id |
+| `command` | string | the command that was run |
+| `exit_code` | number | the exit code it returned, as recorded; an integer |
+| `artifact` | string | stored file name, `""` when none; `lll issue evidence KEY --download ID` reads it |
+| `member` | string | member record id of who recorded it, `""` for an administrator |
+| `member_name` | string | that member's name; `"hidden member"` when you cannot see the member; the stored name with ` (former member)` when the member was deleted; `""` for an administrator |
+| `agent` | string | the session label, `""` when none |
+| `created` | string | RFC3339 |
+
+Recording an entry advances the issue's `last_activity`.
+
 Issue reads (`list`, `view`, `next`) and post-update results add tree context
 when the server provides `parent`:
 

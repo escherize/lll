@@ -70,6 +70,28 @@ pass `--force --reason "why"` to `lll issue close` or
 `--force` without `--reason` is refused there. The command prints what it
 forced past: open asks, open descendants, or both.
 
+## Record what you ran
+
+An evidence entry is one command that was run for an issue: the command, the
+exit code it returned and, optionally, one file it produced.
+
+```sh
+lll issue evidence APP-1 --command "make test" --exit-code 0 --artifact test.log
+lll issue evidence APP-1                      # the issue's entries, oldest first
+lll issue evidence APP-1 --download ID > test.log
+lll issue close APP-1 --evidence "make test" --exit-code 0   # record one, then close
+```
+
+`--exit-code` is required with `--command`: lll does not run the command, and
+does not assume it passed. A failing run is recorded like a passing one. The
+server stores who recorded the entry (the member of the token, and the agent
+label) and when. An entry cannot be edited or deleted by a member; a second
+run is a second entry. `lll issue view APP-1` lists the entries, and
+`lll issue view APP-1 --json` carries them as `evidence`.
+
+`lll issue close` without `--evidence` closes as before. If the close is
+refused after the entry was written, the entry stays and the refusal says so.
+
 ## Break work into subtasks
 
 An issue can have one parent and children of its own. For example:
@@ -204,7 +226,7 @@ while a token is configured, pass `--admin-email` and `--admin-password`.
 
 An agent can read the working conventions with `lll skill get lll`. They
 cover claiming an issue before work, leaving findings and decisions, and
-closing with evidence. The [CLI contract](cli-contract.md) describes the
+recording evidence before closing. The [CLI contract](cli-contract.md) describes the
 stable command names, exit codes and JSON fields for automation.
 
 ## Delete a disposable project
