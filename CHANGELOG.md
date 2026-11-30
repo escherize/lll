@@ -6,6 +6,16 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ## [Unreleased]
 
+### Added
+
+- `lll setup claude` and `lll setup codex` install the shipped skills and a
+  tracker pointer into the files that harness reads, in one command. Claude
+  Code gets `.claude/skills/NAME/SKILL.md` and a block in `CLAUDE.md`; Codex
+  gets `.agents/skills/NAME/SKILL.md` and a block in `AGENTS.md`. The command
+  prints one line per file. A second run changes nothing and says so. In the
+  instructions file it changes only the block between its own markers, and it
+  keeps a skill file that already exists with other content (LLL-846).
+
 ## [1.9.0] - 2026-11-25
 
 ### Added

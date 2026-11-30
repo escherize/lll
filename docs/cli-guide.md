@@ -180,8 +180,24 @@ while a token is configured, pass `--admin-email` and `--admin-password`.
 
 An agent can read the working conventions with `lll skill get lll`. They
 cover claiming an issue before work, leaving findings and decisions, and
-closing with evidence. The [CLI contract](cli-contract.md) describes the
-stable command names, exit codes and JSON fields for automation.
+closing with evidence.
+
+To install the conventions where an agent harness loads them, run one of these
+in the repository:
+
+```sh
+lll setup claude   # .claude/skills/ and a block in CLAUDE.md
+lll setup codex    # .agents/skills/ and a block in AGENTS.md
+```
+
+Each writes every skill from `lll skill list`, and a short block in the
+instructions file that names the skill to read first. It prints one line per
+file, and a second run changes nothing. It changes only the block between its
+own markers in the instructions file, and it keeps a skill file that already
+exists with other content. Commit the files so every clone has them.
+
+The [CLI contract](cli-contract.md) describes the stable command names, exit
+codes and JSON fields for automation.
 
 ## Delete a disposable project
 

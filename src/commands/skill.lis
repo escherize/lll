@@ -86,5 +86,7 @@ These describe how to WORK with an lll board, so they are the same wherever
 lll is installed and need no checkout, no .lll.toml and no server. Skills
 about lll's own source live in its repository instead.
 
-  lll skill get lll > .claude/skills/lll/SKILL.md     # teach an agent elsewhere"
+  lll skill get lll > .claude/skills/lll/SKILL.md     # teach an agent elsewhere
+  lll setup claude                                    # or install all of them
+                                                      # (see 'lll setup --help')"
 }
