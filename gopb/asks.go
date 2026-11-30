@@ -76,9 +76,11 @@ func openAsk(app core.App, issueID, question, forMember string, by releaser) (*c
 			return err
 		}
 		ask = core.NewRecord(collection)
+		stampActor(ask, by)
 		ask.Set("issue", issueID)
 		ask.Set("question", question)
 		ask.Set("asker", by.memberID)
+		ask.Set("asker_name", askMemberName(tx, issue, by.memberID))
 		ask.Set("agent", by.agent)
 		ask.Set("for_member", forMember)
 		ask.Set("status", askOpen)
@@ -87,9 +89,32 @@ func openAsk(app core.App, issueID, question, forMember string, by releaser) (*c
 	return ask, err
 }
 
+// ownAsk is true when by is the actor that opened the ask: the same member
+// under the same session label, both unlabelled included. An agent that
+// could answer its own ask could clear its own needs-human flag. The same
+// member under a different label is another session and may answer; who
+// else may is not decided here. A superuser names no member and is never
+// the asker.
+func ownAsk(ask *core.Record, by releaser) bool {
+	return by.memberID != "" && ask.GetString("asker") == by.memberID && ask.GetString("agent") == by.agent
+}
+
+// askMemberName is the name an ask keeps beside a member relation, so the
+// ask still says who asked or answered after that member is deleted and the
+// relation is cleared. It follows the rule for names in server-written
+// comments (storedName): a member not on the team's roster is stored as
+// outsideTeam. "" for a superuser, who names no member.
+func askMemberName(app core.App, issue *core.Record, memberID string) string {
+	if memberID == "" {
+		return ""
+	}
+	return storedName(app, issue, memberID, "")
+}
+
 // answerAsk closes an open ask with its answer. The ask is read inside the
 // transaction, so of two answers to one ask the second is refused
-// (ask_closed) instead of overwriting the first.
+// (ask_closed) instead of overwriting the first. The asker's own answer is
+// refused (own_ask).
 func answerAsk(app core.App, issueID, askID, answer string, by releaser) (*core.Record, error) {
 	var ask *core.Record
 	err := app.RunInTransaction(func(tx core.App) error {
@@ -100,9 +125,19 @@ func answerAsk(app core.App, issueID, askID, answer string, by releaser) (*core.
 		if found.GetString("status") != askOpen {
 			return askRefusal("ask_closed", fmt.Sprintf("the ask is already %s", found.GetString("status")))
 		}
+		if ownAsk(found, by) {
+			return askRefusal("own_ask", "you opened this ask, so you cannot answer it: someone else has to, "+
+				"another member or another session of this member under its own agent label")
+		}
+		issue, err := tx.FindRecordById("issues", issueID)
+		if err != nil {
+			return err
+		}
+		stampActor(found, by)
 		found.Set("status", askAnswered)
 		found.Set("answer", answer)
 		found.Set("answered_by", by.memberID)
+		found.Set("answered_by_name", askMemberName(tx, issue, by.memberID))
 		found.Set("answered_agent", by.agent)
 		found.Set("closed", types.NowDateTime())
 		ask = found
@@ -189,12 +224,14 @@ func registerAskRoutes(routes *router.Router[*core.RequestEvent], writes *issueW
 // under a finished card. A model hook, so it holds for every writer: the
 // records API, /close, /assignment and the board.
 //
-// Force overrides it, the same marker that overrides open descendants
-// (treeForceCloseKey: ?force=true on a PATCH, force on /close and
-// /assignment). A forced finish closes each open ask as unanswered and
-// leaves a comment naming who forced it, the questions and the reason, in
-// the transaction that saves the issue. The comment and the state change
-// are both audited (audit.go), so the log shows the override.
+// Force with a reason overrides it. Force is the marker that overrides open
+// descendants (treeForceCloseKey: ?force=true on a PATCH, force on /close
+// and /assignment); over an open ask it is refused without a reason
+// (?reason= on a PATCH, reason on the routes). A forced finish closes each
+// open ask as unanswered and leaves a comment naming who forced it, the
+// questions, any open descendants the same force overrode, and the reason,
+// in the transaction that saves the issue. Each ask's change, the comment
+// and the state change are audited (audit.go).
 func registerOpenAskGuard(app core.App) {
 	app.OnRecordUpdate("issues").BindFunc(func(e *core.RecordEvent) error {
 		// Earlier migrations save issues before the asks collection exists.
@@ -242,14 +279,32 @@ func settleOpenAsks(tx core.App, issue *core.Record) error {
 			"this issue has %s: %s; answer first, or explicitly force the move to %s", what, strings.Join(questions, ", "), state))
 	}
 	by, _ := issue.Get(auditActorKey).(releaser)
+	// Force alone overrides open descendants. Over an open ask it also owes
+	// the asker a reason, on every path: a bare force that used to mean
+	// "despite the descendants" must not close a question silently.
+	if by.reason == "" {
+		what := "an open ask"
+		if len(asks) > 1 {
+			what = fmt.Sprintf("%d open asks", len(asks))
+		}
+		return askRefusal("open_asks", fmt.Sprintf(
+			"this issue has %s: %s; forcing the move to %s over an open ask needs a reason", what, strings.Join(questions, ", "), state))
+	}
+	descendants := 0
+	if issue.Collection().Fields.GetByName("parent") != nil {
+		if descendants, err = openIssueDescendants(tx, issue.Id); err != nil {
+			return err
+		}
+	}
 	for _, ask := range asks {
+		stampActor(ask, by)
 		ask.Set("status", askUnanswered)
 		ask.Set("closed", types.NowDateTime())
 		if err := tx.Save(ask); err != nil {
 			return err
 		}
 	}
-	return recordUnansweredAsks(tx, issue, questions, by)
+	return recordUnansweredAsks(tx, issue, questions, descendants, by)
 }
 
 // askExcerpt is a question as one line of at most 200 characters, for a
@@ -267,7 +322,7 @@ func askExcerpt(question string) string {
 // rules: the forcer is the author, the reason is the forcer's own words so
 // the comment is not marked system, and server_record keeps anyone from
 // editing or deleting it.
-func recordUnansweredAsks(tx core.App, issue *core.Record, questions []string, by releaser) error {
+func recordUnansweredAsks(tx core.App, issue *core.Record, questions []string, descendants int, by releaser) error {
 	actor := "An administrator"
 	if by.memberID != "" {
 		name := storedName(tx, issue, by.memberID, "A former member")
@@ -280,10 +335,13 @@ func recordUnansweredAsks(tx core.App, issue *core.Record, questions []string, b
 	if len(questions) > 1 {
 		what = fmt.Sprintf("%d open asks", len(questions))
 	}
-	body := fmt.Sprintf("%s moved this issue to %s with %s unanswered:\n\n- %s", actor, issue.GetString("state"), what, strings.Join(questions, "\n- "))
-	if by.reason != "" {
-		body += "\n\nReason: " + by.reason
+	body := fmt.Sprintf("%s forced this issue to %s with %s unanswered:\n\n- %s", actor, issue.GetString("state"), what, strings.Join(questions, "\n- "))
+	// The same force overrides open descendants; say so, so the comment
+	// names everything it overrode.
+	if descendants > 0 {
+		body += fmt.Sprintf("\n\nThe same force also overrode %d open descendant(s), left unchanged.", descendants)
 	}
+	body += "\n\nReason: " + by.reason
 	comments, err := tx.FindCollectionByNameOrId("comments")
 	if err != nil {
 		return err

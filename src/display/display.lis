@@ -135,3 +135,14 @@ pub fn confidence_suffix(confidence: string, note: string) -> string {
   }
   ""
 }
+
+/// Who opened or answered an ask (LLL-837), from the member relation, its
+/// expanded name and the name the ask stored at the time. A relation the
+/// reader could not expand is "hidden member". An empty relation with a
+/// stored name is a member deleted since, named as stored; with none it is a
+/// superuser, who names no member.
+pub fn ask_member(id: models.MemberId, expanded: string, stored: string) -> string {
+  if id != "" || expanded != "" { return member_name(id, expanded, "") }
+  if stored != "" { return f"{stored} (former member)" }
+  "an administrator"
+}

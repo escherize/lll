@@ -477,12 +477,16 @@ pub struct IssueAsk {
   pub issue: IssueId,
   pub question: string,
   pub asker: MemberId,
+  // The asker's and answerer's names as stored when they wrote, for an ask
+  // whose member was deleted since (the relation is then empty).
+  pub asker_name: string,
   #[json(omitempty)]
   pub agent: string,
   pub for_member: MemberId,
   pub status: string,
   pub answer: string,
   pub answered_by: MemberId,
+  pub answered_by_name: string,
   #[json(omitempty)]
   pub answered_agent: string,
   pub closed: string,

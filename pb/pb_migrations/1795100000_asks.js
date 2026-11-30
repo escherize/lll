@@ -13,7 +13,9 @@
 //
 // Every write goes through gopb (asks.go): the asker is the authenticated
 // member, and answering is one transaction that checks the ask is still
-// open. So create, update and delete are null (superuser only), as on
+// open and that the answerer is not the session that asked. Each write
+// appends an audit_events row, so this migration also admits "asks" as an
+// audited collection. So create, update and delete are null (superuser only), as on
 // claims. Reads follow the issue's team, with the claims read rule.
 const READ = '@request.auth.id != "" && (@request.auth.scope = "all" || @request.auth.teams.id ?= issue.team) && ' +
   '(@request.auth.owner = "" || @request.auth.owner.scope = "all" || @request.auth.owner.teams.id ?= issue.team)';
@@ -39,11 +41,15 @@ migrate((app) => {
       { name: "question", type: "text", required: true, max: 20000 },
       // Empty for a superuser, whose token names no member.
       member("asker"),
+      // The asker's name as stored when the ask was opened, so the ask still
+      // says who asked after that member is deleted and `asker` is cleared.
+      { name: "asker_name", type: "text", max: 200 },
       { name: "agent", type: "text", max: 64, pattern: AGENT_LABEL },
       member("for_member"),
       { name: "status", type: "select", required: true, maxSelect: 1, values: ["open", "answered", "unanswered"] },
       { name: "answer", type: "text", max: 20000 },
       member("answered_by"),
+      { name: "answered_by_name", type: "text", max: 200 },
       { name: "answered_agent", type: "text", max: 64, pattern: AGENT_LABEL },
       { name: "closed", type: "date" },
       { name: "created", type: "autodate", onCreate: true, onUpdate: false },
@@ -52,6 +58,14 @@ migrate((app) => {
     indexes: ["CREATE INDEX idx_asks_issue_status ON asks (issue, status)"],
   });
   app.save(asks);
+  // Ask writes are audited like claim writes (gopb audit.go).
+  const events = app.findCollectionByNameOrId("audit_events");
+  events.fields.getByName("collection").values = ["issues", "comments", "claims", "asks"];
+  app.save(events);
 }, (app) => {
+  // Rows already written about asks stay: the log outlives what it describes.
+  const events = app.findCollectionByNameOrId("audit_events");
+  events.fields.getByName("collection").values = ["issues", "comments", "claims"];
+  app.save(events);
   app.delete(app.findCollectionByNameOrId("asks"));
 });

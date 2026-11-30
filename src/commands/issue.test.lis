@@ -831,3 +831,15 @@ fn the_view_lists_open_asks_only() {
   let listed = asks_output([answered, open]).data()
   assert listed.contains("#1 answered a0") && listed.contains("Yes") && listed.contains("#2 open a1")
 }
+
+/// LLL-837: a deleted asker keeps the name the ask stored, in the text list
+/// and in --json; a superuser's ask has no name in --json.
+#[test]
+fn an_ask_from_a_deleted_member_keeps_its_stored_name() {
+  let orphan = models.IssueAsk { id: "a1", status: "open", question: "Flag it?", asker_name: "Alpha", agent: "wt-a", .. }
+  assert open_ask_lines([orphan])[0].contains("a1 by Alpha (former member) (agent wt-a)")
+  assert ask_json(orphan).asker_name == "Alpha (former member)"
+  let admin = models.IssueAsk { id: "a2", status: "open", question: "And now?", .. }
+  assert open_ask_lines([admin])[0].contains("a2 by an administrator")
+  assert ask_json(admin).asker_name == "" && ask_json(admin).answered_by_name == ""
+}

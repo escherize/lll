@@ -186,7 +186,7 @@ fn log_lines(ctx: pb.Client, watch: LogWatch, events: Slice<AuditEvent>, names: 
   let narrowed = narrows(watch.criteria)
   let matching = if narrowed { current_records(ctx, "issues", issue_ids, query.filter(watch.criteria), "")? } else { issues }
   let mut others = Map.new<string, json.RawMessage>()
-  for collection in ["comments", "claims"] {
+  for collection in ["comments", "claims", "asks"] {
     let ids = distinct(events.filter(|e| e.collection == collection && e.action == "update").map(|e| e.record))
     for (id, record) in current_records(ctx, collection, ids, "", "")? { others[id] = record }
   }
@@ -296,6 +296,19 @@ fn log_line(watch: LogWatch, e: AuditEvent, current: Option<json.RawMessage>, na
     ("issues", _) => {
       let diff = narrated_changes(e.changes, names)
       if diff == "" { f"{stamp} {key} changed" } else { f"{stamp} {key} update {diff}" }
+    },
+    ("asks", action) => {
+      let did = if action == "create" {
+        "opened"
+      } else if action == "update" && changed_to(e, "status") == "answered" {
+        "answered"
+      } else if action == "update" {
+        "closed unanswered"
+      } else {
+        "deleted"
+      }
+      let shown = if name == "" { "unknown actor" } else { display.byline(name, e.agent) }
+      f"{stamp} {key} ask {did} by {shown}"
     },
     (collection, action) => {
       let what = if collection == "comments" { "comment" } else { "claim" }

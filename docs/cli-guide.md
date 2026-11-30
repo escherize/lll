@@ -61,9 +61,14 @@ lll issue ask APP-1                   # the issue's asks, with their answers
 `lll issue ask APP-1 "question" --wait 1h` blocks until the ask is answered
 and prints the answer alone on stdout; it exits 5 if the hour passes first.
 The board shows a "Needs human" badge on the card and an answer form on the
-issue page. An issue with an open ask cannot move to done or cancelled:
-answer it, or pass `--force --reason "why"` to `lll issue close` or
+issue page. The session that asked cannot answer its own ask: another
+member answers, or the same member under a different agent label.
+
+An issue with an open ask cannot move to done or cancelled: answer it, or
+pass `--force --reason "why"` to `lll issue close` or
 `lll issue update --state`, which closes the ask unanswered and comments.
+`--force` without `--reason` is refused there. The command prints what it
+forced past: open asks, open descendants, or both.
 
 ## Break work into subtasks
 

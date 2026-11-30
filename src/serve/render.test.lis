@@ -178,3 +178,11 @@ fn a_card_needs_a_human_while_an_ask_is_open() {
   // An asker the viewer could not expand is hidden, never blank.
   assert ask_vm(models.IssueAsk { asker: "m9", status: "open", .. }).asker == "hidden member"
 }
+
+/// LLL-837: the page names a deleted asker as the ask stored them.
+#[test]
+fn the_page_names_a_deleted_asker_as_stored() {
+  let orphan = models.IssueAsk { id: "a1", status: "open", question: "Flag it?", asker_name: "Alpha", .. }
+  assert ask_vm(orphan).asker == "Alpha (former member)"
+  assert ask_vm(models.IssueAsk { id: "a2", status: "open", .. }).asker == "an administrator"
+}

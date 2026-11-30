@@ -287,7 +287,7 @@ fn issue_update_spec() -> Slice<flags.Flag> {
     },
     flags.Flag {
       name: "--force",
-      help: "with --state done|cancelled: finish despite open descendants (leaves them unchanged)\nor an open ask (closes it unanswered, leaving a comment);\nwith --assignee none: clear another holder's claim, leaving a comment",
+      help: "with --state done|cancelled: finish despite open descendants (leaves them unchanged)\nor an open ask (closes it unanswered, leaving a comment; needs --reason);\nwith --assignee none: clear another holder's claim, leaving a comment",
       ..,
     },
     reason_flag("update"),
@@ -321,7 +321,7 @@ fn issue_close_spec() -> Slice<flags.Flag> {
     },
     flags.Flag {
       name: "--force",
-      help: "close despite open descendants, leaving them unchanged, or despite an open ask,\nclosing it unanswered with a comment; also releases another holder's claim,\nleaving a comment on the issue",
+      help: "close despite open descendants, leaving them unchanged; despite an open ask,\nclosing it unanswered with a comment, which needs --reason; also releases another\nholder's claim, leaving a comment on the issue. The output names what it overrode",
       ..,
     },
     reason_flag("close"),
@@ -661,7 +661,7 @@ pub fn issue_commands() -> Slice<flags.Command> {
     flags.Command {
       name: "answer",
       access: flags.Access.Write,
-      summary: "answer the issue's open ask (bare answer or -b), which closes it; --ask ID picks one of several",
+      summary: "answer the issue's open ask (bare answer or -b), which closes it; the session that asked cannot answer its own; --ask ID picks one of several",
       spec: issue_answer_spec(),
       positional: "[KEY-123] [\"answer\"]",
       example: "lll issue answer DEMO-4 \"Ship behind the flag\"",

@@ -28,11 +28,13 @@ Rules: list @request.auth.id != \"\" && (@request.auth.scope = \"all\" || @reque
 | issue | relation | yes | relation to issues |
 | question | text | yes |  |
 | asker | relation |  | relation to members |
+| asker_name | text |  |  |
 | agent | text |  |  |
 | for_member | relation |  | relation to members |
 | status | select | yes | values: open, answered, unanswered |
 | answer | text |  |  |
 | answered_by | relation |  | relation to members |
+| answered_by_name | text |  |  |
 | answered_agent | text |  |  |
 | closed | date |  |  |
 | created | autodate |  | set on create |
@@ -45,7 +47,7 @@ Rules: list @request.auth.id != \"\" && (@request.auth.scope = \"all\" || @reque
 | field | type | required | notes |
 |-------|------|----------|-------|
 | seq | number | yes |  |
-| collection | select | yes | values: issues, comments, claims |
+| collection | select | yes | values: issues, comments, claims, asks |
 | record | text | yes |  |
 | action | select | yes | values: create, update, delete |
 | team | text |  |  |

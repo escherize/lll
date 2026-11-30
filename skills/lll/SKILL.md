@@ -405,6 +405,10 @@ lll issue list --needs-human --json   # every issue waiting on a person, each wi
 lll issue answer KEY-12 "Ship behind the flag"   # a person, from the CLI; the board has a form too
 ```
 
+You cannot answer your own ask. The member and agent label that asked are
+refused, so set your `--agent` label when you ask and leave the answer to
+someone else.
+
 To block until the answer arrives, add `--wait`. stdout is the answer text
 and nothing else, so capture stdout only:
 
@@ -422,7 +426,8 @@ An issue with an open ask cannot move to done or cancelled: the refusal
 prints the question. Answer it first. `--force --reason "why"` on
 `lll issue close` or `lll issue update --state` overrides, closes the ask as
 unanswered and leaves a comment with the reason, so do that only when the
-question no longer matters. Keep working on other issues while you wait; an
+question no longer matters. `--force` without `--reason` is refused there,
+and the output names what the force overrode. Keep working on other issues while you wait; an
 ask does not hold the claim open any longer than the claim's own expiry.
 
 ## Always document friction and feature requests

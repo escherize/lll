@@ -17,10 +17,21 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   the board shows a "Needs human" badge on the card and an answer form on the
   issue page. `lll issue ask KEY "question" --wait DURATION` blocks until the
   ask is answered and prints the answer; it exits 5 when the wait ends first.
-  Moving an issue to done or cancelled over an open ask is refused (exit 4,
-  code `open_asks`) and prints the question; `--force --reason "why"`
-  finishes anyway, closes the ask as unanswered and leaves a comment, and the
-  audit log has both the comment and the state change (LLL-837).
+  The session that asked cannot answer its own ask: the same member under the
+  same agent label is refused (code `own_ask`). Moving an issue to done or
+  cancelled over an open ask is refused (exit 4, code `open_asks`) and prints
+  the question; `--force --reason "why"` finishes anyway, closes the ask as
+  unanswered and leaves a comment. Over an open ask `--force` needs the
+  reason. Opening, answering and force-closing an ask each write an audit
+  row, shown by `lll activity` and `lll watch --activity` (LLL-837).
+
+### Changed
+
+- `lll issue close --force` and `lll issue update --state done|cancelled
+  --force` print what the force overrode: open descendants, open asks, or
+  both. On an issue with an open ask a bare `--force` is now refused, naming
+  the asks, until `--reason` is given; forcing past open descendants alone
+  is unchanged (LLL-837).
 
 ## [1.9.0] - 2026-11-25
 

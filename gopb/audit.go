@@ -10,7 +10,7 @@ import (
 )
 
 // The audit log (LLL-609). Every create, update and delete of an issue,
-// comment or claim appends one audit_events row in the same transaction as
+// comment, claim or ask appends one audit_events row in the same transaction as
 // the write, so a write without its row cannot commit
 // (pb_migrations/1792900000_audit_events.js has the schema and why).
 //
@@ -20,7 +20,7 @@ import (
 // with a releaser first (stampActor): the records-API request hooks below,
 // and the claim routes in claims.go. An unstamped write is the server's own
 // (the sweep, a cascade) and is recorded as actor kind "system".
-var auditedCollections = []string{"issues", "comments", "claims"}
+var auditedCollections = []string{"issues", "comments", "claims", "asks"}
 
 // auditActorKey holds the stamp in the record's custom data. It is not a
 // field, so it is never persisted and never exported.

@@ -120,6 +120,17 @@ diagnostic = invoke('--json-errors', 'issue', 'close', asked)
 reason = json.loads(diagnostic.stderr.strip().splitlines()[-1])['error']
 assert diagnostic.returncode == 4 and reason['reason'] == 'open_asks' and reason['server_code'] == 'open_asks', diagnostic
 
+# --- the session that asked cannot answer: someone else has to ---
+own = refused(4, 'issue', 'answer', asked, 'I say ship it.', '--agent', 'wt-a')
+assert 'ou opened this ask' in own.stderr and 'someone else has to' in own.stderr and own.stdout == '', own
+status, body = api_call('POST', f"/api/lll/issues/{shown['id']}/asks/{ask['id']}/answer", {'answer': 'forged', 'agent': 'wt-a'})
+assert status == '409' and body['data']['code'] == 'own_ask', (status, body)
+assert json.loads(run('issue', 'ask', asked, '--json'))['items'][0]['status'] == 'open'
+assert set(needing_human()) == {asked, later}, 'a refused answer cleared needs-human'
+# An unlabelled ask is refused its own unlabelled answer too (`later` has one).
+assert 'someone else has to' in refused(4, 'issue', 'answer', later, 'eu-west').stderr
+trail_from = json.loads(run('activity', '--json', '--limit', '500'))['items'][-1]['seq']
+
 # --- a person answers from the CLI: the ask closes and keeps the answer ---
 out = run('issue', 'answer', asked, 'Ship behind the flag.', '--agent', 'desk')
 assert f"Answered ask {ask['id']} on {asked}" in out, out
@@ -128,6 +139,14 @@ assert stored['status'] == 'answered' and stored['answer'] == 'Ship behind the f
 assert stored['answered_by'] == ask['asker'] and stored['answered_agent'] == 'desk' and stored['closed'].endswith('Z'), stored
 assert set(needing_human()) == {later}
 assert 'Needs human' not in run('issue', 'view', asked)
+# Opening and answering are each in the audit log, with actor and label.
+opened = [e for e in json.loads(run('activity', '--json', '--limit', '500'))['items'] if e['collection'] == 'asks' and e['record'] == ask['id']]
+assert [(e['action'], e['agent']) for e in opened] == [('create', 'wt-a'), ('update', 'desk')], opened
+assert opened[0]['actor'] == ask['asker'] and opened[0]['changes']['question']['to'] == question, opened[0]
+assert opened[1]['changes']['status'] == {'from': 'open', 'to': 'answered'} and opened[1]['changes']['answer']['to'] == 'Ship behind the flag.', opened[1]
+assert opened[1]['seq'] > trail_from, 'the refused answers wrote audit rows'
+listed_log = run('activity', '--limit', '500')
+assert 'asked: Ship behind a flag' in listed_log and 'answered an ask: Ship behind the flag.' in listed_log, listed_log
 # An answered ask takes no second answer, and no longer blocks the close.
 assert 'no open ask' in refused(4, 'issue', 'answer', asked, 'Again').stderr
 status, body = api_call('POST', f"/api/lll/issues/{shown['id']}/asks/{ask['id']}/answer", {'answer': 'Again'})
@@ -140,30 +159,72 @@ third = json.loads(run('issue', 'ask', later, 'Which tier?', '--json'))
 assert 'has 2 open asks' in refused(4, 'issue', 'answer', later, 'eu').stderr
 cursor = json.loads(run('activity', '--json', '--limit', '500'))['items'][-1]['seq']
 refused(4, 'issue', 'close', later)
+# Force alone does not override an open ask: it needs the reason, on the CLI
+# and on a raw PATCH, and the refusal names the asks.
+for verb in (('issue', 'close', later, '--force'), ('issue', 'update', later, '--state', 'cancelled', '--force')):
+    bare = refused(4, *verb)
+    assert 'needs a reason' in bare.stderr and '"Which region?"' in bare.stderr and '"Which tier?"' in bare.stderr, bare.stderr
+    assert '--force --reason' in bare.stderr and bare.stdout == '', bare
+later_id = json.loads(run('issue', 'view', later, '--json'))['id']
+status, body = api_call('PATCH', f"/api/collections/issues/records/{later_id}?force=true", {'state': 'done'})
+assert status == '409' and body['data']['code'] == 'open_asks' and 'needs a reason' in body['message'], (status, body)
+assert set(needing_human()) == {later} and json.loads(run('issue', 'view', later, '--json'))['state'] == 'in-review'
+cursor = json.loads(run('activity', '--json', '--limit', '500'))['items'][-1]['seq']
 out = run('issue', 'close', later, '--force', '--reason', 'superseded by the regional plan', '--agent', 'desk')
 assert f'Closed {later}' in out, out
+# The output says what the force overrode, with the questions.
+assert 'Forced past 2 open ask(s), now closed unanswered' in out and '"Which region?"' in out and '"Which tier?"' in out, out
+assert 'descendant' not in out, out
 closed = {a['id']: a for a in json.loads(run('issue', 'ask', later, '--json'))['items']}
 assert all(a['status'] == 'unanswered' and a['answer'] == '' and a['closed'] for a in closed.values()), closed
 assert set(closed) == {second['id'], third['id']}
 assert needing_human() == {}
 comments = json.loads(run('issue', 'comment', later, '--json'))['items']
 note = comments[-1]
-assert 'moved this issue to done with 2 open asks unanswered' in note['body'], note
+assert 'forced this issue to done with 2 open asks unanswered' in note['body'], note
 assert '"Which region?"' in note['body'] and '"Which tier?"' in note['body'], note
 assert note['body'].endswith('Reason: superseded by the regional plan') and note['server_record'] is True, note
-# The audit log shows both: the comment that names the override, then the close.
+# The audit log shows all of it: each ask closed unanswered, the comment
+# that names the override, then the close.
 events = json.loads(run('activity', '--json', '--since', str(cursor)))['items']
 trail = [(e['collection'], e['action']) for e in events]
-assert trail == [('comments', 'create'), ('issues', 'update')], trail
-assert events[0]['agent'] == 'desk' and 'Reason: superseded by the regional plan' in events[0]['changes']['body']['to'], events[0]
-assert events[1]['changes']['state'] == {'from': 'in-review', 'to': 'done'} and events[1]['agent'] == 'desk', events[1]
+assert trail == [('asks', 'update'), ('asks', 'update'), ('comments', 'create'), ('issues', 'update')], trail
+assert all(e['changes']['status'] == {'from': 'open', 'to': 'unanswered'} and e['agent'] == 'desk' for e in events[:2]), events[:2]
+assert events[2]['agent'] == 'desk' and 'Reason: superseded by the regional plan' in events[2]['changes']['body']['to'], events[2]
+assert events[3]['changes']['state'] == {'from': 'in-review', 'to': 'done'} and events[3]['agent'] == 'desk', events[3]
 # The same override through update --state, which is a PATCH.
 patched = create('Forced through update')
 run('issue', 'ask', patched, 'Keep the old API?')
 refused(4, 'issue', 'update', patched, '--state', 'cancelled')
 run('issue', 'update', patched, '--state', 'cancelled', '--force', '--reason', 'dropped')
 note = json.loads(run('issue', 'comment', patched, '--json'))['items'][-1]
-assert 'moved this issue to cancelled with an open ask unanswered' in note['body'] and note['body'].endswith('Reason: dropped'), note
+assert 'forced this issue to cancelled with an open ask unanswered' in note['body'] and note['body'].endswith('Reason: dropped'), note
+
+# One force overrides open descendants too. Alone that needs no reason, as
+# before, and the output says so; with an open ask as well, the bare force
+# is refused, and the forced close and its comment name both.
+parent, lone = create('Parent with a question'), create('Parent without one')
+create('Open child', '--parent', parent)
+create('Open child', '--parent', lone)
+out = run('issue', 'close', lone, '--force')
+assert 'Forced past 1 open descendant(s), left unchanged' in out and 'open ask' not in out, out
+run('issue', 'ask', parent, 'Close the children too?')
+assert 'needs a reason' in refused(4, 'issue', 'close', parent, '--force').stderr
+out = run('issue', 'close', parent, '--force', '--reason', 'children carry on')
+assert 'Forced past 1 open ask(s)' in out and '"Close the children too?"' in out and 'Forced past 1 open descendant(s), left unchanged' in out, out
+note = json.loads(run('issue', 'comment', parent, '--json'))['items'][-1]['body']
+assert 'with an open ask unanswered' in note and 'also overrode 1 open descendant(s), left unchanged' in note and note.endswith('Reason: children carry on'), note
+
+# An issue that was asked about, answered or not, does not block deleting
+# its project with --cascade.
+run('project', 'create', '-n', 'Disposable')
+doomed = create('Asked, then deleted', '--project', 'Disposable')
+run('issue', 'ask', doomed, 'Keep this?', '--agent', 'wt-a')
+run('issue', 'answer', doomed, 'No.', '--agent', 'desk')
+run('issue', 'ask', doomed, 'Sure?', '--agent', 'wt-a')
+receipt = json.loads(run('project', 'delete', 'Disposable', '--cascade', '--yes', '--json'))
+assert receipt.get('deleted') is True, receipt
+assert refused(3, 'issue', 'view', doomed).stdout == ''
 
 
 # --- an agent blocks until its ask is answered, and receives the answer ---
@@ -198,6 +259,16 @@ still_waiting(proc)
 assert set(needing_human()) == {waiting}
 run('issue', 'answer', waiting, 'Add a new one;\nkeep the old column for a release.')
 code, out, err = finish(proc)
+# `lll watch --activity` carries the ask's events.
+watched = subprocess.Popen([binary, 'watch', '--activity'], env=env, text=True, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+time.sleep(2)
+seen = json.loads(run('issue', 'ask', waiting, 'Seen by watch?', '--json', '--agent', 'wt-b'))
+run('issue', 'answer', waiting, 'Yes.', '--ask', seen['id'], '--agent', 'desk')
+time.sleep(2)
+watched.terminate()
+stream = watched.communicate(timeout=10)[0]
+assert f'{waiting} ask opened by' in stream and '(agent wt-b)' in stream and f'{waiting} ask answered by' in stream, stream
 assert code == 0 and out == 'Add a new one;\nkeep the old column for a release.\n', (code, out, err)
 assert 'Answered by' in err, err
 
@@ -210,7 +281,7 @@ pending = needing_human()[waiting]['open_asks']
 assert [a['question'] for a in pending] == ['And the index?'], pending
 proc = waiter(waiting, '--wait', '30s', '--json')
 still_waiting(proc)
-run('issue', 'answer', waiting, 'Yes, add it.', '--ask', pending[0]['id'])
+run('issue', 'answer', waiting, 'Yes, add it.', '--ask', pending[0]['id'], '--agent', 'desk')
 code, out, err = finish(proc)
 answered = json.loads(out)
 assert code == 0 and answered['id'] == pending[0]['id'] and answered['answer'] == 'Yes, add it.' and answered['status'] == 'answered', (code, out, err)
@@ -227,4 +298,4 @@ code, out, err = finish(proc)
 assert code == 4 and out == '' and 'closed unanswered' in err, (code, out, err)
 assert refused(3, 'issue', 'ask', quiet, '--wait', '2s').stdout == ''
 
-print('asks: stdin ask, needs-human list, view, answer, refused and forced finish with audit, and the blocking wait passed')
+print('asks: stdin ask, needs-human list, view, answer by someone else, refused and reasoned forced finish with audit, cascade delete, watch and the blocking wait passed')
