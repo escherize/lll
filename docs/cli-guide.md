@@ -46,6 +46,25 @@ lll watch --state in-review   # live NDJSON-able event stream for a query
 lll issue watch APP-2        # one issue + its comments, until Ctrl-C
 ```
 
+## Ask a person a question
+
+An agent that needs a decision opens an ask on the issue instead of guessing.
+The issue needs a human until someone answers:
+
+```sh
+lll issue ask APP-1 "Ship behind a flag, or wait for the migration?"
+lll issue list --needs-human          # every issue with an open ask
+lll issue answer APP-1 "Ship behind the flag"   # closes the ask and stores the answer
+lll issue ask APP-1                   # the issue's asks, with their answers
+```
+
+`lll issue ask APP-1 "question" --wait 1h` blocks until the ask is answered
+and prints the answer alone on stdout; it exits 5 if the hour passes first.
+The board shows a "Needs human" badge on the card and an answer form on the
+issue page. An issue with an open ask cannot move to done or cancelled:
+answer it, or pass `--force --reason "why"` to `lll issue close` or
+`lll issue update --state`, which closes the ask unanswered and comments.
+
 ## Break work into subtasks
 
 An issue can have one parent and children of its own. For example:

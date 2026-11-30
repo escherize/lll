@@ -138,11 +138,14 @@ fn view(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
       // Said, not omitted: two 1.0 fleet agents read a missing row as held.
       None => Some("- **Claimed:** none"),
     }
+    // LLL-837: the questions waiting on a person, one line each.
+    let ask_lines = full.open_asks().map(|a| f"- **Needs human:** {a.question} (ask {a.id} by {asker_name(a)}, {display.absolute(a.created)})")
     let labels_line = if labels == "" { None } else { Some(f"- **Labels:** {labels}") }
     if !source.is_empty() || claim_line.is_some() || labels_line.is_some() {
       out = out.line("")
       for field in source { out = out.line(f"- **{field.label}:** {field.value}") }
       if let Some(line) = claim_line { out = out.line(line) }
+      for line in ask_lines { out = out.line(line) }
       if let Some(line) = labels_line { out = out.line(line) }
     }
     for line in issue_tree_lines(full, await_issue_view(reads.tree, "tree")?, true) { out = out.line(line) }
@@ -197,6 +200,13 @@ fn view(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
       out = out.line(f"Claimed:   {display.byline(holder, held.agent)} ({display.relative(held.created)})")
     },
     None => out = out.line("Claimed:   none"),
+  }
+  // LLL-837: shown only while a person has to act, so a view without asks
+  // reads as it always did.
+  let open = open_ask_lines(full.expand.asks_via_issue)
+  if !open.is_empty() {
+    out = out.line(f"Needs human: {open.length()} open ask(s); 'lll issue answer {full.expand.team.key}-{full.number} \"...\"' answers")
+    for line in open { out = out.line(line) }
   }
   // The work-site slot (TASK-205), under the claim holder: the claim says
   // who, this says where. "(last seen)" once the work is over.

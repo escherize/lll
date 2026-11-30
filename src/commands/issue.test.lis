@@ -364,7 +364,7 @@ fn issue_commands_lists_every_verb_once_with_a_one_line_summary() {
   let cmds = issue_commands()
   assert cmds.map(|c| c.name).equals([
     "attach", "detach", "download", "create", "list", "next", "view", "update", "close", "start", "claim",
-    "release", "delete", "comment", "watch", "url", "id", "title", "branch-name", "pr", "ref", "link",
+    "release", "delete", "comment", "ask", "answer", "watch", "url", "id", "title", "branch-name", "pr", "ref", "link",
     "unlink", "block", "unblock",
   ])
   for c in cmds {
@@ -376,13 +376,16 @@ fn issue_commands_lists_every_verb_once_with_a_one_line_summary() {
 /// create, next, update and claim are the issue verbs with a page (new
 /// resolves to create's row); next's is its generated usage plus the stream
 /// contract, claim's the same plus the way to give it back, update's plus
-/// where blockers live (LLL-695). Every other verb generates usage + flags
+/// where blockers live (LLL-695), ask's plus what an ask is and the --wait
+/// stream contract (LLL-837). Every other verb generates usage + flags
 /// from its spec, so a page there would be invented.
 #[test]
 fn only_issue_create_next_update_and_claim_have_a_page() {
   for c in issue_commands() {
-    assert (c.page != "") == (["create", "next", "update", "claim"].contains(c.name))
+    assert (c.page != "") == (["create", "next", "update", "claim", "ask"].contains(c.name))
   }
+  let assert Some(ask) = issue_commands().find(|c| c.name == "ask")
+  assert ask.page.contains("--wait DURATION") && ask.page.contains("Exit 5 when DURATION passes with no answer")
   let assert Some(create) = issue_commands().find(|c| c.name == "create")
   assert create.page.contains("The title is the bare argument or -t")
   let assert Some(claim) = issue_commands().find(|c| c.name == "claim")
@@ -810,4 +813,21 @@ fn issue_view_names_visible_blockers_and_marks_server_comments() {
   assert out.contains("\"blocked_by\":[\"hidden\",\"visible\"]")
   let assert Ok(empty) = issue_view_json("{}", [], None, [], [])
   assert empty.contains("\"blocked_by_refs\":[]")
+}
+
+/// LLL-837: only open asks show in `issue view`, each with its id (the
+/// handle --ask takes), who asked under which label, and who it is for.
+#[test]
+fn the_view_lists_open_asks_only() {
+  let mut open = models.IssueAsk { id: "a1", status: "open", question: "Flag it?", asker: "m1", agent: "wt-a", for_member: "m2", .. }
+  open.expand.asker.name = "Alpha"
+  open.expand.for_member.name = "Beta"
+  let answered = models.IssueAsk { id: "a0", status: "answered", question: "Old?", answer: "Yes", .. }
+  let lines = open_ask_lines([answered, open])
+  assert lines.length() == 1
+  assert lines[0].contains("a1 by Alpha (agent wt-a) for Beta") && lines[0].contains("Flag it?")
+  assert open_ask_lines([answered]).is_empty()
+  // The full list keeps closed asks, with the answer under an answered one.
+  let listed = asks_output([answered, open]).data()
+  assert listed.contains("#1 answered a0") && listed.contains("Yes") && listed.contains("#2 open a1")
 }

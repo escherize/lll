@@ -18,6 +18,7 @@ fn server_code_name(code: Option<ServerCode>) -> string {
     Some(ServerCode.ClaimHeld) => "claim_held",
     Some(ServerCode.NeedsForce) => "needs_force",
     Some(ServerCode.OpenDescendants) => "open_descendants",
+    Some(ServerCode.OpenAsks) => "open_asks",
     Some(ServerCode.ClaimChanged) => "claim_changed",
     Some(ServerCode.NotClaimed) => "not_claimed",
     Some(ServerCode.BotExceedsOwner) => "bot_exceeds_owner",
@@ -51,6 +52,7 @@ fn diagnostic_reason(err: CliError) -> string {
         Some(ServerCode.ClaimHeld) => "claim_held",
         Some(ServerCode.NeedsForce) => "needs_force",
         Some(ServerCode.OpenDescendants) => "open_descendants",
+        Some(ServerCode.OpenAsks) => "open_asks",
         _ => if err.status == 409 || err.status == 412 {
           "conflict"
         } else {

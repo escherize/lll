@@ -87,6 +87,8 @@ pub enum ServerCode {
   NeedsForce,
   /// Closing a work breakdown with open descendants needs explicit force.
   OpenDescendants,
+  /// Moving an issue to done or cancelled over an open ask needs force.
+  OpenAsks,
   /// The claim changed under the request.
   ClaimChanged,
   /// The issue is not claimed.
@@ -111,6 +113,7 @@ pub fn code_named(code: string) -> Option<ServerCode> {
     "claim_held" => Some(ServerCode.ClaimHeld),
     "needs_force" => Some(ServerCode.NeedsForce),
     "open_descendants" => Some(ServerCode.OpenDescendants),
+    "open_asks" => Some(ServerCode.OpenAsks),
     "claim_changed" => Some(ServerCode.ClaimChanged),
     "not_claimed" => Some(ServerCode.NotClaimed),
     "bot_exceeds_owner" => Some(ServerCode.BotExceedsOwner),
@@ -127,6 +130,7 @@ fn is_refusal(code: Option<ServerCode>) -> bool {
     Some(ServerCode.ClaimHeld) => true,
     Some(ServerCode.NeedsForce) => true,
     Some(ServerCode.OpenDescendants) => true,
+    Some(ServerCode.OpenAsks) => true,
     Some(ServerCode.ClaimChanged) => true,
     Some(ServerCode.NotClaimed) => true,
     Some(ServerCode.BotExceedsOwner) => false,

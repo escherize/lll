@@ -6,6 +6,22 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ## [Unreleased]
 
+### Added
+
+- Asks: a question on an issue that a person has to answer. `lll issue ask KEY
+  "question"` (or `-b -` for stdin) opens one, and `lll issue answer KEY
+  "answer"` closes it with the answer stored on it. An issue needs a human
+  exactly while it has an open ask, in any state: `lll issue list
+  --needs-human` lists those issues, `--json` adds `needs_human` and
+  `open_asks` to every issue object, `lll issue view` shows the open asks, and
+  the board shows a "Needs human" badge on the card and an answer form on the
+  issue page. `lll issue ask KEY "question" --wait DURATION` blocks until the
+  ask is answered and prints the answer; it exits 5 when the wait ends first.
+  Moving an issue to done or cancelled over an open ask is refused (exit 4,
+  code `open_asks`) and prints the question; `--force --reason "why"`
+  finishes anyway, closes the ask as unanswered and leaves a comment, and the
+  audit log has both the comment and the state change (LLL-837).
+
 ## [1.9.0] - 2026-11-25
 
 ### Added

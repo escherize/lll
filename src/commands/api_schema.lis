@@ -19,6 +19,25 @@ is the rule itself. Auth is the member token the CLI stores
 (lll login, or lll token create), as `Authorization: Bearer <token>`;
 `lll api METHOD PATH` sends it for you.
 
+## asks (base)
+
+Rules: list @request.auth.id != \"\" && (@request.auth.scope = \"all\" || @request.auth.teams.id ?= issue.team) && (@request.auth.owner = \"\" || @request.auth.owner.scope = \"all\" || @request.auth.owner.teams.id ?= issue.team) view @request.auth.id != \"\" && (@request.auth.scope = \"all\" || @request.auth.teams.id ?= issue.team) && (@request.auth.owner = \"\" || @request.auth.owner.scope = \"all\" || @request.auth.owner.teams.id ?= issue.team) create (superuser only) update (superuser only) delete (superuser only)
+
+| field | type | required | notes |
+|-------|------|----------|-------|
+| issue | relation | yes | relation to issues |
+| question | text | yes |  |
+| asker | relation |  | relation to members |
+| agent | text |  |  |
+| for_member | relation |  | relation to members |
+| status | select | yes | values: open, answered, unanswered |
+| answer | text |  |  |
+| answered_by | relation |  | relation to members |
+| answered_agent | text |  |  |
+| closed | date |  |  |
+| created | autodate |  | set on create |
+| updated | autodate |  | set on create; refreshed on update |
+
 ## audit_events (base)
 
 Rules: list @request.auth.id != \"\" && (@request.auth.scope = \"all\" || @request.auth.teams.id ?= team) && (@request.auth.owner = \"\" || @request.auth.owner.scope = \"all\" || @request.auth.owner.teams.id ?= team) view @request.auth.id != \"\" && (@request.auth.scope = \"all\" || @request.auth.teams.id ?= team) && (@request.auth.owner = \"\" || @request.auth.owner.scope = \"all\" || @request.auth.owner.teams.id ?= team) create (superuser only) update (superuser only) delete (superuser only)

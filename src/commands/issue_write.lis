@@ -387,6 +387,10 @@ fn update(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
         let target = state.map_or("done", |s| s.wire())
         return Err(e.with_message(f"{key}: {e.message}; use 'lll issue update {key} --state {target} --force' to finish only this issue, leaving its descendants unchanged"))
       }
+      if e.has_code(pb.ServerCode.OpenAsks) {
+        let target = state.map_or("done", |s| s.wire())
+        return Err(e.with_message(f"{key}: {strings.TrimSuffix(e.message, ".")}; {open_asks_hint(key, f"lll issue update {key} --state {target}")}"))
+      }
       if !assigning { return Err(e) }
       if e.has_code(pb.ServerCode.ClaimHeld) {
         return Err(e.with_message(f"{key}: {e.message}; {held_elsewhere_hint(key)}"))
@@ -536,6 +540,8 @@ fn close_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError> 
       e.with_message(f"{key}: {e.message} - 'lll issue close {key} --force --reason \"why\"' closes it anyway, releasing that claim and commenting on the issue")
     } else if e.has_code(pb.ServerCode.OpenDescendants) {
       e.with_message(f"{key}: {e.message}; 'lll issue close {key} --force' closes only this issue and leaves its descendants unchanged")
+    } else if e.has_code(pb.ServerCode.OpenAsks) {
+      e.with_message(f"{key}: {strings.TrimSuffix(e.message, ".")}; {open_asks_hint(key, f"lll issue close {key}")}")
     } else { e.with_message(f"{key}: {e.message}") }
   })?
   if p.given("--json") { return issue_after(ctx, key) }

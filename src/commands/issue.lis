@@ -173,6 +173,11 @@ fn issue_list_spec() -> Slice<flags.Flag> {
       help: "only issues with an open blocker",
       ..,
     },
+    flags.Flag {
+      name: "--needs-human",
+      help: "only issues with an open ask ('lll issue ask'): the ones waiting on a person;\n--json adds each item's open asks, with the question",
+      ..,
+    },
   ]...))
 }
 
@@ -282,7 +287,7 @@ fn issue_update_spec() -> Slice<flags.Flag> {
     },
     flags.Flag {
       name: "--force",
-      help: "with --state done|cancelled: finish despite open descendants (leaves them unchanged);\nwith --assignee none: clear another holder's claim, leaving a comment",
+      help: "with --state done|cancelled: finish despite open descendants (leaves them unchanged)\nor an open ask (closes it unanswered, leaving a comment);\nwith --assignee none: clear another holder's claim, leaving a comment",
       ..,
     },
     reason_flag("update"),
@@ -316,7 +321,7 @@ fn issue_close_spec() -> Slice<flags.Flag> {
     },
     flags.Flag {
       name: "--force",
-      help: "close despite open descendants, leaving them unchanged;\nalso releases another holder's claim, leaving a comment on the issue",
+      help: "close despite open descendants, leaving them unchanged, or despite an open ask,\nclosing it unanswered with a comment; also releases another holder's claim,\nleaving a comment on the issue",
       ..,
     },
     reason_flag("close"),
@@ -640,6 +645,27 @@ pub fn issue_commands() -> Slice<flags.Command> {
       positional: "[KEY-123] [\"body\"]",
       example: "lll issue comment DEMO-4 -b \"Repro: the redirect drops the query string\"",
       run: comment,
+      ..,
+    },
+    flags.Command {
+      name: "ask",
+      access: flags.Access.Write,
+      summary: "open a question a person has to answer (bare question or -b; -b - reads stdin); the issue needs a human until 'lll issue answer'; --wait blocks for the answer; 'ask KEY' lists the issue's asks",
+      spec: issue_ask_spec(),
+      page: issue_ask_page(),
+      positional: "[KEY-123] [\"question\"]",
+      example: "lll issue ask DEMO-4 \"Ship behind a flag, or wait for the migration?\"",
+      run: ask,
+      ..,
+    },
+    flags.Command {
+      name: "answer",
+      access: flags.Access.Write,
+      summary: "answer the issue's open ask (bare answer or -b), which closes it; --ask ID picks one of several",
+      spec: issue_answer_spec(),
+      positional: "[KEY-123] [\"answer\"]",
+      example: "lll issue answer DEMO-4 \"Ship behind the flag\"",
+      run: answer,
       ..,
     },
     flags.Command {

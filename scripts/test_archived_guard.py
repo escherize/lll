@@ -112,6 +112,7 @@ with tempfile.TemporaryDirectory(prefix='lll-archived-guard-') as directory:
             'issues': issue,
             'claims': claim,
             'comments': make('comments', {'issue': issue['id'], 'body': 'frozen comment'}),
+            'asks': make('asks', {'issue': issue['id'], 'question': 'frozen ask', 'status': 'open'}),
             'docs': make('docs', {'team': frozen['id'], 'slug': 'frozen-doc', 'title': 't', 'kind': 'note', 'body': 'b'}),
             'labels': make('labels', {'team': frozen['id'], 'name': 'frozen-label'}),
             'projects': make('projects', {'team': frozen['id'], 'name': 'Frozen project', 'status': 'planned'}),

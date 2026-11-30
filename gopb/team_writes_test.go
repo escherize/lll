@@ -43,7 +43,7 @@ func newTeamWritesFixture(t *testing.T) teamWritesFixture {
 	issues.Fields.Add(&core.TextField{Name: "title"}, team(),
 		&core.RelationField{Name: "assignee", CollectionId: members.Id, MaxSelect: 1})
 	save(issues)
-	for _, name := range []string{"comments", "claims"} {
+	for _, name := range []string{"comments", "claims", "asks"} {
 		c := core.NewBaseCollection(name)
 		c.Fields.Add(&core.TextField{Name: "body"}, &core.RelationField{Name: "issue", CollectionId: issues.Id, MaxSelect: 1})
 		save(c)
