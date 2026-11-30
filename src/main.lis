@@ -245,6 +245,8 @@ Usage:
   lll board --team KEY    a view-only link to one team's board, no account needed
   lll skill list          the agent operating instructions in this binary
   lll skill get NAME      one of them as markdown (see 'lll skill --help')
+  lll setup claude|codex  install those skills and a tracker pointer into the
+                          files that harness reads (see 'lll setup --help')
   lll completions <shell> completion script for bash, zsh, or fish
                           (see 'lll completions --help')
   lll upgrade [--dry-run] upgrade lll the way it was installed: runs

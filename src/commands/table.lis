@@ -38,6 +38,7 @@ pub fn nouns() -> Slice<flags.Noun> {
     flags.Noun { name: "token", tagline: "work with agent tokens", intro: token_intro(), shape: flags.Shape.Verbs(token_commands()), server: true, .. },
     flags.Noun { name: "webhook", tagline: "outbound webhooks for issue events", intro: webhook_intro(), shape: flags.Shape.Verbs(webhook_commands()), server: true, .. },
     flags.Noun { name: "skill", page: skill_usage(), shape: flags.Shape.Verbs(skill_commands()), .. },
+    flags.Noun { name: "setup", page: setup_usage(), shape: flags.Shape.Verbs(setup_commands()), .. },
     flags.Noun { name: "completions", page: completions_usage(), shape: flags.Shape.Verbs(completions_commands()), .. },
     flags.Noun { name: "upgrade", shape: flags.Shape.Single(upgrade_command()), .. },
     flags.Noun { name: "whoami", shape: flags.Shape.Single(whoami_command()), server: true, .. },

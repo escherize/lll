@@ -83,6 +83,11 @@ Use the board with your existing way of working. The bundled
 isolate, build, verify, merge, record. It is a starting point, not a process the
 tracker requires you to adopt.
 
+`lll setup claude` or `lll setup codex` installs that guide and the other
+bundled skills into the repository, where the harness loads them, and adds a
+short pointer to its instructions file. See
+[Coding agents](cli-guide.md#coding-agents).
+
 lll is useful when the record must survive a conversation and be shared by
 people and agents on different machines. If repository notes already preserve
 everything you need and you do not need a shared board or claims, you may not
