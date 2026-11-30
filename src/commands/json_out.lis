@@ -120,7 +120,8 @@ fn named_comment_json(comment: models.Comment) -> Result<Map<string, json.RawMes
 
 /// One issue record as every issue --json prints it (LLL-645, D2): the
 /// server's record with `key` ("ENG-12") and `claim` (null when unclaimed)
-/// added, and timestamps in RFC3339. `record` must expand team.
+/// added, and timestamps in RFC3339. `record` must expand team. `needs_human`
+/// and `open_asks` read the record's expanded asks (records.asks_expand).
 fn issue_json(record: json.RawMessage, claim: Option<models.Claim>) -> Result<Map<string, json.RawMessage>, pb.CliError> {
   let mut issue = models.Issue { .. }
   if let Err(e) = json.Unmarshal(record, &issue) { return Err(pb.failed(f"decoding issue: {e}")) }
@@ -138,6 +139,11 @@ fn issue_json(record: json.RawMessage, claim: Option<models.Claim>) -> Result<Ma
   fields["assignee_name"] = encode_json(display.member_name(issue.assignee, issue.expand.assignee.name, ""), "assignee name")?
   fields["project_name"] = encode_json(issue.expand.project.name, "project name")?
   fields["label_names"] = encode_json(issue.expand.labels.map(|l| l.name), "label names")?
+  // LLL-837: needing a human is derived from the open asks, never stored.
+  // An array, never null, like every list in --json.
+  let asks = issue.open_asks()
+  fields["needs_human"] = encode_json(!asks.is_empty(), "needs human")?
+  fields["open_asks"] = if asks.is_empty() { "[]".bytes() as json.RawMessage } else { encode_json(asks.map(ask_json), "open asks")? }
   Ok(fields)
 }
 

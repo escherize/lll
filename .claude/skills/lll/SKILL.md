@@ -391,6 +391,45 @@ the issue exits 3, and `--after` without `--until` is a usage error.
 only from a registration added with `lll webhook add URL --activity`; a plain
 registration delivers issue changes alone.
 
+## Ask a person, and wait for the answer
+
+When the next step is a decision that is not yours, open an ask on the issue
+instead of guessing or leaving a comment nobody is watching for. An ask is a
+record: the question, who asked and under which agent label, and later the
+answer. While it is open the issue **needs a human**, in whatever state it
+is in. Nobody sets that flag; it is true exactly while an ask is open.
+
+```sh
+echo "Ship behind a flag, or wait for the migration?" | lll issue ask KEY-12 -b - --agent YOUR-SESSION
+lll issue list --needs-human --json   # every issue waiting on a person, each with its open_asks
+lll issue answer KEY-12 "Ship behind the flag"   # a person, from the CLI; the board has a form too
+```
+
+You cannot answer your own ask. The member and agent label that asked are
+refused, so set your `--agent` label when you ask and leave the answer to
+someone else.
+
+To block until the answer arrives, add `--wait`. stdout is the answer text
+and nothing else, so capture stdout only:
+
+```sh
+answer=$(echo "Rename the column, or add a new one?" | lll issue ask KEY-12 -b - --wait 1h --agent YOUR-SESSION)
+```
+
+Exit 5 means the wait ended with no answer. The ask stays open:
+`lll issue ask KEY-12 --wait 1h`, with no question, waits on it again and
+returns at once if it was answered in the meantime. Exit 4 means the issue
+was forced to done or cancelled over the ask, which closes it unanswered.
+`--for NAME` says who the ask is for.
+
+An issue with an open ask cannot move to done or cancelled: the refusal
+prints the question. Answer it first. `--force --reason "why"` on
+`lll issue close` or `lll issue update --state` overrides, closes the ask as
+unanswered and leaves a comment with the reason, so do that only when the
+question no longer matters. `--force` without `--reason` is refused there,
+and the output names what the force overrode. Keep working on other issues while you wait; an
+ask does not hold the claim open any longer than the claim's own expiry.
+
 ## Always document friction and feature requests
 
 **This is not optional and it is not a nicety.** Every agent hits the same walls,

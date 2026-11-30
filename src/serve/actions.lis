@@ -579,6 +579,21 @@ fn release_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Resul
   Ok("")
 }
 
+/// Answer an open ask from the issue page (LLL-837), as the viewer. The form
+/// posts the ask it rendered; the server refuses one that was answered or
+/// closed since (ask_closed), which is the answer a stale page needs. The
+/// live stream then drops the ask from the page and the badge from the card.
+fn answer_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<string, pb.CliError> {
+  let answer = strings.TrimSpace(r.PostFormValue("answer"))
+  if answer == "" { return Err(pb.failed("an answer is required")) }
+  let ask = r.PostFormValue("ask")
+  if ask == "" { return Err(pb.failed("The ask changed; refresh before answering.")) }
+  let who = acting_as(v)?
+  let issue = records.active_issue(who.issue(r.PostFormValue("key"))?)?.issue()
+  let _ = writes.answer_ask(who.reads, who.caller, issue.id, ask, answer, "")?
+  Ok("")
+}
+
 /// A label id a form posted, parsed against the team's labels: one from
 /// another team is as unknown as a deleted one (TASK-173).
 fn picked_label(known: Slice<models.Label>, raw: string) -> Result<models.Label, pb.CliError> {

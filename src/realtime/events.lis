@@ -63,6 +63,7 @@ pub enum Change {
   Issue(models.Issue),
   Comment(models.Comment),
   Claim(models.Claim),
+  Ask(models.IssueAsk),
   Favorite,
   View,
   /// A topic lll did not subscribe to by name: the raw topic.
@@ -89,6 +90,12 @@ pub struct CommentEvent {
 struct ClaimEvent {
   action: string,
   record: models.Claim,
+}
+
+#[json]
+struct AskEvent {
+  action: string,
+  record: models.IssueAsk,
 }
 
 #[json]
@@ -120,6 +127,13 @@ pub fn decode(topic: string, data: string) -> RecordEvent {
       let mut event = ClaimEvent { .. }
       match json.Unmarshal(data.bytes(), &event) {
         Ok(_) => Change.Claim(event.record),
+        Err(e) => Change.Malformed(f"{e}"),
+      }
+    },
+    "asks" => {
+      let mut event = AskEvent { .. }
+      match json.Unmarshal(data.bytes(), &event) {
+        Ok(_) => Change.Ask(event.record),
         Err(e) => Change.Malformed(f"{e}"),
       }
     },

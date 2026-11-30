@@ -580,7 +580,7 @@ pub enum ScopedVerdict {
 fn scoped_writes() -> Slice<string> {
   [
     "/create", "/state", "/priority", "/emoji", "/title", "/description", "/project", "/assignee",
-    "/labels", "/comment", "/claim", "/release", "/attachments/upload", "/attachments/remove",
+    "/labels", "/comment", "/claim", "/release", "/answer", "/attachments/upload", "/attachments/remove",
     "/bot",
   ]
 }

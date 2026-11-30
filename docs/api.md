@@ -84,9 +84,44 @@ comments, so the issue endpoint does not answer for comments.
 `lll issue comment --idempotency-key KEY` checks this before writing and
 reports `Reused the comment` for matching retries.
 
+## Asks
+
+An ask is a question on an issue that a person has to answer. The `asks`
+collection holds them: `issue`, `question`, `asker`, `agent`, `for_member`,
+`status` (`open`, `answered` or `unanswered`), `answer`, `answered_by`,
+`answered_agent` and `closed`. `asker_name` and `answered_by_name` keep the
+names as they were when written, for an ask whose member is deleted later. An issue needs a human exactly while it has an
+ask with status `open`; nothing stores that as a field. Read asks through
+the collection, or on the issue with `expand=asks_via_issue`. The filter
+`asks_via_issue.status ?= 'open'` on issues selects the ones that need a human.
+
+No member creates, updates or deletes an ask through the collection. Two
+routes write them, for any member who can write the issue's team:
+
+- `POST /api/lll/issues/{id}/asks` with `{"question": "...", "for_member":
+  "<member id or empty>", "agent": "<label>"}` opens an ask and returns it.
+  A done or cancelled issue answers `409` with code `issue_finished`.
+- `POST /api/lll/issues/{id}/asks/{ask}/answer` with `{"answer": "...",
+  "agent": "<label>"}` closes it and returns it. An ask that is already
+  closed answers `409` with code `ask_closed`. The actor that opened the ask,
+  the same member under the same agent label, answers `409` with code
+  `own_ask`: someone else has to answer.
+
+Moving an issue to done or cancelled while it has an open ask answers `409`
+with code `open_asks` and the questions in the message. Force with a reason
+finishes anyway: `?force=true&reason=...` on the PATCH, or `"force": true`
+with `"reason"` on `/close` and `/assignment`. Force without a reason is
+refused with the same code; forcing past open descendants alone still needs
+none. Each open ask becomes `unanswered`, and the server writes a comment
+naming who forced it, the questions, any open descendants the same force
+overrode, and the reason.
+
+Every ask write appends an audit row with collection `asks`: the create,
+the answer, and the forced change to `unanswered`.
+
 ## The audit log
 
-Every create, update and delete of an issue, comment or claim appends one
+Every create, update and delete of an issue, comment, claim or ask appends one
 `audit_events` row in the same transaction as the write, whichever path made
 it: the records API, an `/api/lll` route, the claim-expiry sweep. A row names
 the `collection`, `record` and `action`, the issue (`issue`, `number`,

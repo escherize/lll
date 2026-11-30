@@ -94,6 +94,9 @@ with tempfile.TemporaryDirectory(prefix='lll-658-') as directory:
         guest, guest_tok = member('alpha-guest', scope='teams', teams=[alpha['id']], mode='rw')
         _, readonly_tok = member('alpha-reader', scope='teams', teams=[alpha['id']], mode='ro')
         link = 'ALPHA.' + hmac.new(BOARD_TOKEN.encode(), b'ALPHA', hashlib.sha256).hexdigest()
+        # LLL-837: an open ask on ALPHA-1, for the answer-form checks below.
+        code, ask, _ = call(api, f"/api/lll/issues/{ia['id']}/asks", {'question': 'who may answer this'}, su)
+        assert code == 200, ask
 
         def page(path, tok):
             return call(board, path, headers={'Cookie': 'lll_board=' + tok})
@@ -166,6 +169,34 @@ with tempfile.TemporaryDirectory(prefix='lll-658-') as directory:
         readonly_fragments = rout.read_text()
         assert 'id="claim-form"' not in readonly_fragments, 'live update restored a read-only claim form'
         assert 'Claim as ' not in readonly_fragments, 'live update offered a read-only claim'
+
+        # LLL-837: everyone who reads the issue sees the open ask; only a
+        # viewer who can write the team gets the form that answers it, on the
+        # page and in a live update, and the read-only POST is refused.
+        for who, tok in [('read-only member', readonly_tok), ('team link', link)]:
+            code, body, _ = page('/t/ALPHA/issue/ALPHA-1', tok)
+            assert code == 200 and 'who may answer this' in body, f'{who} does not see the ask'
+            assert 'answer-form-' not in body and 'name="answer"' not in body, f'{who} is shown the answer form'
+        code, body, _ = page('/t/ALPHA/issue/ALPHA-1', guest_tok)
+        assert 'who may answer this' in body and f'id="answer-form-{ask["id"]}"' in body, 'a writer has no answer form'
+        assert 'who may answer this' in readonly_fragments, 'the read-only live update lost the ask'
+        assert 'answer-form-' not in readonly_fragments, 'live update offered a read-only answer form'
+        assert f'id="answer-form-{ask["id"]}"' in live_detail, 'live update lost the writer\'s answer form'
+        def answer_as(tok, text):
+            post = urllib.request.Request(board + '/answer', data=f"key=ALPHA-1&ask={ask['id']}&answer={text}".encode(), method='POST',
+                                          headers={'Cookie': 'lll_board=' + tok, 'Origin': board,
+                                                   'Content-Type': 'application/x-www-form-urlencoded'})
+            try:
+                return urllib.request.urlopen(post, timeout=15).read().decode()
+            except urllib.error.HTTPError as e:
+                return e.read().decode()
+
+        assert 'read-only' in answer_as(readonly_tok, 'no'), 'a read-only answer was not refused as read-only'
+        assert call(api, f"/api/collections/asks/records/{ask['id']}", token=su)[1]['status'] == 'open', 'a read-only viewer answered'
+        # The form a team-scoped writer is shown works for it.
+        answer_as(guest_tok, 'guest-answer')
+        stored = call(api, f"/api/collections/asks/records/{ask['id']}", token=su)[1]
+        assert stored['status'] == 'answered' and stored['answer'] == 'guest-answer' and stored['answered_by'] == guest['id'], stored
 
         # --- only a caller that sees every team gets a link reader ---
         assert call(api, '/api/lll/link-token', {'team': 'ALPHA'}, guest_tok)[0] == 403, 'a scoped member got a link token'

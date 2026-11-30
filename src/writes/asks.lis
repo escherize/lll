@@ -1,0 +1,80 @@
+import "go:encoding/json"
+import "go:net/url"
+
+import "models"
+import "pb"
+
+// The ask routes (gopb asks.go, LLL-837). The server owns every ask write:
+// it names the asker from the token and answers only an ask that is still
+// open. These only name the request.
+
+/// `for_member` is who the ask is for: a member id, "" for anyone.
+#[json]
+struct AskRequest {
+  question: string,
+  for_member: string,
+  #[json(omitempty)]
+  agent: string,
+}
+
+#[json]
+struct AnswerRequest {
+  answer: string,
+  #[json(omitempty)]
+  agent: string,
+}
+
+/// Open an ask on the issue as `caller`. `for_member` is who it is for, None
+/// for anyone. The answer is the ask as stored, without expanded members.
+pub fn open_ask(
+  ctx: pb.Client,
+  caller: pb.Caller,
+  issue_id: models.IssueId,
+  question: string,
+  for_member: Option<models.MemberId>,
+  agent: string,
+) -> Result<models.IssueAsk, pb.CliError> {
+  ask_route(
+    ctx,
+    caller,
+    f"/api/lll/issues/{url.PathEscape(issue_id.string())}/asks",
+    AskRequest {
+      question,
+      for_member: for_member.map_or("", |m| m.string()),
+      agent,
+    },
+  )
+}
+
+/// Answer an open ask as `caller`; the server refuses one already closed
+/// (ask_closed), so of two answers the first stands.
+pub fn answer_ask(
+  ctx: pb.Client,
+  caller: pb.Caller,
+  issue_id: models.IssueId,
+  ask_id: string,
+  answer: string,
+  agent: string,
+) -> Result<models.IssueAsk, pb.CliError> {
+  ask_route(
+    ctx,
+    caller,
+    f"/api/lll/issues/{url.PathEscape(issue_id.string())}/asks/{url.PathEscape(ask_id)}/answer",
+    AnswerRequest { answer, agent },
+  )
+}
+
+fn ask_route(
+  ctx: pb.Client,
+  caller: pb.Caller,
+  path: string,
+  request: Unknown,
+) -> Result<models.IssueAsk, pb.CliError> {
+  let body = encode(request, "ask request")?
+  let response = ctx.send_as(caller, "POST", path, body, "application/json")?
+  let mut ask = models.IssueAsk { .. }
+  json
+    .Unmarshal(response.bytes(), &ask)
+    .map_err(|e| pb.failed(f"decoding ask response: {e}"))?
+  Ok(ask)
+}

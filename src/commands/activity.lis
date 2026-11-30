@@ -72,7 +72,7 @@ fn activity_usage() -> string {
 Usage:
   lll activity [--since CURSOR] [--project NAME] [--limit N] [--team KEY] [--json]
 
-Every write to an issue, comment or claim is recorded by the server with
+Every write to an issue, comment, claim or ask is recorded by the server with
 who made it (member, agent label, origin host) and the fields it changed.
 Events are read in order after a cursor, so a client keeps one number
 instead of diffing snapshots: pass the cursor printed on stderr (or the
@@ -155,6 +155,11 @@ fn event_summary(e: AuditEvent) -> string {
     ("claims", "create") => "claimed",
     ("claims", "update") => "renewed the claim",
     ("claims", "delete") => "released the claim",
+    ("asks", "create") => f"asked: {excerpt(changed_to(e, "question"))}",
+    ("asks", "update") => {
+      if changed_to(e, "status") == "answered" { f"answered an ask: {excerpt(changed_to(e, "answer"))}" } else { "closed an ask unanswered" }
+    },
+    ("asks", "delete") => "deleted an ask",
     ("comments", "create") => f"commented: {excerpt(changed_to(e, "body"))}",
     ("comments", "update") => "edited a comment",
     ("comments", "delete") => "deleted a comment",

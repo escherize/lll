@@ -165,7 +165,9 @@ board that lies is worse than no board.
   done while main lacks the change is worse than a board saying nothing.
 - Partly done → back to todo, with a comment naming precisely what remains.
   Do not close "most of it".
-- Blocked on a human → back to todo, with the question stated in one sentence.
+- Blocked on a human → back to todo, with the question stated in one sentence
+  as an ask: `lll issue ask KEY "the question"`. The ask puts the issue in
+  `lll issue list --needs-human` until a person answers it.
 - When handing work back to todo, `lll issue release KEY --agent YOUR-SESSION`
   frees the hold for the next agent. Closing releases the claim automatically
   and preserves the assignee; do not release after closing.

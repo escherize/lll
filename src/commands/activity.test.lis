@@ -43,3 +43,13 @@ fn usage_tallies_claims_closes_handoffs_and_failures_per_agent() {
   assert (b.agent, b.claimed, b.closed, b.handed_off, b.failed) == ("wt-b", 2, 0, 0, 2)
   assert tally([]).is_empty()
 }
+
+/// LLL-837: ask writes are in the log, and each reads as what happened.
+#[test]
+fn ask_events_read_as_asked_answered_and_closed_unanswered() {
+  assert event_summary(ev(1, "asks", "create", "i1", "a", "bot", "wt-a", set_change("question", "Ship behind a flag?"))) == "asked: Ship behind a flag?"
+  let mut answered = set_change("status", "answered").clone()
+  answered["answer"] = AuditChange { from: None, to: "Yes." }
+  assert event_summary(ev(2, "asks", "update", "i1", "b", "person", "", answered)) == "answered an ask: Yes."
+  assert event_summary(ev(3, "asks", "update", "i1", "b", "person", "", set_change("status", "unanswered"))) == "closed an ask unanswered"
+}

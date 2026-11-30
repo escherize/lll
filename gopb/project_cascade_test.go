@@ -36,7 +36,7 @@ func newCascadeFixture(t *testing.T, count int) cascadeFixture {
 	if err := f.app.Save(issues); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"comments", "claims", "favorites"} {
+	for _, name := range []string{"comments", "claims", "favorites", "asks"} {
 		c := core.NewBaseCollection(name)
 		c.Fields.Add(&core.RelationField{Name: "issue", CollectionId: issues.Id, MaxSelect: 1, CascadeDelete: true}, &core.TextField{Name: "body"})
 		if err := f.app.Save(c); err != nil {
@@ -314,5 +314,24 @@ func TestProjectCascadeAndNewClaimSerializeWithoutUnclaimedDeletion(t *testing.T
 		} else if code != 200 {
 			t.Fatalf("neither operation committed: cascade %d", code)
 		}
+	}
+}
+
+// LLL-837: an ask goes with its issue, as a comment does. An issue that was
+// ever asked about, answered or not, must not block deleting its project.
+func TestProjectCascadeDeletesIssuesThatHaveAsks(t *testing.T) {
+	f := newCascadeFixture(t, 2)
+	request := cascadeHTTP(t, f)
+	ask := f.ref(t, "asks", "issue", f.issues[0].Id)
+	code, preview := request(f.human, "GET", nil)
+	if code != 200 || len(preview["blockers"].([]any)) != 0 {
+		t.Fatalf("an ask blocks the cascade: %d %v", code, preview["blockers"])
+	}
+	code, result := request(f.human, "POST", map[string]any{"revision": preview["revision"]})
+	if code != 200 || result["deleted"] != true {
+		t.Fatalf("cascade over an asked issue: %d %v", code, result)
+	}
+	if _, err := f.app.FindRecordById("asks", ask.Id); err == nil {
+		t.Fatal("the ask outlived its issue")
 	}
 }

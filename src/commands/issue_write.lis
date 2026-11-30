@@ -375,6 +375,7 @@ fn update(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   if let Some(to) = state { patch.state = Some(models.transition(models.Ask.Move { to, keep_claim })) }
   if title_set { patch.title = Some(title) }
   if emoji_set { patch.emoji = Some(emoji) }
+  let overrides = if force && finishing_move { forced_overrides(ctx, issue) } else { [] }
   let opts = writes.UpdateOptions {
     stamp: since,
     claim: writes.ClaimAs { caller: pb.Caller.Process, agent, force, reason },
@@ -386,6 +387,10 @@ fn update(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
       if e.has_code(pb.ServerCode.OpenDescendants) {
         let target = state.map_or("done", |s| s.wire())
         return Err(e.with_message(f"{key}: {e.message}; use 'lll issue update {key} --state {target} --force' to finish only this issue, leaving its descendants unchanged"))
+      }
+      if e.has_code(pb.ServerCode.OpenAsks) {
+        let target = state.map_or("done", |s| s.wire())
+        return Err(e.with_message(f"{key}: {strings.TrimSuffix(e.message, ".")}; {open_asks_hint(key, f"lll issue update {key} --state {target}")}"))
       }
       if !assigning { return Err(e) }
       if e.has_code(pb.ServerCode.ClaimHeld) {
@@ -423,6 +428,7 @@ fn update(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
     }
   }
   let mut out = output.line(f"Updated {issue.expand.team.key}-{issue.number}: {strings.Join(changed, ", ")}{released}")
+  for line in overrides { out = out.line(line) }
   // Already claimed (by the caller, or the write would have been refused):
   // the hint would be wrong. A finish released the claim on purpose.
   if self_assigned && !finishing {
@@ -527,6 +533,7 @@ fn close_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError> 
   let issue = records.fetch_issue(ctx, resolved)?
   let key = f"{issue.expand.team.key}-{issue.number}"
   let observed = claims.observed_id(ctx, issue.id)?
+  let overrides = if force { forced_overrides(ctx, issue) } else { [] }
   // The server decides what the close does to the claim (gopb
   // TransitionClaim), after the checks it alone makes.
   let effects = models.transition(models.Ask.Close { keep_claim: keep, force })
@@ -536,10 +543,13 @@ fn close_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError> 
       e.with_message(f"{key}: {e.message} - 'lll issue close {key} --force --reason \"why\"' closes it anyway, releasing that claim and commenting on the issue")
     } else if e.has_code(pb.ServerCode.OpenDescendants) {
       e.with_message(f"{key}: {e.message}; 'lll issue close {key} --force' closes only this issue and leaves its descendants unchanged")
+    } else if e.has_code(pb.ServerCode.OpenAsks) {
+      e.with_message(f"{key}: {strings.TrimSuffix(e.message, ".")}; {open_asks_hint(key, f"lll issue close {key}")}")
     } else { e.with_message(f"{key}: {e.message}") }
   })?
   if p.given("--json") { return issue_after(ctx, key) }
   let mut out = output.line(f"Closed {key} ● done")
+  for line in overrides { out = out.line(line) }
   if result.claim_id != "" {
     let holder = display.byline(result.member_name, result.agent)
     if keep {
