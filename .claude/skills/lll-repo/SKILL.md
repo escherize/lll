@@ -93,14 +93,16 @@ binary path and kills every sibling agent's server. Kill only PIDs you started.
 
 ## Editing the shipped skills
 
-`.claude/skills/<name>/SKILL.md` is the editable source for the six shipped
-skills; `skills/` is a committed mirror. After editing one, run
-`python3 scripts/sync_skills.py`. Keep them generic: no team key, no
-`mise run`, no ticket keys, no relative links, and no names of skills that do
-not ship. Anything specific to this repo goes on this page. The gate holds
+`.claude/skills/<name>/SKILL.md` is the editable source for the shipped
+skills, the list `PORTABLE` in `scripts/sync_skills.py`; `skills/` is a
+committed mirror. After editing one, run `python3 scripts/sync_skills.py`.
+The two `recipe-*` skills are also docs pages: the same run writes each one,
+without its frontmatter, to `docs/<name>.md`. Edit the skill, never the page.
+Keep shipped skills generic: no team key, no `mise run`, no ticket keys, no
+relative links, and no names of skills that do not ship. Anything specific to this repo goes on this page. The gate holds
 this: `sync_skills.py` refuses a relative link or any repo-only skill name,
-bare or backticked, and `--check` fails when a mirrored copy differs from its
-source.
+bare or backticked, and `--check` fails when a mirrored copy or a recipe page
+differs from its source.
 
 ## Publishing this repo's CLI
 

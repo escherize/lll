@@ -9,6 +9,10 @@ verified.
 | Recipe | You end up with |
 |---|---|
 | [Use lll as the tracker for Matt Pocock's skills](recipe-matt-pocock-skills.md) | `to-spec`, `to-tickets`, `triage` and `wayfinder` publishing to an lll board, and workers taking unblocked tickets with a claim |
+| [Use lll as the record for a pstack run](recipe-pstack.md) | A pstack task, its units, each worker's proof and the reviewer's verdict recorded on an lll board, with a claim per unit |
+
+Both recipes also ship in the binary: `lll skill get recipe-matt-pocock-skills`
+and `lll skill get recipe-pstack` print them where there is no browser.
 
 ## Planned
 
