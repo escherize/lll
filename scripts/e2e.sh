@@ -1664,7 +1664,7 @@ PY
 "$LIN" completions bash > "$DATA_DIR/comp.bash"
 bash -n "$DATA_DIR/comp.bash" || fail "bash completions do not parse"
 out=$(cat "$DATA_DIR/comp.bash")
-assert_contains "$out" "create new list next view show update edit close start claim release delete comment watch url id title branch-name pr ref link unlink" "bash completions list issue verbs"
+assert_contains "$out" "create new list next view show update edit close start claim release delete comment ask answer evidence watch url id title branch-name pr ref link unlink" "bash completions list issue verbs"
 assert_contains "$out" "--limit" "bash completions know --limit"
 assert_contains "$out" "complete -F _lll lll" "bash completions register"
 "$LIN" completions zsh > "$DATA_DIR/comp.zsh"
@@ -2557,6 +2557,8 @@ python3 "$REPO_ROOT"/scripts/test_issue_table.py "$LLL_ABS" "$URL"
 python3 "$REPO_ROOT"/scripts/test_issue_project.py "$LLL_ABS" "$URL"
 python3 "$REPO_ROOT"/scripts/test_issue_next_filters.py "$LLL_ABS" "$URL"
 python3 "$REPO_ROOT"/scripts/test_issue_next_wait.py "$LLL_ABS" "$URL"
+python3 "$REPO_ROOT"/scripts/test_asks.py "$LLL_ABS" "$URL"
+python3 "$REPO_ROOT"/scripts/test_evidence.py "$LLL_ABS" "$URL"
 python3 "$REPO_ROOT"/scripts/test_end_of_options.py "$LLL_ABS" "$URL"
 # Scripts used to parse the "Created KEY-N" sentence for the key; --json
 # hands them the record itself instead — same shape as `view --json`.

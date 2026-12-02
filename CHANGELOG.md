@@ -8,6 +8,36 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ### Added
 
+- Evidence: a typed record of a command that was run for an issue. `lll issue
+  evidence KEY --command "CMD" --exit-code N [--artifact FILE]` records the
+  command, the exit code it returned and, optionally, one file it produced;
+  `lll issue close KEY --evidence "CMD" --exit-code N` records one and then
+  closes. `--exit-code` is required and a nonzero code is recorded like any
+  other. The server sets who recorded the entry from the token, and an entry
+  cannot be edited afterwards, by a superuser either. `lll issue evidence
+  KEY` lists the entries (`--json` for the list envelope, `--download ID` for
+  an artifact), `lll issue view` shows them, and `lll issue view --json`
+  carries them as `evidence`. The API is `POST /api/lll/issues/{id}/evidence`
+  and the `evidence` collection, which an issue filter reads through
+  `evidence_via_issue`. Each entry writes an audit row, shown by `lll
+  activity` and `lll watch --activity`. Closing without evidence is unchanged
+  (LLL-437).
+- Asks: a question on an issue that a person has to answer. `lll issue ask KEY
+  "question"` (or `-b -` for stdin) opens one, and `lll issue answer KEY
+  "answer"` closes it with the answer stored on it. An issue needs a human
+  exactly while it has an open ask, in any state: `lll issue list
+  --needs-human` lists those issues, `--json` adds `needs_human` and
+  `open_asks` to every issue object, `lll issue view` shows the open asks, and
+  the board shows a "Needs human" badge on the card and an answer form on the
+  issue page. `lll issue ask KEY "question" --wait DURATION` blocks until the
+  ask is answered and prints the answer; it exits 5 when the wait ends first.
+  The session that asked cannot answer its own ask: the same member under the
+  same agent label is refused (code `own_ask`). Moving an issue to done or
+  cancelled over an open ask is refused (exit 4, code `open_asks`) and prints
+  the question; `--force --reason "why"` finishes anyway, closes the ask as
+  unanswered and leaves a comment. Over an open ask `--force` needs the
+  reason. Opening, answering and force-closing an ask each write an audit
+  row, shown by `lll activity` and `lll watch --activity` (LLL-837).
 - Two recipes ship in the binary as skills. `lll skill get
   recipe-matt-pocock-skills` prints the recipe that makes Matt Pocock's
   `to-spec`, `to-tickets`, `triage` and `wayfinder` publish to an lll board;
@@ -16,6 +46,14 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   review verdicts on the board, written from `cursor/plugins` at commit
   `4d5593e`. `lll skill list` shows eight skills. Each recipe's docs page is
   now generated from its skill, and the gate fails when they differ (LLL-847).
+
+### Changed
+
+- `lll issue close --force` and `lll issue update --state done|cancelled
+  --force` print what the force overrode: open descendants, open asks, or
+  both. On an issue with an open ask a bare `--force` is now refused, naming
+  the asks, until `--reason` is given; forcing past open descendants alone
+  is unchanged (LLL-837).
 
 ## [1.9.0] - 2026-11-25
 

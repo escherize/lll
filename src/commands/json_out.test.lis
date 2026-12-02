@@ -62,3 +62,21 @@ fn an_issue_carries_its_key_and_claim() {
   assert claim.contains("\"claimed\":\"2026-10-08T03:00:00.000Z\"")
   assert claim.contains("\"renewed\":\"2026-10-08T04:00:00.000Z\"")
 }
+
+/// LLL-837: needs_human is derived from the record's expanded asks, and
+/// open_asks is an array whether or not there are any.
+#[test]
+fn an_issue_needs_a_human_exactly_when_it_has_an_open_ask() {
+  let none = "{\"id\":\"i1\",\"number\":12,\"expand\":{\"team\":{\"key\":\"ENG\"}}}"
+  let plain = issue_json(none.bytes() as json.RawMessage, None).unwrap_or(Map.new<string, json.RawMessage>())
+  assert plain.get("needs_human").map_or("", |v| v as string) == "false"
+  assert plain.get("open_asks").map_or("", |v| v as string) == "[]"
+  let asks = "[{\"id\":\"a0\",\"status\":\"answered\",\"question\":\"Old?\"},{\"id\":\"a1\",\"status\":\"open\",\"question\":\"Flag it?\",\"asker\":\"m1\",\"created\":\"2026-11-29 03:00:00.000Z\",\"expand\":{\"asker\":{\"name\":\"Alpha\"}}}]"
+  let asked = f"{{\"id\":\"i1\",\"number\":12,\"expand\":{{\"team\":{{\"key\":\"ENG\"}},\"asks_via_issue\":{asks}}}}}"
+  let waiting = issue_json(asked.bytes() as json.RawMessage, None).unwrap_or(Map.new<string, json.RawMessage>())
+  assert waiting.get("needs_human").map_or("", |v| v as string) == "true"
+  let open = waiting.get("open_asks").map_or("", |v| v as string)
+  assert open.contains("\"id\":\"a1\"") && open.contains("\"question\":\"Flag it?\"") && open.contains("\"asker_name\":\"Alpha\"")
+  assert open.contains("\"created\":\"2026-11-29T03:00:00.000Z\"")
+  assert !open.contains("a0")
+}

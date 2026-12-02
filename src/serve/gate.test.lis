@@ -60,7 +60,7 @@ fn login_redirect_stays_on_the_board() {
 
 #[test]
 fn member_viewer_writes_only_when_read_write() {
-  for path in ["/create", "/state", "/title", "/comment", "/claim", "/release", "/attachments/upload"] {
+  for path in ["/create", "/state", "/title", "/comment", "/claim", "/release", "/answer", "/attachments/upload"] {
     assert route_kind(scoped_route("POST", path, true)) == "open"
     assert route_kind(scoped_route("POST", path, false)) == "closed"
   }

@@ -312,6 +312,8 @@ fn send_fields(
   if by.agent != "" { params = params.append(f"agent={url.QueryEscape(by.agent)}") }
   if keep_claim { params = params.append("keep_claim=true") }
   if by.force { params = params.append("force=true") }
+  // The why of a forced finish over an open ask (gopb registerOpenAskGuard).
+  if by.force && by.reason != "" { params = params.append(f"reason={url.QueryEscape(by.reason)}") }
   let mut path = record_path("issues", id.string())
   if !params.is_empty() { path = f"{path}?{strings.Join(params, "&")}" }
   match stamp {

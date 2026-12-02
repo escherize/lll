@@ -107,7 +107,7 @@ func prepareProjectCascade(app core.App, auth *core.Record, id string) (cascadeP
 						}
 						allowed := target == "projects" && source.Name == "issues" && inside[record.Id]
 						if target == "issues" {
-							allowed = source.Name == "comments" || source.Name == "favorites" || source.Name == "issues" && inside[record.Id]
+							allowed = source.Name == "comments" || source.Name == "favorites" || source.Name == "asks" || source.Name == "evidence" || source.Name == "issues" && inside[record.Id]
 						}
 						if !allowed {
 							blocked[source.Name+"."+field.GetName()]++

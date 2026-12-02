@@ -103,6 +103,19 @@ pub struct CardVM {
   // Whether the site is only "(last seen)": state done/cancelled, or — on
   // the board, where board_columns knows the claims — the claim is gone.
   pub work_stale: bool,
+  // The oldest open ask's question (LLL-837), "" when the issue has none:
+  // the card's needs-human badge, in whatever column the card sits.
+  pub ask: string,
+}
+
+/// One open ask on the issue page (LLL-837): the question, who asked and
+/// who it is for, with the id its answer form posts back.
+pub struct AskVM {
+  pub id: string,
+  pub question: string,
+  pub asker: string,
+  pub target: string,
+  pub age: string,
 }
 
 /// One selectable filter value in the board's chooser and chip row. `href`
@@ -391,6 +404,8 @@ pub struct IssueVM {
   pub claim_actor_id: string,
   pub claim_error: string,
   pub claim_read_only: bool,
+  // The open asks, oldest first; the issue needs a human while there is one.
+  pub asks: Slice<AskVM>,
   pub attachments: Slice<AttachmentVM>,
   pub deleted: bool,
   pub id: string,

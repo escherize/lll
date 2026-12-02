@@ -56,11 +56,27 @@
 {{if .ClaimReadOnly}}<h1>{{.Title}}</h1><p class="issue-parent">Read-only for this login.</p>{{else}}<h1 title="Click to edit" data-show="!$edit_title" data-on:click="$title_draft = el.textContent; $edit_title = true"><button type="button" class="title-edit-trigger" aria-label="Edit issue title">{{.Title}}</button></h1>
 <form id="title-form" class="title-edit" style="display:none" data-show="$edit_title"><input type="hidden" name="key" value="{{.Key}}"><input name="title" type="text" autocomplete="off" aria-label="Issue title" data-bind:title_draft data-effect="$edit_title && setTimeout(() => el.focus(), 0)" data-on:keydown="evt.key === 'Escape' ? ($edit_title = false, setTimeout(() => document.querySelector('.title-edit-trigger')?.focus(), 0)) : evt.key === 'Enter' && (evt.preventDefault(), @post('/title', {contentType: 'form'}), evt.target.value.trim() && ($edit_title = false))" data-on:blur="$edit_title && ($edit_title = false, evt.target.value.trim() && @post('/title', {contentType: 'form'}))"></form>
 {{end}}
+{{template "issue-asks" .}}
 {{template "issue-children" .}}
 </div>
 {{template "issue-attachments" .}}
 {{template "issue-properties" .}}
 {{end}}</article>{{end}}
+
+{{/* Open asks (LLL-837): the questions waiting on a person. Inside
+     #issue-detail so a live morph adds and removes them. Each answer draft
+     is a signal named for its ask, which outlives the morph, so an update
+     from elsewhere does not clear a half-typed answer. The hidden input is
+     named `ask`, not `id`: an input named id shadows form.id and breaks
+     identity-based morphing. */}}
+{{define "issue-asks"}}{{if .Asks}}<section class="issue-asks" aria-labelledby="asks-heading">
+<h2 id="asks-heading">Needs a human <span class="count">{{len .Asks}}</span></h2>
+{{range .Asks}}<div class="ask" id="ask-{{.Id}}">
+<p class="meta"><b>{{.Asker}}</b> asked{{if .Target}} {{.Target}}{{end}} · {{.Age}}</p>
+<p class="ask-question">{{.Question}}</p>
+{{if not $.ClaimReadOnly}}<form id="answer-form-{{.Id}}" class="ask-answer" data-on:submit="evt.preventDefault(); @post('/answer', {contentType: 'form'})"><input type="hidden" name="key" value="{{$.Key}}"><input type="hidden" name="ask" value="{{.Id}}"><textarea name="answer" required aria-label="Answer" placeholder="Answer…" data-bind="answer_{{.Id}}"></textarea><button type="submit" class="btn primary">Answer</button></form>{{end}}
+</div>
+{{end}}</section>{{end}}{{end}}
 
 {{define "issue-children"}}{{if .Children}}<section class="issue-children" aria-labelledby="children-heading">
 <h2 id="children-heading">Children <span>{{.ChildrenProgress}}</span></h2>

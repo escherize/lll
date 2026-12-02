@@ -12,6 +12,8 @@ lists others.** If your change touches the board and the issue page, drive both.
 |---|---|---|
 | [Board and realtime](board.md) | `browser_issue_stream.js` | `test_issue_stream.py` |
 | [Claims](claims.md) | `browser_claims.js` | `test_board_claims.py` |
+| [Asks and needs-human](asks.md) | `browser_asks.js` | inline (`e2e_web.sh`), `test_asks.py` |
+| [Evidence](evidence.md) | none: CLI and API only | `test_evidence.py` (`e2e.sh`) |
 | [Search](search.md) | `browser_search.js` | inline (`search_ordering`) |
 | [Issue list and sort](issues.md) | `browser_issue_sort.js`, `browser_board_pagination.js` | inline, `test_board_pagination.py` |
 | [Drafts and forms](drafts.md) | `browser_settings_drafts.js`, `browser_create_failure.js`, `browser_state_failure.js` | inline |
