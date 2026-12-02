@@ -38,6 +38,14 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   unanswered and leaves a comment. Over an open ask `--force` needs the
   reason. Opening, answering and force-closing an ask each write an audit
   row, shown by `lll activity` and `lll watch --activity` (LLL-837).
+- Two recipes ship in the binary as skills. `lll skill get
+  recipe-matt-pocock-skills` prints the recipe that makes Matt Pocock's
+  `to-spec`, `to-tickets`, `triage` and `wayfinder` publish to an lll board;
+  it was a docs page only. `lll skill get recipe-pstack` is new: a rule block
+  and worker kickoff lines that record a pstack run's task, claims, proof and
+  review verdicts on the board, written from `cursor/plugins` at commit
+  `4d5593e`. `lll skill list` shows eight skills. Each recipe's docs page is
+  now generated from its skill, and the gate fails when they differ (LLL-847).
 
 ### Changed
 

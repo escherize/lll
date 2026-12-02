@@ -73,6 +73,11 @@ skill_list=$(cd "$DATA_DIR" && "$LIN" skill list)
 assert_contains "$skill_list" "software-factory" "skill list works outside the checkout"
 skill_body=$(cd "$DATA_DIR" && "$LIN" skill get software-factory)
 assert_contains "$skill_body" "# How work moves through a repo tracked on lll" "skill get reads the embedded body"
+# The recipes ship too (LLL-847): a doc a person had to find and paste.
+assert_contains "$skill_list" "recipe-matt-pocock-skills" "skill list shows the Matt Pocock recipe"
+assert_contains "$skill_list" "recipe-pstack" "skill list shows the pstack recipe"
+assert_contains "$(cd "$DATA_DIR" && "$LIN" skill get recipe-matt-pocock-skills)" "# Use lll as the tracker for Matt Pocock's skills" "skill get prints the Matt Pocock recipe"
+assert_contains "$(cd "$DATA_DIR" && "$LIN" skill get recipe-pstack)" "# Use lll as the record for a pstack run" "skill get prints the pstack recipe"
 if skill_extra=$(cd "$DATA_DIR" && "$LIN" skill list software-factory 2>&1); then
   fail "skill list silently ignored an extra argument"
 fi
