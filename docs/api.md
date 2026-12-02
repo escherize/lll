@@ -119,9 +119,43 @@ overrode, and the reason.
 Every ask write appends an audit row with collection `asks`: the create,
 the answer, and the forced change to `unanswered`.
 
+## Evidence
+
+An evidence record is one command that was run for an issue. The `evidence`
+collection holds them: `issue`, `command`, `exit_code` (an integer), `artifact`
+(the stored name of one optional file, at most 20 MiB), `member`, `agent` and
+`created`. `member_name` keeps the member's name as it was when written, for
+a record whose member is deleted later. Read records through the collection,
+or on the issue with `expand=evidence_via_issue`. A filter on issues can read
+them through the same back-relation: `evidence_via_issue.exit_code ?= 0`
+selects the issues with at least one passing run. The artifact is a protected
+file: read it at `/api/files/evidence/{record}/{artifact}?token=...` with a
+token from `POST /api/files/token`.
+
+No member creates, updates or deletes a record through the collection. One
+route writes them, for any member who can write the issue's team:
+
+- `POST /api/lll/issues/{id}/evidence` with `{"command": "...", "exit_code":
+  0, "agent": "<label>"}` records one and returns it. To store an artifact,
+  send `multipart/form-data` with the same fields as text and the file as
+  `artifact`. `command` and `exit_code` are required: a request without an
+  integer `exit_code` answers `400`, because 0 is never assumed.
+
+`member` is the member of the request's token; a `member` in the body is
+ignored. `agent` is self-asserted, as on a claim. The server does not run the
+command and does not judge the exit code: a nonzero one is stored like any
+other, and a done or cancelled issue still accepts a record. A record never
+changes once written. There is no update route, and a create or an update
+through the records API answers `403` for a superuser too. A superuser may
+delete a record, which is audited. A record is deleted with its issue.
+
+Every record appends an audit row with collection `evidence`. A create's
+`changes` leave out a field left at its zero value, so a row without
+`exit_code` records exit code 0.
+
 ## The audit log
 
-Every create, update and delete of an issue, comment, claim or ask appends one
+Every create, update and delete of an issue, comment, claim, ask or evidence record appends one
 `audit_events` row in the same transaction as the write, whichever path made
 it: the records API, an `/api/lll` route, the claim-expiry sweep. A row names
 the `collection`, `record` and `action`, the issue (`issue`, `number`,

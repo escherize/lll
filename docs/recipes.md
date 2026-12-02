@@ -24,7 +24,7 @@ each; the last names what is missing before the recipe can be written.
 |---|---|---|
 | Run Claude Code and Codex on one project | Agent labels, claims, worktrees | A run with Codex |
 | See what eight agents are doing from one board | Claims, agent labels, `lll watch --activity` | A worked run with several sessions |
-| Attach verification evidence to the issue | Comments, `lll skill get verify-gate` | Nothing |
+| Attach verification evidence to the issue | `lll issue evidence`, `lll issue close --evidence`, `lll skill get verify-gate` | Nothing |
 | Label an issue and get a pull request back | Labels, `lll issue next --claim`, webhooks, `lll watch --after CURSOR` | A worked run with a runner that starts agents |
 | Run a software factory overnight | The six-stage loop in `lll skill get software-factory`, outcome labels | A worked run on a fresh repo |
 | Put a person at the right point in agent review | Comments, `lll issue watch --until`, the `in-review` state | A worked example |

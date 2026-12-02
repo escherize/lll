@@ -259,6 +259,10 @@ pub struct IssueExpand {
   // (records.asks_expand, LLL-837). Read the open ones through open_asks().
   #[json(omitempty)]
   pub asks_via_issue: Slice<IssueAsk>,
+  // Every evidence record on the issue, when the read expands the
+  // back-relation (records.evidence_expand, LLL-437).
+  #[json(omitempty)]
+  pub evidence_via_issue: Slice<Evidence>,
 }
 
 #[json]
@@ -504,6 +508,32 @@ impl Issue {
   pub fn open_asks(self) -> Slice<IssueAsk> {
     self.expand.asks_via_issue.filter(|a| a.is_open())
   }
+}
+
+#[json]
+pub struct EvidenceExpand {
+  pub member: Member,
+}
+
+/// One command that was run for an issue (LLL-437): the command, the exit
+/// code it returned, and `artifact`, the stored name of one file it produced
+/// ("" for none). `member` and `agent` are who recorded it; the server sets
+/// the member from the credential. A record never changes once written.
+#[json]
+pub struct Evidence {
+  pub id: string,
+  pub issue: IssueId,
+  pub command: string,
+  pub exit_code: int,
+  pub artifact: string,
+  pub member: MemberId,
+  // The member's name as stored when the evidence was recorded, for a
+  // record whose member was deleted since (the relation is then empty).
+  pub member_name: string,
+  #[json(omitempty)]
+  pub agent: string,
+  pub created: string,
+  pub expand: EvidenceExpand,
 }
 
 /// One saved view (TASK-94): a name plus the board query string it stands

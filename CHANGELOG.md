@@ -8,6 +8,20 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ### Added
 
+- Evidence: a typed record of a command that was run for an issue. `lll issue
+  evidence KEY --command "CMD" --exit-code N [--artifact FILE]` records the
+  command, the exit code it returned and, optionally, one file it produced;
+  `lll issue close KEY --evidence "CMD" --exit-code N` records one and then
+  closes. `--exit-code` is required and a nonzero code is recorded like any
+  other. The server sets who recorded the entry from the token, and an entry
+  cannot be edited afterwards, by a superuser either. `lll issue evidence
+  KEY` lists the entries (`--json` for the list envelope, `--download ID` for
+  an artifact), `lll issue view` shows them, and `lll issue view --json`
+  carries them as `evidence`. The API is `POST /api/lll/issues/{id}/evidence`
+  and the `evidence` collection, which an issue filter reads through
+  `evidence_via_issue`. Each entry writes an audit row, shown by `lll
+  activity` and `lll watch --activity`. Closing without evidence is unchanged
+  (LLL-437).
 - Asks: a question on an issue that a person has to answer. `lll issue ask KEY
   "question"` (or `-b -` for stdin) opens one, and `lll issue answer KEY
   "answer"` closes it with the answer stored on it. An issue needs a human

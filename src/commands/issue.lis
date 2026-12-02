@@ -325,13 +325,21 @@ fn issue_close_spec() -> Slice<flags.Flag> {
       ..,
     },
     reason_flag("close"),
+    flags.Flag {
+      name: "--evidence",
+      value: true,
+      hint: "\"CMD\"",
+      help: "record one evidence entry before closing: the command that was run, with\n--exit-code ('lll issue evidence --help'). The entry stays if the close is refused",
+      ..,
+    },
+  ].append(evidence_detail_flags("--evidence")...).append([
     agent_flag(),
     flags.Flag {
       name: "--json",
       help: "print the issue afterwards as JSON: the object 'lll issue list --json' prints per item",
       ..,
     },
-  ])
+  ]...))
 }
 
 fn issue_claim_spec() -> Slice<flags.Flag> {
@@ -588,7 +596,7 @@ pub fn issue_commands() -> Slice<flags.Command> {
     flags.Command {
       name: "close",
       access: flags.Access.Write,
-      summary: "set state done and release your claim (--keep-claim keeps it); another member's claimed issue needs --force, which comments why",
+      summary: "set state done and release your claim (--keep-claim keeps it); --evidence records the command that proves it first; another member's claimed issue needs --force, which comments why",
       spec: issue_close_spec(),
       positional: "[KEY-123]",
       example: "lll issue close DEMO-3",
@@ -666,6 +674,17 @@ pub fn issue_commands() -> Slice<flags.Command> {
       positional: "[KEY-123] [\"answer\"]",
       example: "lll issue answer DEMO-4 \"Ship behind the flag\"",
       run: answer,
+      ..,
+    },
+    flags.Command {
+      name: "evidence",
+      access: flags.Access.Write,
+      summary: "record a command that was run for the issue, with its exit code and optionally one file it produced (--command, --exit-code, --artifact); 'evidence KEY' lists the issue's entries; an entry never changes once written",
+      spec: issue_evidence_spec(),
+      page: issue_evidence_page(),
+      positional: "[KEY-123]",
+      example: "lll issue evidence DEMO-4 --command \"make test\" --exit-code 0 --agent worker-1",
+      run: evidence,
       ..,
     },
     flags.Command {

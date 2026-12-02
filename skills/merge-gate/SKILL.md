@@ -195,8 +195,9 @@ While the PR is open the issue is genuinely in progress. When it lands:
 lll issue close KEY-123        # also releases your claim, or the board reads as busy
 ```
 
-Comment with the evidence you actually ran before closing - the before and after,
-the command, the number. "Fixed" with no evidence is the thing this whole
+Record the evidence you actually ran before closing - the before and after, each
+as `lll issue evidence KEY-123 --command "CMD" --exit-code N` - and comment with
+the number that matters. "Fixed" with no evidence is the thing this whole
 workflow exists to prevent.
 
 **Generated artifacts move with their source.** A migration that adds a field

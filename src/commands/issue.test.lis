@@ -364,8 +364,8 @@ fn issue_commands_lists_every_verb_once_with_a_one_line_summary() {
   let cmds = issue_commands()
   assert cmds.map(|c| c.name).equals([
     "attach", "detach", "download", "create", "list", "next", "view", "update", "close", "start", "claim",
-    "release", "delete", "comment", "ask", "answer", "watch", "url", "id", "title", "branch-name", "pr", "ref", "link",
-    "unlink", "block", "unblock",
+    "release", "delete", "comment", "ask", "answer", "evidence", "watch", "url", "id", "title", "branch-name", "pr", "ref",
+    "link", "unlink", "block", "unblock",
   ])
   for c in cmds {
     assert c.summary != ""
@@ -377,15 +377,18 @@ fn issue_commands_lists_every_verb_once_with_a_one_line_summary() {
 /// resolves to create's row); next's is its generated usage plus the stream
 /// contract, claim's the same plus the way to give it back, update's plus
 /// where blockers live (LLL-695), ask's plus what an ask is and the --wait
-/// stream contract (LLL-837). Every other verb generates usage + flags
-/// from its spec, so a page there would be invented.
+/// stream contract (LLL-837), evidence's plus what an entry is and where it
+/// is read (LLL-437). Every other verb generates usage + flags from its
+/// spec, so a page there would be invented.
 #[test]
 fn only_issue_create_next_update_and_claim_have_a_page() {
   for c in issue_commands() {
-    assert (c.page != "") == (["create", "next", "update", "claim", "ask"].contains(c.name))
+    assert (c.page != "") == (["create", "next", "update", "claim", "ask", "evidence"].contains(c.name))
   }
   let assert Some(ask) = issue_commands().find(|c| c.name == "ask")
   assert ask.page.contains("--wait DURATION") && ask.page.contains("Exit 5 when DURATION passes with no answer")
+  let assert Some(evidence) = issue_commands().find(|c| c.name == "evidence")
+  assert evidence.page.contains("an entry never changes afterwards") && evidence.page.contains("lll issue close KEY --evidence")
   let assert Some(create) = issue_commands().find(|c| c.name == "create")
   assert create.page.contains("The title is the bare argument or -t")
   let assert Some(claim) = issue_commands().find(|c| c.name == "claim")
