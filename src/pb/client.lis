@@ -909,7 +909,9 @@ it is well-formed, but the server does not recognise it. In order of
 likelihood:
   1. it was copied wrong - compare it byte-for-byte with where it came from
   2. the password behind it was reset, which retires earlier tokens
-  3. the member was removed, or its token revoked - ask whoever invited you
+  3. it was retired: 'lll bot rotate' replaced it, 'lll bot disable' stopped
+     the bot, the member was removed, or its token was revoked - ask whoever
+     invited you or owns the bot
   4. it expired
 a fresh one: {token_fix(origin, login)}")
 }
