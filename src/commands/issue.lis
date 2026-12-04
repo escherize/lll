@@ -190,7 +190,7 @@ fn issue_view_spec() -> Slice<flags.Flag> {
     },
     flags.Flag {
       name: "--raw",
-      help: "print the issue as plain markdown (view)",
+      help: "print the issue as plain markdown (view): every field the plain view\nshows, as a list with absolute times, then the description, attachments,\ncomments and every related finding (the plain view shows five)",
       ..,
     },
     flags.Flag {

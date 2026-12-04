@@ -64,6 +64,12 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   both. On an issue with an open ask a bare `--force` is now refused, naming
   the asks, until `--reason` is given; forcing past open descendants alone
   is unchanged (LLL-837).
+- `lll issue view --raw` prints every field the plain view shows, as a
+  markdown list with absolute times: state, priority, assignee, work site,
+  project, labels (`none` when empty), linked docs, blockers with readiness,
+  dependents, emoji, created and updated. An issue without comments ends with
+  `## Comments` and `none` instead of no section. `issue view --help` says
+  what `--raw` prints (LLL-835).
 
 ## [1.9.0] - 2026-11-25
 

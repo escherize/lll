@@ -11,8 +11,8 @@ import "pb"
 /// the opening pair.
 const FENCE: string = "---"
 
-/// The structured fields `issue view --raw` drops, carried in YAML so the
-/// mirror is greppable by a person and parsable by `yq` without lll.
+/// The issue's structured fields, carried in YAML so the mirror is
+/// greppable by a person and parsable by `yq` without lll.
 ///
 /// `number` and `sort` are here because they round-trip: gopb's issueDefaults
 /// only allocates them when the incoming record leaves them at zero, so an
