@@ -8,6 +8,16 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ### Added
 
+- `lll bot create --team KEY` (repeatable) and `--read-only` set the new
+  bot's teams and mode in the create request, so the bot never exists with
+  wider access than asked and its token is minted after. In each team it
+  keeps, the bot gets its creator's role there unless `--read-only` is given.
+  A team the creator cannot see is refused and nothing is created. Without
+  these flags the bot still starts with its creator's teams and mode.
+  Previously `--team` on create only chose the team in the paste-in prompt's
+  `lll attach` line; it now also limits access, and the prompt attaches to
+  the first `--team`. `--env --team` is now accepted on create. `lll bot
+  rotate --team` is unchanged (LLL-875).
 - Evidence: a typed record of a command that was run for an issue. `lll issue
   evidence KEY --command "CMD" --exit-code N [--artifact FILE]` records the
   command, the exit code it returned and, optionally, one file it produced;

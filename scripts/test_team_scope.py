@@ -532,7 +532,7 @@ with tempfile.TemporaryDirectory(prefix='lll-team-scope-') as directory:
         # LLL-709: a read-write bot with a human owner creates a bot for that
         # owner. Ownership stays one hop; the server records the creating bot.
         bot_env = dict(cli_ro, LLL_TOKEN=bot_tok)
-        out = lll('bot', 'bot-boss-w1', '--team', 'ALPHA', env=bot_env)
+        out = lll('bot', 'bot-boss-w1', '--team', 'ALPHA', '--team', 'BETA', env=bot_env)
         assert out.returncode == 0 and 'owned by boss, created by bot-boss' in out.stdout, out.stdout + out.stderr
         w1_tok = next(l for l in out.stdout.splitlines() if l.startswith('export LLL_TOKEN='))[len('export LLL_TOKEN='):]
 
@@ -541,8 +541,33 @@ with tempfile.TemporaryDirectory(prefix='lll-team-scope-') as directory:
                         if m['name'] == name)
 
         w1 = record('bot-boss-w1')
+        # LLL-875: --team limits the new bot in the create request itself.
         assert (w1['owner'], w1['created_by'], w1['scope'], sorted(w1['teams']), w1['mode']) == \
             (boss['id'], made['id'], 'teams', sorted([alpha['id'], beta['id']]), 'rw'), w1
+        assert 'teams ALPHA, BETA only' in out.stdout, out.stdout
+        # Several teams, read-only, and --env: the record is narrowed before
+        # the token exists, and the prompt attaches to the first team.
+        out = lll('bot', 'create', 'bot-boss-scoped', '--team', 'BETA', '--team', 'alpha', '--read-only', env=boss_env)
+        assert out.returncode == 0 and 'teams BETA, ALPHA only, read-only' in out.stdout, out.stdout + out.stderr
+        assert '\nlll attach --key BETA\n' in out.stdout, out.stdout
+        ro_rec = record('bot-boss-scoped')
+        assert (ro_rec['scope'], sorted(ro_rec['teams']), ro_rec['mode']) == \
+            ('teams', sorted([alpha['id'], beta['id']]), 'ro'), ro_rec
+        ro_bot_tok = next(l for l in out.stdout.splitlines() if l.startswith('export LLL_TOKEN='))[len('export LLL_TOKEN='):]
+        assert call(api, '/api/collections/issues/records', {'team': alpha['id'], 'title': 'x', 'state': 'todo'}, ro_bot_tok)[0] in (400, 403), \
+            'a --read-only bot wrote an issue'
+        out = lll('bot', 'create', 'bot-boss-envscope', '--team', 'ALPHA', '--env', env=boss_env)
+        assert out.returncode == 0 and len(out.stdout.splitlines()) == 2 and out.stderr == '', out.stdout + out.stderr
+        assert record('bot-boss-envscope')['teams'] == [alpha['id']]
+        out = lll('bot', 'create', 'bot-boss-json', '--team', 'ALPHA', '--json', env=boss_env)
+        assert out.returncode == 0 and json.loads(out.stdout)['team'] == 'ALPHA', out.stdout + out.stderr
+        # A team the creator cannot see is refused before anything exists.
+        out = lll('bot', 'create', 'bot-boss-nope', '--team', 'ALPHA', '--team', 'NOPE', env=boss_env)
+        assert out.returncode != 0 and "no team 'NOPE'" in out.stderr and 'nothing was created' in out.stderr, \
+            out.stdout + out.stderr
+        assert 'LLL_TOKEN' not in out.stdout
+        assert not any(m['name'] == 'bot-boss-nope' for m in
+                       call(api, '/api/collections/members/records?perPage=200', token=su)[1]['items'])
         assert call(api, '/api/collections/issues/records?perPage=1', token=w1_tok)[0] == 200, 'the worker token works'
         out = lll('member', 'list', env=boss_env)
         assert 'bot-boss-w1' in out.stdout and '(created by bot-boss)' in out.stdout, out.stdout + out.stderr

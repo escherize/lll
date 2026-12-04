@@ -290,7 +290,13 @@ native reference clearing, including assignments and claims.
 | `name` | string | bot member name |
 | `url` | string | server URL used for this invocation |
 | `token` | string | newly minted one-time credential |
-| `team` | string | explicit `--team` context, or `""`; not an access grant |
+| `team` | string | create: the first `--team`, or `""`; rotate: explicit `--team` context, or `""` |
+
+On create, `--team KEY` (repeatable) and `--read-only` set the bot's access
+in the create request, before its token is minted. A team the creating
+credential cannot see exits 1 and creates nothing; a request wider than the
+creator's access is refused by the server and creates nothing. On rotate,
+`--team` names only the prompt's team and does not change access.
 
 JSON mode needs no configured team. `--env` and `--json` together exit 2
 before server or credential requests. Create still refuses an existing bot;
