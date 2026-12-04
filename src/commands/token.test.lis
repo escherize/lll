@@ -282,6 +282,19 @@ fn bot_help_lists_every_bot_verb() {
   assert page.contains("lll bot remove bot-NAME")
 }
 
+// LLL-834: the rotate summary named only the owner and administrators, while
+// 'Who may rotate' further down also admits the bot that created it
+// (LLL-709). A reader who stops at the first line got the narrower rule.
+#[test]
+fn bot_rotate_summary_names_every_caller_who_may_rotate() {
+  let page = bot_page(true)
+  let summary = page.split("\n")[0]
+  assert summary.contains("owner")
+  assert summary.contains("the bot that created it")
+  assert summary.contains("administrator credentials")
+  assert page.contains("The creating bot may rotate it too")
+}
+
 #[test]
 fn member_refusals_point_an_owner_at_the_bot_verbs() {
   let hint = owned_bot_hint("bot-helper")

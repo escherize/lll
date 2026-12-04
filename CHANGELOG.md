@@ -55,6 +55,13 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   the asks, until `--reason` is given; forcing past open descendants alone
   is unchanged (LLL-837).
 
+### Fixed
+
+- The first line of `lll bot rotate --help` named only the owner and
+  administrator credentials. It now also names the bot that created the
+  target, as the "Who may rotate" section of the same page already did
+  (LLL-834).
+
 ## [1.9.0] - 2026-11-25
 
 ### Added
