@@ -813,7 +813,8 @@ fn issue_intro() -> string {
   strings.TrimPrefix(flags.section(issue_union_spec()), "\n") +
   "
 
-Web URLs come from LLL_WEB_URL, then 'web_url' in the repo or home config.
+Web URLs come from LLL_WEB_URL, then 'web_url' in the repo or home config,
+then the board address the server advertises.
 Set the deployed board address with 'lll config set web_url URL';
 'lll up' saves the actual endpoint when it starts the board.
 

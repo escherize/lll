@@ -64,6 +64,12 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   both. On an issue with an open ask a bare `--force` is now refused, naming
   the asks, until `--reason` is given; forcing past open descendants alone
   is unchanged (LLL-837).
+- `lll issue url`, `issue view -w` and `issue pr` follow the board address
+  the server advertises at `/.well-known/lll` when no `web_url` is
+  configured, as invites already do. An agent configured only by `LLL_URL`
+  and `LLL_TOKEN` was refused with "board URL is not configured" on the
+  hosted board. A configured `web_url` still wins; `lll board`, whose link
+  carries the board token, is unchanged (LLL-827).
 
 ## [1.9.0] - 2026-11-25
 
