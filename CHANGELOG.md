@@ -64,6 +64,9 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   both. On an issue with an open ask a bare `--force` is now refused, naming
   the asks, until `--reason` is given; forcing past open descendants alone
   is unchanged (LLL-837).
+- `lll bot rotate --help` says that `--team` excludes `--env`; the usage
+  listed both with nothing saying so. The pair is still refused with exit 2,
+  now while parsing, before any login is renewed (LLL-815).
 - `lll issue view --raw` prints every field the plain view shows, as a
   markdown list with absolute times: state, priority, assignee, work site,
   project, labels (`none` when empty), linked docs, blockers with readiness,
