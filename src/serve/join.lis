@@ -87,7 +87,7 @@ pub fn join_redeem(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>)
   // The mux hands out read-only requests; parsing the form writes to it.
   let mut wr = r.Clone(r.Context())
   // A name and nothing else: cap the body far below Go's 10 MB form default.
-  wr.Body = Some(http.MaxBytesReader(w, wr.Body, 4096))
+  if let Some(body) = wr.Body { wr.Body = Some(http.MaxBytesReader(Some(w), body, 4096)) }
   let name = wr.PostFormValue("name")
   let payload = match json.Marshal(
     JoinRequest { code: r.PathValue("code"), name },

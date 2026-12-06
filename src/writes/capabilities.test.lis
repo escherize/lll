@@ -27,10 +27,10 @@ fn advertising(discovery: string, seen: Channel<string>) -> http.HandlerFunc {
 #[test]
 fn a_listed_capability_skips_the_support_route() {
   let seen = Channel.buffered<string>(8)
-  let mut server = httptest.NewServer(advertising(
+  let mut server = httptest.NewServer(Some(advertising(
     "{\"service\":\"lll\",\"version\":\"1.2.0\",\"capabilities\":[\"webhooks.activity\"]}",
     seen,
-  ))
+  )))
   defer server.Close()
   let assert Ok(_) = create_webhook(capability_client(server.URL), models.NewWebhook { activity: true, .. })
   assert seen.receive() == Some("GET /.well-known/lll")
@@ -44,10 +44,10 @@ fn a_listed_capability_skips_the_support_route() {
 #[test]
 fn a_capability_missing_from_the_list_refuses_unsent() {
   let seen = Channel.buffered<string>(8)
-  let mut server = httptest.NewServer(advertising(
+  let mut server = httptest.NewServer(Some(advertising(
     "{\"service\":\"lll\",\"version\":\"1.2.0\",\"capabilities\":[]}",
     seen,
-  ))
+  )))
   defer server.Close()
   let Err(e) = create_comment_once(
     capability_client(server.URL),
@@ -69,7 +69,7 @@ fn a_capability_missing_from_the_list_refuses_unsent() {
 fn a_hanging_discovery_falls_back_quickly() {
   let seen = Channel.buffered<string>(8)
   let release = Channel.new<bool>()
-  let mut server = httptest.NewServer(http.HandlerFunc(|w, r| {
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
     let Some(u) = r.URL else { return };
     let _ = seen.send(f"{r.Method} {u.Path}")
     if u.Path == "/.well-known/lll" {
@@ -78,7 +78,7 @@ fn a_hanging_discovery_falls_back_quickly() {
     }
     w.Header().Set("Content-Type", "application/json")
     let _ = w.Write("{\"supported\":true,\"id\":\"x\"}".bytes())
-  }))
+  })))
   defer server.Close()
   defer release.close()
   let started = time.Now()
@@ -94,7 +94,7 @@ fn a_hanging_discovery_falls_back_quickly() {
 #[test]
 fn a_server_without_the_list_falls_back_to_the_support_route() {
   let seen = Channel.buffered<string>(8)
-  let mut server = httptest.NewServer(http.HandlerFunc(|w, r| {
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
     let Some(u) = r.URL else { return };
     let _ = seen.send(f"{r.Method} {u.Path}")
     if u.Path == "/.well-known/lll" {
@@ -103,7 +103,7 @@ fn a_server_without_the_list_falls_back_to_the_support_route() {
     }
     w.WriteHeader(404)
     let _ = w.Write("{\"status\":404,\"message\":\"The requested resource wasn't found.\",\"data\":{}}".bytes())
-  }))
+  })))
   defer server.Close()
   let Err(e) = create_issue_once(capability_client(server.URL), models.NewIssue { .. }, "", "k1") else {
     panic("a 1.1.0-shaped server without the route must refuse")
@@ -123,9 +123,9 @@ fn unsupported_parent_creates_are_refused_before_any_post(t: TestContext) {
 
 fn check_unsupported_parent_create(_t: TestContext, keyed: bool) {
   let seen = Channel.buffered<string>(8)
-  let mut server = httptest.NewServer(advertising(
+  let mut server = httptest.NewServer(Some(advertising(
     "{\"service\":\"lll\",\"version\":\"1.4.1\",\"capabilities\":[]}", seen,
-  ))
+  )))
   defer server.Close()
   let issue = models.NewIssue { parent: Some(models.IssueId("p1")), .. }
   let result = if keyed {
@@ -143,9 +143,9 @@ fn check_unsupported_parent_create(_t: TestContext, keyed: bool) {
 #[test]
 fn unsupported_parent_clear_is_refused_before_any_patch() {
   let seen = Channel.buffered<string>(8)
-  let mut server = httptest.NewServer(advertising(
+  let mut server = httptest.NewServer(Some(advertising(
     "{\"service\":\"lll\",\"version\":\"1.4.1\",\"capabilities\":[]}", seen,
-  ))
+  )))
   defer server.Close()
   let result = update_issue(capability_client(server.URL), models.Issue { .. },
     IssuePatch { parent: Relation.Clear, ..IssuePatch.unchanged() },

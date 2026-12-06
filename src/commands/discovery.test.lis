@@ -15,7 +15,7 @@ fn discovery_uses_only_identified_server_advertisements() {
 
 #[test]
 fn discovery_refuses_credential_bearing_or_ambiguous_base_urls() {
-  let mut server = httptest.NewServer(http.HandlerFunc(discovery_test_advertisement))
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(discovery_test_advertisement)))
   defer server.Close()
   let host = strings.TrimPrefix(server.URL, "http://")
   assert discover_board_url(server.URL) == Some("https://board.example.test")
@@ -43,7 +43,7 @@ fn discovery_test_relative(w: http.ResponseWriter, _r: Ref<http.Request>) {
 // is at the API address). Invites already follow the advertisement.
 #[test]
 fn issue_links_follow_the_advertisement_only_when_nothing_configures_a_board() {
-  let mut relative = httptest.NewServer(http.HandlerFunc(discovery_test_relative))
+  let mut relative = httptest.NewServer(Some(http.HandlerFunc(discovery_test_relative)))
   defer relative.Close()
   let assert Ok(discovered) = issue_link_base(link_ctx(relative.URL, ""))
   assert discovered == relative.URL

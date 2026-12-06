@@ -11,11 +11,11 @@ fn activity_client(url: string) -> pb.Client {
 #[test]
 fn unsupported_activity_registration_never_posts() {
   let seen = Channel.buffered<string>(8)
-  let mut server = httptest.NewServer(http.HandlerFunc(|w, r| {
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
     if let Some(u) = r.URL { let _ = seen.send(f"{r.Method} {u.Path}") }
     w.WriteHeader(404)
     let _ = w.Write("{\"status\":404,\"message\":\"not supported\"}".bytes())
-  }))
+  })))
   defer server.Close()
   let Err(e) = create_webhook(activity_client(server.URL), models.NewWebhook { activity: true, .. }) else {
     panic("must refuse unsupported activity before writing")
@@ -30,10 +30,10 @@ fn unsupported_activity_registration_never_posts() {
 #[test]
 fn ordinary_webhooks_keep_the_legacy_write_path() {
   let seen = Channel.buffered<string>(8)
-  let mut server = httptest.NewServer(http.HandlerFunc(|w, r| {
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
     if let Some(u) = r.URL { let _ = seen.send(f"{r.Method} {u.Path}") }
     let _ = w.Write("{\"id\":\"hook\"}".bytes())
-  }))
+  })))
   defer server.Close()
   let assert Ok(_) = create_webhook(activity_client(server.URL), models.NewWebhook { .. })
   assert seen.receive() == Some("POST /api/collections/webhooks/records")

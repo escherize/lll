@@ -38,7 +38,7 @@ fn llms_get(router: http.Handler, cookie: string) -> (int, string, string) {
 // the teams the server returns and carrying no credential.
 #[test]
 fn llms_txt_is_gated_plain_text_naming_the_teams() {
-  let mut upstream = httptest.NewServer(http.HandlerFunc(|w, r| {
+  let mut upstream = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
     let Some(u) = r.URL else {
       panic("missing request URL")
     }
@@ -49,7 +49,7 @@ fn llms_txt_is_gated_plain_text_naming_the_teams() {
       return
     }
     let _ = w.Write("{}".bytes())
-  }))
+  })))
   defer upstream.Close()
   let secret = "board-secret-for-llms-test"
   let ctx = pb.Client.new(config.given(
