@@ -722,7 +722,10 @@ fn issue_next_wait_takes_a_duration_and_outlasts_idle_and_lost_races() {
     assert e.message.contains("--wait")
   }
   assert next_wait_retries(pb.fail(pb.ErrorKind.NothingToDo, "empty"))
-  assert next_wait_retries(pb.CliError { kind: pb.ErrorKind.Refused, status: 409, code: Some(pb.ServerCode.ClaimHeld), message: "held", .. })
+  // Every field named, not `..`: lis 0.12.2 to 0.12.5 import the package of
+  // an omitted field's type (`said` is an output.Output) into a file that
+  // never uses it, and Go refuses the unused import (ivov/lisette#1600).
+  assert next_wait_retries(pb.CliError { kind: pb.ErrorKind.Refused, status: 409, code: Some(pb.ServerCode.ClaimHeld), refusal: None, message: "held", said: None })
   assert !next_wait_retries(pb.fail(pb.ErrorKind.Auth, "no token"))
   assert !next_wait_retries(pb.fail(pb.ErrorKind.Network, "down"))
   assert !next_wait_retries(pb.failed("claiming needs a member token"))

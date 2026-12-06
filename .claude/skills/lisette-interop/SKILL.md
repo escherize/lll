@@ -62,6 +62,17 @@ assuming direct map indexing. A mutable binding does not grant permission to
 write through read-only aliased storage; clone when independent ownership is
 what the operation needs.
 
+## `..` across packages on lis 0.12.5
+
+lll builds with `lis` 0.12.5. On 0.12.2 to 0.12.5, a struct literal with `..`
+can make Go refuse the emitted file: the compiler leaves the omitted fields
+out of the Go literal but still imports the packages their types come from.
+`pb.CliError { kind, message, .. }` written outside `pb` imports `lll/output`
+for the omitted `said` field, and Go stops with `"lll/output" imported and not
+used`. Fix it by naming every field (`refusal: None, said: None`), or by
+calling a constructor in the struct's own package such as `pb.fail`. Upstream
+fixed this in 0.13.0 (ivov/lisette#1600).
+
 ## Reusable initialization and resources
 
 In this compiler, package-level `let` is rejected. Constants are uppercase
