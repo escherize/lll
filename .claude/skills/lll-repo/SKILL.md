@@ -40,6 +40,15 @@ mise run gate > gate.log 2>&1; echo "GATE_EXIT=$?" >> gate.log   # build + unit 
 grep GATE_EXIT gate.log
 ```
 
+The browser suites need `playwright-cli` and the bundled Chromium build that
+its version pins (`playwright-cli install-browser chromium`). Run the gate with
+`PLAYWRIGHT_MCP_CONFIG=$PWD/scripts/browser-ci.json`, which selects that
+build, and `PLAYWRIGHT_BROWSERS_PATH` set to the browser cache
+(`$HOME/Library/Caches/ms-playwright` on macOS). The e2e fixtures replace
+`HOME`, so without that variable the cache is not found. CI sets both in
+`.github/actions/setup-browser`. A browser failure prints playwright-cli's own
+output, which names a missing browser and its install command.
+
 `mise run test` is the unit half. The gate does not run `mise run seed`,
 `mise run scratch` or the release workflow; that is how seed was broken for
 five days under a green gate.

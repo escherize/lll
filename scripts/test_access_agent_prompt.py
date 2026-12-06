@@ -128,13 +128,18 @@ with tempfile.TemporaryDirectory(prefix='lll-507-') as directory:
         code, refused, _ = page('/t/OTHER_TEAM/settings/access/token',urllib.parse.urlencode({'member':member['id']}))
         assert 'admin password is required' in refused and 'id="access-agent-prompt"' not in refused
         if bind == '127.0.0.1':
-            from browser_session import require_result
+            from browser_session import diagnostic, require_result
             browser_env = dict(env, PLAYWRIGHT_MCP_CONFIG=str(Path(__file__).resolve().parent/'browser-ci.json'))
             session = uuid.uuid4().hex[:14]
             def browser(*args):
                 result = subprocess.run(['playwright-cli','-s='+session,*args], env=browser_env,
                                         cwd=root,capture_output=True,text=True,timeout=90)
-                assert result.returncode == 0 and '### Error' not in result.stdout+result.stderr, 'owned browser command failed'
+                output = result.stdout+result.stderr
+                if result.returncode != 0 or '### Error' in output:
+                    # playwright-cli's stderr names the cause, e.g. the install command for a missing browser.
+                    secrets = [env.get(k,'') for k in ('LLL_TOKEN','LLL_BOARD_TOKEN','LLL_ADMIN_PASSWORD')]
+                    raise AssertionError(f'owned browser command {args[0]} failed (exit {result.returncode})\n'
+                                         + diagnostic(output,board,secrets+seen))
                 return result
             try:
                 browser('open',board+'/?board_token='+env['LLL_BOARD_TOKEN'])
