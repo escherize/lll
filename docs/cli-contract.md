@@ -118,9 +118,13 @@ its own code. Without `--claim`, several waiters can print the same key.
 
 With `--json`, stdout is exactly one JSON value (`lll watch --json`: one per
 line). `lll issue next --claim --json` and `lll issue start --json` print no
-notice at all: the JSON carries the claim and the branch. `lll bot create
---env` and `lll bot rotate --env` print the two export lines and nothing
-else, on either stream.
+normal progress notice: the JSON carries the claim and the branch. `lll bot create
+--env` and `lll bot rotate --env` print the two export lines on stdout.
+
+A write using a person token with an agent label or no terminal on stdin
+prints an advisory warning on stderr, including with `--json`, `--env` or
+`--json-errors`. It does not change stdout or the exit code. `lll bot create`
+is exempt so a worker can provision its own credential without a terminal.
 
 ## JSON output
 

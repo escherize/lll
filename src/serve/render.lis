@@ -147,6 +147,7 @@ fn card_vm(issue: models.Issue) -> CardVM {
     parent: IssueLinkVM { .. },
     children_progress: "",
     claim_holder: "",
+    claim_agent: "",
     attachment_count: issue.attachments.length(),
     id: issue.id.string(),
     key: f"{issue.expand.team.key}-{issue.number}",
@@ -178,7 +179,7 @@ fn ask_vm(a: models.IssueAsk) -> AskVM {
   AskVM {
     id: a.id,
     question: a.question,
-    asker: display.byline(display.ask_member(a.asker, a.expand.asker.name, a.asker_name), a.agent),
+    asker: display.via_agent(display.ask_member(a.asker, a.expand.asker.name, a.asker_name), a.agent),
     target: display.member_name(a.for_member, a.expand.for_member.name, ""),
     age: display.relative(a.created),
   }
@@ -390,6 +391,7 @@ fn board_card(issue: models.Issue, claimed: Slice<models.Claim>) -> CardVM {
   if let Some(held) = claimed.find(|c| c.issue == issue.id) {
     card.claim_holder = held.expand.member.name
     if card.claim_holder == "" { card.claim_holder = "unknown member" }
+    card.claim_agent = held.agent
   } else { card.work_stale = true }
   card
 }
@@ -450,7 +452,7 @@ fn comment_vm(c: models.Comment) -> CommentVM {
   // real member keeps its colour and its bot glyph.
   let mut avatar = avatar_vm(c.expand.author)
   if system || c.expand.author.name == "" { avatar = avatar_vm(models.Member { name: author, .. }) }
-  let byline = if system { author } else { display.byline(author, c.agent) }
+  let byline = if system { author } else { display.via_agent(author, c.agent) }
   let via = if system { "" } else { c.expand.author.owner_name() }
   CommentVM {
     id: c.id,
@@ -493,7 +495,7 @@ fn issue_fields_vm(ctx: pb.Client, raw: models.Issue, comments: Slice<models.Com
     claim_id = c.id.string()
     claim_holder = c.expand.member.name
     if claim_holder == "" { claim_holder = "unknown member" }
-    claim_holder = display.byline(claim_holder, c.agent)
+    claim_holder = display.via_agent(claim_holder, c.agent)
     claim_age = display.relative(c.created)
   }
   let mut claim_actor_id = ""

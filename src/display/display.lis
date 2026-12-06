@@ -73,6 +73,12 @@ pub fn byline(name: string, agent: string) -> string {
   if agent == "" { name } else { f"{name} (agent {agent})" }
 }
 
+/// Attribution on the board and its audit history: a session label is not
+/// the authenticated member, nor the bot's owner.
+pub fn via_agent(name: string, agent: string) -> string {
+  if agent == "" { name } else { f"{name} (via {agent})" }
+}
+
 /// What every surface prints for a member the reader may not see (LLL-551):
 /// a team-scoped member sees only part of the roster, so a record can point
 /// at someone whose name the server withholds. Saying "hidden" rather than
