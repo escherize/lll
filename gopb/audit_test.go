@@ -185,3 +185,73 @@ func TestActivityLogReportsIdentityAndBounds(t *testing.T) {
 		t.Fatalf("log = %+v, want id %s, floor 1, head %d", got, empty.Log, rows[len(rows)-1].seq)
 	}
 }
+
+// LLL-857: a record deleted with its issue is deleted after the issue row is
+// gone, so its audit row cannot look the issue up. It still carries the
+// issue's team, number and project, or a team-scoped reader never sees it.
+func TestCascadeDeleteRowsCarryTheIssuesTeam(t *testing.T) {
+	app, issueID, alpha, _ := askFixture(t)
+	issues, err := app.FindCollectionByNameOrId("issues")
+	if err != nil {
+		t.Fatal(err)
+	}
+	issues.Fields.Add(&core.NumberField{Name: "number", OnlyInt: true}, &core.TextField{Name: "project"})
+	if err := app.Save(issues); err != nil {
+		t.Fatal(err)
+	}
+	comments, err := app.FindCollectionByNameOrId("comments")
+	if err != nil {
+		t.Fatal(err)
+	}
+	comments.Fields.GetByName("issue").(*core.RelationField).CascadeDelete = true
+	if err := app.Save(comments); err != nil {
+		t.Fatal(err)
+	}
+	issue, err := app.FindRecordById("issues", issueID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issue.Set("team", "team1")
+	issue.Set("number", 7)
+	issue.Set("project", "proj1")
+	if err := app.Save(issue); err != nil {
+		t.Fatal(err)
+	}
+	ask, err := openAsk(app, issueID, "Ship behind a flag?", "", releaser{memberID: alpha})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := closeUnanswered(app, []*core.Record{ask}, releaser{memberID: alpha}); err != nil {
+		t.Fatal(err)
+	}
+	note := core.NewRecord(comments)
+	note.Set("issue", issueID)
+	note.Set("body", "a note")
+	if err := app.Save(note); err != nil {
+		t.Fatal(err)
+	}
+	before := len(auditRows(t, app))
+	if err := app.Delete(issue); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := app.FindRecordsByFilter("audit_events", "", "seq", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted := map[string]bool{}
+	for _, row := range rows[before:] {
+		if row.GetString("action") != "delete" {
+			continue
+		}
+		deleted[row.GetString("collection")] = true
+		if row.GetString("team") != "team1" || row.GetInt("number") != 7 || row.GetString("project") != "proj1" || row.GetString("issue") != issueID {
+			t.Fatalf("%s delete row: team %q number %d project %q issue %q", row.GetString("collection"),
+				row.GetString("team"), row.GetInt("number"), row.GetString("project"), row.GetString("issue"))
+		}
+	}
+	for _, name := range []string{"issues", "asks", "comments"} {
+		if !deleted[name] {
+			t.Fatalf("no %s delete row: %v", name, deleted)
+		}
+	}
+}
