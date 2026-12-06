@@ -1,6 +1,8 @@
 import "go:net/http"
 import "go:net/http/httptest"
 import "go:strings"
+import "config"
+import "pb"
 
 #[test]
 fn discovery_uses_only_identified_server_advertisements() {
@@ -24,4 +26,33 @@ fn discovery_refuses_credential_bearing_or_ambiguous_base_urls() {
 
 fn discovery_test_advertisement(w: http.ResponseWriter, _r: Ref<http.Request>) {
   let _ = w.Write("{\"service\":\"lll\",\"web_url\":\"https://board.example.test\"}".bytes())
+}
+
+/// A client from literal settings: `url`, and `web_url` when nonempty.
+fn link_ctx(url: string, web_url: string) -> pb.Client {
+  let src = if web_url == "" { config.Sources { .. } } else { config.Sources { web_url: Some(config.Source.Env("LLL_WEB_URL")), .. } }
+  pb.Client.new(config.given(config.Config { url, web_url, .. }, src, config.Env { .. }))
+}
+
+fn discovery_test_relative(w: http.ResponseWriter, _r: Ref<http.Request>) {
+  let _ = w.Write("{\"service\":\"lll\",\"web_url\":\".\"}".bytes())
+}
+
+// LLL-827: an agent configured only by LLL_URL and LLL_TOKEN had no board
+// address for an issue link, although the server advertised "." (the board
+// is at the API address). Invites already follow the advertisement.
+#[test]
+fn issue_links_follow_the_advertisement_only_when_nothing_configures_a_board() {
+  let mut relative = httptest.NewServer(http.HandlerFunc(discovery_test_relative))
+  defer relative.Close()
+  let assert Ok(discovered) = issue_link_base(link_ctx(relative.URL, ""))
+  assert discovered == relative.URL
+  // A configured web_url wins, as before.
+  let assert Ok(configured) = issue_link_base(link_ctx(relative.URL, "https://board.example.test/"))
+  assert configured == "https://board.example.test"
+  // No advertisement: the old refusal, naming the fix.
+  let mut silent = httptest.NewServer(http.NotFoundHandler())
+  defer silent.Close()
+  let assert Err(e) = issue_link_base(link_ctx(silent.URL, ""))
+  assert e.message.contains("board URL is not configured")
 }

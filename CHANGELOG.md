@@ -81,6 +81,12 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   dependents, emoji, created and updated. An issue without comments ends with
   `## Comments` and `none` instead of no section. `issue view --help` says
   what `--raw` prints (LLL-835).
+- `lll issue url`, `issue view -w` and `issue pr` follow the board address
+  the server advertises at `/.well-known/lll` when no `web_url` is
+  configured, as invites already do. An agent configured only by `LLL_URL`
+  and `LLL_TOKEN` was refused with "board URL is not configured" on the
+  hosted board. A configured `web_url` still wins; `lll board`, whose link
+  carries the board token, is unchanged (LLL-827).
 - Deleting an issue that has an open ask is refused (exit 4, code
   `open_asks`), naming the question: the ask used to be deleted with the
   issue, unanswered. `lll issue delete KEY --force --reason "why"` deletes it

@@ -471,6 +471,6 @@ fn branch_name_cmd(input: flags.CommandInput) -> Result<output.Output, pb.CliErr
 
 /// Web page URL for an issue: <web_url>/issue/KEY-123.
 fn issue_url(ctx: pb.Client, issue: models.Issue) -> Result<string, pb.CliError> {
-  let base = web_base(ctx)?
+  let base = issue_link_base(ctx)?
   Ok(f"{base}/issue/{issue.expand.team.key}-{issue.number}")
 }
