@@ -8,7 +8,7 @@ backticked names, so a bare list inside the stage table passed it.
 import unittest
 
 import sync_skills
-from sync_skills import MIRROR, PORTABLE, SOURCE, leaks
+from sync_skills import DOCS, MIRROR, PORTABLE, RECIPES, SOURCE, leaks, page
 
 REPO_ONLY = ["datastar-fragments", "lisette-interop", "lll-repo", "parallel-work", "pocketbase"]
 
@@ -64,6 +64,16 @@ class TreeTests(unittest.TestCase):
             source = (SOURCE/name/"SKILL.md").read_text()
             mirror = (MIRROR/name/"SKILL.md").read_text()
             self.assertEqual(source, mirror, f"{name}: run 'python3 scripts/sync_skills.py'")
+
+    def test_a_recipe_page_is_its_skill_without_frontmatter(self):
+        self.assertEqual(page("---\nname: r\ndescription: d\n---\n\n# Title\n\nBody.\n"), "# Title\n\nBody.\n")
+
+    def test_every_recipe_ships_and_has_its_page(self):
+        for name in RECIPES:
+            self.assertIn(name, PORTABLE)
+            source = (SOURCE/name/"SKILL.md").read_text()
+            self.assertEqual((DOCS/f"{name}.md").read_text(), page(source),
+                             f"docs/{name}.md: run 'python3 scripts/sync_skills.py'")
 
 
 if __name__ == "__main__":

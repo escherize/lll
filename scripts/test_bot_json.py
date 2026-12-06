@@ -70,7 +70,9 @@ assert code == 200
 context = credentials(cli('bot', 'create', 'bot-json-context', '--json', '--team', 'JSONBOT'),
                       'bot-json-context', 'JSONBOT')
 context_row = members()['bot-json-context']
-assert context_row['scope'] == 'all' and context_row['owner'] == owner_id, 'team context changed grants'
+# LLL-875: on create, --team also limits the bot to that team.
+assert (context_row['scope'], context_row['teams'], context_row['owner']) == ('teams', [team['id']], owner_id), \
+    ('--team did not limit the bot', context_row)
 worker = credentials(cli('bot', 'create', 'bot-json-worker', '--json', extra={'LLL_TOKEN': first['token']}),
                      'bot-json-worker')
 worker_row = members()['bot-json-worker']

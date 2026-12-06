@@ -310,6 +310,11 @@ fn log_line(watch: LogWatch, e: AuditEvent, current: Option<json.RawMessage>, na
       let shown = if name == "" { "unknown actor" } else { display.byline(name, e.agent) }
       f"{stamp} {key} ask {did} by {shown}"
     },
+    ("evidence", action) => {
+      let did = if action == "create" { "recorded" } else if action == "delete" { "deleted" } else { "changed" }
+      let shown = if name == "" { "unknown actor" } else { display.byline(name, e.agent) }
+      f"{stamp} {key} evidence {did} by {shown}"
+    },
     (collection, action) => {
       let what = if collection == "comments" { "comment" } else { "claim" }
       let did = if what == "claim" && action == "create" { "acquired" } else if what == "claim" && action == "delete" { "released" } else { action }

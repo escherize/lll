@@ -23,7 +23,7 @@ func TestNativeArchiveCheckSharesWriteTransaction(t *testing.T) {
 			t.Run(collection+"/"+action, func(t *testing.T) {
 				f := newTeamWritesFixture(t)
 				data := fmt.Sprintf(`{"team":%q,"name":"before","title":"before"}`, f.live.Id)
-				if collection == "comments" || collection == "claims" || collection == "asks" {
+				if collection == "comments" || collection == "claims" || collection == "asks" || collection == "evidence" {
 					issue := f.rec(t, "issues", map[string]any{"team": f.live.Id, "title": "parent"})
 					data = fmt.Sprintf(`{"issue":%q,"body":"before"}`, issue.Id)
 				}

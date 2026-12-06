@@ -126,6 +126,15 @@ pub fn shell_word(s: string) -> string {
   "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
 }
 
+/// Access a new bot is created with, in the create request itself, so the bot
+/// never exists wider than asked (LLL-875). No teams keeps the creator's
+/// teams; read_only drops every write. The server refuses anything wider than
+/// the creator and saves nothing.
+pub struct BotLimit {
+  pub teams: Slice<models.TeamId>,
+  pub read_only: bool,
+}
+
 /// Create the bot-kind member record: a random password nobody knows (the
 /// login door is closed server-side regardless), the synthesized email every
 /// record-only member gets, kind = bot, and `owner` pointing at the calling
@@ -135,8 +144,12 @@ pub fn create_bot_member_as(
   tok: string,
   name: string,
   owner: Option<models.MemberId>,
+  limit: BotLimit,
 ) -> Result<models.Member, pb.CliError> {
   let password = rand.Text()
+  let scope = if limit.teams.is_empty() { "" } else { "teams" }
+  // Empty keeps the creator's role in each kept team (gopb, LLL-875).
+  let mode = if limit.read_only { "ro" } else { "" }
   let new_bot = models.NewMember {
     name,
     email: records.synthesize_email(name),
@@ -145,9 +158,9 @@ pub fn create_bot_member_as(
     email_visibility: true,
     kind: models.MemberKind.Bot.wire(),
     owner,
-    scope: "",
-    teams: [],
-    mode: "",
+    scope,
+    teams: limit.teams,
+    mode,
   }
   let body = writes.create_member(ctx, pb.Caller.Member(tok), new_bot)?
   let mut created = models.Member { .. }

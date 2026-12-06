@@ -45,6 +45,7 @@ lll issue claim KEY-12 --agent YOUR-SESSION  # refuses another session
 lll issue start KEY-12 --agent YOUR-SESSION
 # ... work ...
 lll issue comment KEY-12 --agent YOUR-SESSION -b "what changed and why"
+lll issue evidence KEY-12 --command "CMD" --exit-code 0 --agent YOUR-SESSION  # what you ran to check it
 lll issue close KEY-12 --agent YOUR-SESSION  # after delivery; releases your claim
 ```
 
@@ -599,6 +600,25 @@ AGENTS.md, CONTRIBUTING or CI workflow names it; ask before guessing.
 If a failure looks unrelated to your change, **re-run the same tree two or three
 times before concluding you caused it.** A flaky assertion once caused finished
 work to be parked as broken.
+
+**Record each check as an evidence entry, not as a sentence in a comment.**
+An entry is the command, the exit code it returned and, optionally, one file
+it produced:
+
+```sh
+lll issue evidence KEY-12 --command "CMD" --exit-code 0 --artifact check.log --agent YOUR-SESSION
+lll issue evidence KEY-12            # the issue's entries; --json for a script
+lll issue close KEY-12 --evidence "CMD" --exit-code 0 --agent YOUR-SESSION   # record one, then close
+```
+
+Give the exit code the command really returned: `--exit-code` is required, and
+a failing run is recorded like a passing one, so the run before the fix
+belongs there too. The server stores who recorded the entry and when, and no
+one can edit it afterwards. `lll issue view KEY-12` and its `--json` (the
+`evidence` array) show every entry. Keep the comment for what an entry cannot
+say: what the result means, and what you did not check. If `lll issue
+evidence` says the server does not support evidence, put the command and exit
+code in the comment instead.
 
 ## The board
 

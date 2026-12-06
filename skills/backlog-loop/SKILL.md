@@ -113,8 +113,8 @@ Then, per issue:
 3. **Implement.** Smallest change that satisfies the criteria. Nothing else.
    Found a second problem? File it, do not fix it.
 4. **Verify.** See below. Not "tests pass".
-5. **Record.** Comment with the evidence you actually ran, and what you did NOT
-   do.
+5. **Record.** Record each check you actually ran with `lll issue evidence`
+   (the command and its exit code), and comment with what you did NOT do.
 6. **Hand it on** - a pushed branch and an open PR, or back to todo with
    what is missing. Close it only once it is on main (below).
 

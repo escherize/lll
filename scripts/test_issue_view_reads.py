@@ -21,6 +21,7 @@ record = sys.argv[2:] == ['--record']
 # for the 1.0 output contract (LLL-645: RFC3339, key, claim object, unwrapped
 # errors, the claim line in --raw) after reviewing every changed line. LLL-691
 # manually adds only the specified blocker refs and comment name/marker fields.
+# LLL-835 manually adds the plain view's fields to --raw and its 'none' comments.
 # Regenerate only
 # from an independently selected reference, never the candidate under test.
 golden_path = Path(__file__).parent / 'fixtures' / 'issue_view_reads.json'
@@ -191,7 +192,7 @@ try:
         for case in ('empty', 'rich', 'errors'):
             for mode, args, reads in (
                     ('view', [], {'claim', 'docs', 'blocks', 'findings', 'comments'}),
-                    ('raw', ['--raw'], {'claim', 'findings', 'comments'}),
+                    ('raw', ['--raw'], {'claim', 'docs', 'blocks', 'findings', 'comments'}),
                     ('json', ['--json'], {'claim', 'docs', 'findings', 'comments'}),
                     ('json-raw', ['--json', '--raw'], {'claim', 'docs', 'findings', 'comments'})):
                 state.reset(case, reads)

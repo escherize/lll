@@ -523,15 +523,23 @@ fn update_failure(key: string, failure: writes.UpdateFailure, stamped: bool) -> 
 /// --reason.
 fn close_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let ctx = input.ctx
-  let usage = "lll issue close [KEY-123] [--keep-claim] [--force [--reason \"why\"]]"
+  let usage = "lll issue close [KEY-123] [--keep-claim] [--force [--reason \"why\"]] [--evidence \"CMD\" --exit-code N [--artifact FILE]]"
   let p = input.parsed
   let agent = agent_label(ctx, p)?
   let force = p.given("--force")
   let reason = forced_reason(p, force, "closing another holder's claimed issue")?
   let keep = p.given("--keep-claim")
+  let given = evidence_given(p, "--evidence", agent)?
   let resolved = resolve_id(ctx, p.first(), usage)?
   let issue = records.fetch_issue(ctx, resolved)?
   let key = f"{issue.expand.team.key}-{issue.number}"
+  // LLL-437: the evidence is written first, in its own request, so it is on
+  // the issue when the server decides the close. It states what ran, so it
+  // stays when the close below is refused, and the refusal says so.
+  let recorded = match given {
+    Some(entry) => Some(writes.record_evidence(ctx, pb.Caller.Process, issue.id, entry).map_err(|e| e.with_message(f"{key}: recording the evidence failed, so the issue was not closed: {e.message}"))?),
+    None => None,
+  }
   let observed = claims.observed_id(ctx, issue.id)?
   let overrides = if force { forced_overrides(ctx, issue) } else { [] }
   // The server decides what the close does to the claim (gopb
@@ -546,9 +554,10 @@ fn close_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError> 
     } else if e.has_code(pb.ServerCode.OpenAsks) {
       e.with_message(f"{key}: {strings.TrimSuffix(e.message, ".")}; {open_asks_hint(key, f"lll issue close {key}")}")
     } else { e.with_message(f"{key}: {e.message}") }
-  })?
+  }).map_err(|e| recorded.map_or(e, |stored| e.with_message(f"{e.message}\nevidence {stored.id} was recorded on {key} and stays; the issue was not closed")))?
   if p.given("--json") { return issue_after(ctx, key) }
   let mut out = output.line(f"Closed {key} ● done")
+  if let Some(stored) = recorded { out = out.line(f"Recorded evidence {stored.id}: exit {stored.exit_code}: {stored.command}") }
   for line in overrides { out = out.line(line) }
   if result.claim_id != "" {
     let holder = display.byline(result.member_name, result.agent)

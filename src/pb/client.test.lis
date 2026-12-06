@@ -408,6 +408,18 @@ fn the_token_refusals_name_each_token_source() {
   }
 }
 
+/// LLL-832: a worker checking that `lll bot rotate` retired the old token got
+/// this refusal and could not tell it from a typo, because neither rotation
+/// nor disabling was among the causes. The server answers both with the same
+/// 401 as a mistyped token, so the message has to name them all.
+#[test]
+fn a_rejected_token_names_rotation_and_disabling_beside_a_copying_mistake() {
+  let msg = stale_token("http://h", Some(config.Source.Env("LLL_TOKEN")), "lll login").message
+  assert msg.contains("copied wrong")
+  assert msg.contains("lll bot rotate")
+  assert msg.contains("lll bot disable")
+}
+
 #[test]
 fn the_token_fix_follows_what_outranks_a_login() {
   let login = "'lll login --token -' (paste a fresh agent token on stdin), or 'lll login --email <your email>' (a person). To mint an agent token, ask a superuser to run 'lll token create <member>'. Then 'lll config check' to verify"

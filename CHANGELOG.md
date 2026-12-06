@@ -8,6 +8,30 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ### Added
 
+- `lll bot create --team KEY` (repeatable) and `--read-only` set the new
+  bot's teams and mode in the create request, so the bot never exists with
+  wider access than asked and its token is minted after. In each team it
+  keeps, the bot gets its creator's role there unless `--read-only` is given.
+  A team the creator cannot see is refused and nothing is created. Without
+  these flags the bot still starts with its creator's teams and mode.
+  Previously `--team` on create only chose the team in the paste-in prompt's
+  `lll attach` line; it now also limits access, and the prompt attaches to
+  the first `--team`. `--env --team` is now accepted on create. `lll bot
+  rotate --team` is unchanged (LLL-875).
+- Evidence: a typed record of a command that was run for an issue. `lll issue
+  evidence KEY --command "CMD" --exit-code N [--artifact FILE]` records the
+  command, the exit code it returned and, optionally, one file it produced;
+  `lll issue close KEY --evidence "CMD" --exit-code N` records one and then
+  closes. `--exit-code` is required and a nonzero code is recorded like any
+  other. The server sets who recorded the entry from the token, and an entry
+  cannot be edited afterwards, by a superuser either. `lll issue evidence
+  KEY` lists the entries (`--json` for the list envelope, `--download ID` for
+  an artifact), `lll issue view` shows them, and `lll issue view --json`
+  carries them as `evidence`. The API is `POST /api/lll/issues/{id}/evidence`
+  and the `evidence` collection, which an issue filter reads through
+  `evidence_via_issue`. Each entry writes an audit row, shown by `lll
+  activity` and `lll watch --activity`. Closing without evidence is unchanged
+  (LLL-437).
 - Asks: a question on an issue that a person has to answer. `lll issue ask KEY
   "question"` (or `-b -` for stdin) opens one, and `lll issue answer KEY
   "answer"` closes it with the answer stored on it. An issue needs a human
@@ -24,6 +48,14 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   unanswered and leaves a comment. Over an open ask `--force` needs the
   reason. Opening, answering and force-closing an ask each write an audit
   row, shown by `lll activity` and `lll watch --activity` (LLL-837).
+- Two recipes ship in the binary as skills. `lll skill get
+  recipe-matt-pocock-skills` prints the recipe that makes Matt Pocock's
+  `to-spec`, `to-tickets`, `triage` and `wayfinder` publish to an lll board;
+  it was a docs page only. `lll skill get recipe-pstack` is new: a rule block
+  and worker kickoff lines that record a pstack run's task, claims, proof and
+  review verdicts on the board, written from `cursor/plugins` at commit
+  `4d5593e`. `lll skill list` shows eight skills. Each recipe's docs page is
+  now generated from its skill, and the gate fails when they differ (LLL-847).
 
 ### Changed
 
@@ -32,6 +64,15 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   both. On an issue with an open ask a bare `--force` is now refused, naming
   the asks, until `--reason` is given; forcing past open descendants alone
   is unchanged (LLL-837).
+- `lll bot rotate --help` says that `--team` excludes `--env`; the usage
+  listed both with nothing saying so. The pair is still refused with exit 2,
+  now while parsing, before any login is renewed (LLL-815).
+- `lll issue view --raw` prints every field the plain view shows, as a
+  markdown list with absolute times: state, priority, assignee, work site,
+  project, labels (`none` when empty), linked docs, blockers with readiness,
+  dependents, emoji, created and updated. An issue without comments ends with
+  `## Comments` and `none` instead of no section. `issue view --help` says
+  what `--raw` prints (LLL-835).
 - Deleting an issue that has an open ask is refused (exit 4, code
   `open_asks`), naming the question: the ask used to be deleted with the
   issue, unanswered. `lll issue delete KEY --force --reason "why"` deletes it
