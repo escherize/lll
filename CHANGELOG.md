@@ -14,6 +14,15 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   the label is recorded in the audit log for the write in place of
   `LLL_AGENT`, and a malformed label is refused before any request, as on
   the other write verbs (LLL-850).
+- `lll watch` no longer exits when a read of the activity log fails
+  transiently (the server unreachable, a 5xx or 429, an answer cut short).
+  It reads the same page again every second, prints each distinct failure
+  once on stderr and `watch: activity log read again` when it recovers, and
+  never prints an event twice. Other failures still end the watch; the
+  `--json` stream is unchanged (LLL-885).
+- `lll watch --help` said a rejected token exits 1; watch exits 6, the
+  CLI's code for a token the server does not accept, and the help now says
+  so (LLL-886).
 
 ## [1.10.0] - 2026-12-05
 
