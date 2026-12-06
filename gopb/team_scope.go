@@ -127,6 +127,22 @@ func registerMemberScopeDefault(app core.App) {
 				e.Record.Set("scope", "teams")
 				e.Record.Set("teams", def.teams)
 			}
+		} else if e.Record.GetString("mode") == "" && !def.rw &&
+			e.Record.Collection().Fields.GetByName("editor_teams") != nil &&
+			len(e.Record.GetStringSlice("editor_teams")) == 0 {
+			// Teams named at creation with no mode ('lll bot create --team',
+			// LLL-875): the member keeps its creator's role in each team it
+			// keeps. A creator with per-team roles is mode "ro" with an Editor
+			// subset; without this the narrowed bot would lose every Editor
+			// role and come out read-only. checkOwner still bounds the result.
+			asked := ownAccess(e.Record)
+			var kept []string
+			for _, team := range def.editors {
+				if asked.sees(team) {
+					kept = append(kept, team)
+				}
+			}
+			e.Record.Set("editor_teams", kept)
 		}
 		if e.Record.GetString("mode") == "" {
 			if def.rw {

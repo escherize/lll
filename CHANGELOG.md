@@ -8,6 +8,16 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ### Added
 
+- `lll bot create --team KEY` (repeatable) and `--read-only` set the new
+  bot's teams and mode in the create request, so the bot never exists with
+  wider access than asked and its token is minted after. In each team it
+  keeps, the bot gets its creator's role there unless `--read-only` is given.
+  A team the creator cannot see is refused and nothing is created. Without
+  these flags the bot still starts with its creator's teams and mode.
+  Previously `--team` on create only chose the team in the paste-in prompt's
+  `lll attach` line; it now also limits access, and the prompt attaches to
+  the first `--team`. `--env --team` is now accepted on create. `lll bot
+  rotate --team` is unchanged (LLL-875).
 - Evidence: a typed record of a command that was run for an issue. `lll issue
   evidence KEY --command "CMD" --exit-code N [--artifact FILE]` records the
   command, the exit code it returned and, optionally, one file it produced;
@@ -54,6 +64,15 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   both. On an issue with an open ask a bare `--force` is now refused, naming
   the asks, until `--reason` is given; forcing past open descendants alone
   is unchanged (LLL-837).
+- `lll bot rotate --help` says that `--team` excludes `--env`; the usage
+  listed both with nothing saying so. The pair is still refused with exit 2,
+  now while parsing, before any login is renewed (LLL-815).
+- `lll issue view --raw` prints every field the plain view shows, as a
+  markdown list with absolute times: state, priority, assignee, work site,
+  project, labels (`none` when empty), linked docs, blockers with readiness,
+  dependents, emoji, created and updated. An issue without comments ends with
+  `## Comments` and `none` instead of no section. `issue view --help` says
+  what `--raw` prints (LLL-835).
 
 ### Fixed
 
