@@ -301,6 +301,11 @@ pub struct Issue {
   pub parent: IssueId,
   pub created: string,
   pub updated: string,
+  // The server-owned date of the issue's newest activity (LLL-770), in
+  // PocketBase's timestamp form; "" when the server predates the field or
+  // the read did not ask for it.
+  #[json(omitempty)]
+  pub last_activity: string,
   pub expand: IssueExpand,
 }
 
