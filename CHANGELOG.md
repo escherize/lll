@@ -92,6 +92,13 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   refuses a claimed one; the preview lists it as an `asks.issue` blocker
   (LLL-856).
 
+### Fixed
+
+- The first line of `lll bot rotate --help` named only the owner and
+  administrator credentials. It now also names the bot that created the
+  target, as the "Who may rotate" section of the same page already did
+  (LLL-834).
+
 ## [1.9.0] - 2026-11-25
 
 ### Added
