@@ -6,6 +6,8 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-05
+
 ### Added
 
 - `lll bot create --team KEY` (repeatable) and `--read-only` set the new
@@ -100,6 +102,12 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ### Fixed
 
+- A command run with a token that the server rejects now names retirement
+  among the causes: `lll bot rotate` replaced it, `lll bot disable` stopped
+  the bot, the member was removed, or the token was revoked. Before, the
+  causes listed a copying mistake first and never mentioned rotation, so a
+  rotated token looked like a typo. The server answers both the same way;
+  the exit code stays 6 (LLL-832).
 - The first line of `lll bot rotate --help` named only the owner and
   administrator credentials. It now also names the bot that created the
   target, as the "Who may rotate" section of the same page already did
