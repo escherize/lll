@@ -5,7 +5,8 @@ Runs against the isolated e2e service in a team of its own. An ask is a
 question on an issue that a person has to answer; the issue needs a human
 exactly while it has an open ask. Covers: asking from stdin, the
 --needs-human list, the view, answering, the refused finish and its forced
-override with the audit log, and the blocking wait.
+override with the audit log, the refused delete and its forced override,
+and the blocking wait.
 """
 import json
 import os
@@ -215,13 +216,65 @@ assert 'Forced past 1 open ask(s)' in out and '"Close the children too?"' in out
 note = json.loads(run('issue', 'comment', parent, '--json'))['items'][-1]['body']
 assert 'with an open ask unanswered' in note and 'also overrode 1 open descendant(s), left unchanged' in note and note.endswith('Reason: children carry on'), note
 
-# An issue that was asked about, answered or not, does not block deleting
-# its project with --cascade.
+# --- deleting an issue over an open ask is refused unless forced (LLL-856) ---
+gone = create('Asked, then deleted')
+gone_id = json.loads(run('issue', 'view', gone, '--json'))['id']
+asked_from = json.loads(run('activity', '--json', '--limit', '500'))['items'][-1]['seq']
+run('issue', 'ask', gone, 'Keep the old API?', '--agent', 'wt-a')
+cursor = json.loads(run('activity', '--json', '--limit', '500'))['items'][-1]['seq']
+# The CLI and a raw record delete are refused alike, naming the question;
+# force alone is refused too: over an open ask it needs the reason.
+bare = refused(4, 'issue', 'delete', gone, '--yes')
+assert '"Keep the old API?"' in bare.stderr and '--force --reason' in bare.stderr and bare.stdout == '', bare
+bare = refused(4, 'issue', 'delete', gone, '--yes', '--force')
+assert 'needs a reason' in bare.stderr and '"Keep the old API?"' in bare.stderr and bare.stdout == '', bare
+assert 'add --force' in refused(2, 'issue', 'delete', gone, '--yes', '--reason', 'obsolete').stderr
+for query, why in (('', 'answer first'), ('?force=true', 'needs a reason')):
+    status, body = api_call('DELETE', f'/api/collections/issues/records/{gone_id}{query}')
+    assert status == '409' and body['data']['code'] == 'open_asks', (status, body)
+    assert '"Keep the old API?"' in body['message'] and why in body['message'], body
+# Nothing was deleted or changed: the issue still needs a human, and no
+# refusal wrote an audit row.
+assert gone in needing_human()
+assert json.loads(run('activity', '--json', '--since', str(cursor)))['items'] == []
+# A refused delete of a claimed issue leaves its claim alone.
+run('issue', 'claim', gone, '--agent', 'desk')
+refused(4, 'issue', 'delete', gone, '--yes', '--force', '--agent', 'desk')
+assert json.loads(run('issue', 'view', gone, '--json'))['claim']['agent'] == 'desk'
+run('issue', 'release', gone, '--agent', 'desk')
+out = run('issue', 'delete', gone, '--yes', '--force', '--reason', 'superseded', '--agent', 'desk')
+assert f'Deleted {gone}' in out and 'Forced past 1 open ask(s)' in out and '"Keep the old API?"' in out, out
+assert refused(3, 'issue', 'view', gone).stdout == ''
+# The audit log outlives the issue: the question as it was asked, the ask
+# closed unanswered by whoever forced the delete, and the delete.
+events = json.loads(run('activity', '--json', '--since', str(asked_from), '--limit', '500'))['items']
+# Every ask row, and the delete; the claim and release above wrote others.
+events = [e for e in events if e['issue'] == gone_id
+          and (e['collection'] == 'asks' or (e['collection'], e['action']) == ('issues', 'delete'))]
+trail = [(e['collection'], e['action']) for e in events]
+assert trail == [('asks', 'create'), ('asks', 'update'), ('issues', 'delete')], trail
+assert events[0]['changes']['question']['to'] == 'Keep the old API?' and events[1]['record'] == events[0]['record'], events[:2]
+assert events[1]['changes']['status'] == {'from': 'open', 'to': 'unanswered'} and events[1]['agent'] == 'desk', events[1]
+assert events[2]['changes']['title']['from'] == 'Asked, then deleted' and events[2]['agent'] == 'desk', events[2]
+# An issue whose asks are all closed deletes as it always did.
+settled = create('Asked and answered, then deleted')
+run('issue', 'ask', settled, 'Keep this one?', '--agent', 'wt-a')
+run('issue', 'answer', settled, 'No.', '--agent', 'desk')
+assert run('issue', 'delete', settled, '--yes').strip() == f'Deleted {settled}'
+assert refused(3, 'issue', 'view', settled).stdout == ''
+
+# An open ask blocks deleting its project with --cascade, as a claim does
+# (LLL-856); once every ask is closed, the cascade deletes the asks too.
 run('project', 'create', '-n', 'Disposable')
 doomed = create('Asked, then deleted', '--project', 'Disposable')
 run('issue', 'ask', doomed, 'Keep this?', '--agent', 'wt-a')
 run('issue', 'answer', doomed, 'No.', '--agent', 'desk')
 run('issue', 'ask', doomed, 'Sure?', '--agent', 'wt-a')
+preview = json.loads(run('project', 'delete', 'Disposable', '--cascade', '--dry-run', '--json'))
+assert [(b['kind'], b['count']) for b in preview['blockers']] == [('asks.issue', 1)], preview
+assert 'open asks' in refused(4, 'project', 'delete', 'Disposable', '--cascade', '--yes', '--json').stderr
+assert doomed in needing_human()
+run('issue', 'answer', doomed, 'Yes.', '--agent', 'desk')
 receipt = json.loads(run('project', 'delete', 'Disposable', '--cascade', '--yes', '--json'))
 assert receipt.get('deleted') is True, receipt
 assert refused(3, 'issue', 'view', doomed).stdout == ''
@@ -298,4 +351,4 @@ code, out, err = finish(proc)
 assert code == 4 and out == '' and 'closed unanswered' in err, (code, out, err)
 assert refused(3, 'issue', 'ask', quiet, '--wait', '2s').stdout == ''
 
-print('asks: stdin ask, needs-human list, view, answer by someone else, refused and reasoned forced finish with audit, cascade delete, watch and the blocking wait passed')
+print('asks: stdin ask, needs-human list, view, answer by someone else, refused and reasoned forced finish with audit, refused and forced delete, cascade delete, watch and the blocking wait passed')

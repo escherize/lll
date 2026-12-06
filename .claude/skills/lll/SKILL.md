@@ -428,7 +428,9 @@ prints the question. Answer it first. `--force --reason "why"` on
 `lll issue close` or `lll issue update --state` overrides, closes the ask as
 unanswered and leaves a comment with the reason, so do that only when the
 question no longer matters. `--force` without `--reason` is refused there,
-and the output names what the force overrode. Keep working on other issues while you wait; an
+and the output names what the force overrode. Deleting an issue with an open
+ask is refused the same way; `lll issue delete KEY-12 --force --reason "why"`
+closes the ask unanswered and deletes the issue. Keep working on other issues while you wait; an
 ask does not hold the claim open any longer than the claim's own expiry.
 
 ## Always document friction and feature requests

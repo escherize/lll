@@ -38,7 +38,7 @@ func newCascadeFixture(t *testing.T, count int) cascadeFixture {
 	}
 	for _, name := range []string{"comments", "claims", "favorites", "asks", "evidence"} {
 		c := core.NewBaseCollection(name)
-		c.Fields.Add(&core.RelationField{Name: "issue", CollectionId: issues.Id, MaxSelect: 1, CascadeDelete: true}, &core.TextField{Name: "body"})
+		c.Fields.Add(&core.RelationField{Name: "issue", CollectionId: issues.Id, MaxSelect: 1, CascadeDelete: true}, &core.TextField{Name: "body"}, &core.TextField{Name: "status"})
 		if err := f.app.Save(c); err != nil {
 			t.Fatal(err)
 		}
@@ -317,13 +317,33 @@ func TestProjectCascadeAndNewClaimSerializeWithoutUnclaimedDeletion(t *testing.T
 	}
 }
 
-// LLL-837: an ask goes with its issue, as a comment does. An issue that was
-// ever asked about, answered or not, must not block deleting its project.
-func TestProjectCascadeDeletesIssuesThatHaveAsks(t *testing.T) {
+// LLL-837: an ask goes with its issue, as a comment does. LLL-856: an open
+// ask blocks deleting its project, as a claim does, because the question
+// would go unanswered with the issue; once it is closed, the cascade runs.
+func TestProjectCascadeRefusesAnOpenAskAndDeletesClosedOnes(t *testing.T) {
 	f := newCascadeFixture(t, 2)
 	request := cascadeHTTP(t, f)
 	ask := f.ref(t, "asks", "issue", f.issues[0].Id)
+	ask.Set("status", askOpen)
+	if err := f.app.Save(ask); err != nil {
+		t.Fatal(err)
+	}
 	code, preview := request(f.human, "GET", nil)
+	blockers, _ := preview["blockers"].([]any)
+	if code != 200 || len(blockers) != 1 || blockers[0].(map[string]any)["kind"] != "asks.issue" {
+		t.Fatalf("an open ask does not block the cascade: %d %v", code, preview["blockers"])
+	}
+	if code, _ := request(f.human, "POST", map[string]any{"revision": preview["revision"]}); code != 409 {
+		t.Fatalf("cascade over an open ask: %d", code)
+	}
+	if _, err := f.app.FindRecordById("issues", f.issues[0].Id); err != nil {
+		t.Fatal("a refused cascade deleted the asked issue")
+	}
+	ask.Set("status", askUnanswered)
+	if err := f.app.Save(ask); err != nil {
+		t.Fatal(err)
+	}
+	code, preview = request(f.human, "GET", nil)
 	if code != 200 || len(preview["blockers"].([]any)) != 0 {
 		t.Fatalf("an ask blocks the cascade: %d %v", code, preview["blockers"])
 	}

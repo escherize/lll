@@ -296,6 +296,14 @@ func settleOpenAsks(tx core.App, issue *core.Record) error {
 			return err
 		}
 	}
+	if err := closeUnanswered(tx, asks, by); err != nil {
+		return err
+	}
+	return recordUnansweredAsks(tx, issue, questions, descendants, by)
+}
+
+// closeUnanswered closes each open ask a force overrode, as by.
+func closeUnanswered(tx core.App, asks []*core.Record, by releaser) error {
 	for _, ask := range asks {
 		stampActor(ask, by)
 		ask.Set("status", askUnanswered)
@@ -304,7 +312,83 @@ func settleOpenAsks(tx core.App, issue *core.Record) error {
 			return err
 		}
 	}
-	return recordUnansweredAsks(tx, issue, questions, descendants, by)
+	return nil
+}
+
+// askForceDeleteKey marks, in the record's custom data, an issue delete
+// that a request forced over its open asks. It is never persisted.
+const askForceDeleteKey = "@lll_ask_force_delete"
+
+// registerOpenAskDeleteGuard refuses an API delete of an issue that has an
+// open ask (LLL-856, owner decision 2026-11-30). asks.issue cascades, so
+// the delete used to take the question with it, unanswered and unrecorded.
+//
+// ?force=true with ?reason= overrides it, as on a forced finish
+// (registerOpenAskGuard): each open ask is closed as unanswered in the
+// transaction that deletes the issue, so the audit log keeps a row for the
+// ask closing under whoever forced it, then the rows of the delete. No
+// comment is written: it would be deleted with the issue.
+//
+// Like registerClaimedIssueDeleteGuard this is a request hook, so a cascade
+// from deleting a team is unaffected, and serializeRecordUpdates holds the
+// issue's lock, the one the ask routes take, across the check and the
+// delete. A project cascade refuses an open ask itself
+// (prepareProjectCascade).
+func registerOpenAskDeleteGuard(app core.App) {
+	app.OnRecordDeleteRequest("issues").BindFunc(func(e *core.RecordRequestEvent) error {
+		forced, err := deleteOverOpenAsks(e.App, e.Record.Id, e.Request.URL.Query().Get("force") == "true", forcedReason(e.Request))
+		if err != nil {
+			return err
+		}
+		e.Record.Set(askForceDeleteKey, forced)
+		return e.Next()
+	})
+	app.OnRecordDelete("issues").BindFunc(func(e *core.RecordEvent) error {
+		if !e.Record.GetBool(askForceDeleteKey) {
+			return e.Next()
+		}
+		original := e.App
+		defer func() { e.App = original }()
+		return original.RunInTransaction(func(tx core.App) error {
+			e.App = tx
+			asks, err := openAsks(tx, e.Record.Id)
+			if err != nil {
+				return err
+			}
+			by, _ := e.Record.Get(auditActorKey).(releaser)
+			if err := closeUnanswered(tx, asks, by); err != nil {
+				return err
+			}
+			return e.Next()
+		})
+	})
+}
+
+// deleteOverOpenAsks decides a requested delete of the issue: free with no
+// open ask, refused (open_asks, naming the questions) with one unless the
+// request forces it and gives a reason. True means the delete is a forced
+// one that owes its open asks a close.
+func deleteOverOpenAsks(app core.App, issueID string, force bool, reason string) (bool, error) {
+	asks, err := openAsks(app, issueID)
+	if err != nil || len(asks) == 0 {
+		return false, err
+	}
+	questions := make([]string, len(asks))
+	for i, ask := range asks {
+		questions[i] = fmt.Sprintf("%q", askExcerpt(ask.GetString("question")))
+	}
+	what := "an open ask"
+	if len(asks) > 1 {
+		what = fmt.Sprintf("%d open asks", len(asks))
+	}
+	next := "answer first, or explicitly force the delete"
+	if force {
+		if reason != "" {
+			return true, nil
+		}
+		next = "forcing the delete over an open ask needs a reason"
+	}
+	return false, askRefusal("open_asks", fmt.Sprintf("this issue has %s: %s; %s", what, strings.Join(questions, ", "), next))
 }
 
 // askExcerpt is a question as one line of at most 200 characters, for a
