@@ -25,6 +25,12 @@ record = sys.argv[2:] == ['--record']
 # Regenerate only
 # from an independently selected reference, never the candidate under test.
 golden_path = Path(__file__).parent / 'fixtures' / 'issue_view_reads.json'
+
+
+def golden_text(results):
+    return json.dumps(results, indent=2, ensure_ascii=False) + '\n'
+
+
 issue_id, member_id, team_id = 'issue0000000001', 'member000000001', 'team00000000001'
 stamp = '2020-01-02 12:30:00.000Z'
 member = dict(id=member_id, name='viewer', email='viewer@fixture.invalid')
@@ -189,6 +195,11 @@ try:
         env.update(LLL_URL='http://127.0.0.1:' + str(server.server_port), LLL_TEAM='VIEW',
                    LLL_TOKEN=token, LLL_CONFIG_HOME=config_home)
         expected = None if record else json.loads(golden_path.read_text())
+        # The golden must be in the exact form --record writes, so a hand edit
+        # (LLL-691, LLL-835) cannot re-encode it and make the next re-record
+        # change lines whose output did not change (LLL-859).
+        assert record or golden_path.read_text() == golden_text(expected), (
+            'golden is not in --record form; rewrite it with golden_text()')
         for case in ('empty', 'rich', 'errors'):
             for mode, args, reads in (
                     ('view', [], {'claim', 'docs', 'blocks', 'findings', 'comments'}),
@@ -217,7 +228,7 @@ try:
                     assert result.returncode != 0
         if record:
             golden_path.parent.mkdir(exist_ok=True)
-            golden_path.write_text(json.dumps(results, indent=2, ensure_ascii=False) + '\n')
+            golden_path.write_text(golden_text(results))
 finally:
     server.shutdown()
     server.server_close()
