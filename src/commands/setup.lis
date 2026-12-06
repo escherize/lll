@@ -1,0 +1,255 @@
+import "go:github.com/escherize/lll/skills"
+import "go:os"
+import "go:path/filepath"
+import "go:strings"
+
+import "config"
+import "flags"
+import "output"
+import "pb"
+
+// `lll setup claude|codex` - install the shipped skills and a tracker pointer
+// into the files one agent harness reads (LLL-846).
+//
+// `lll skill get NAME > path` already did this one file at a time, for someone
+// who knew each harness's paths. This is the same content, placed: the skills
+// in the harness's project skills directory, and a short block in its
+// instructions file that says the work is tracked on lll and which skill to
+// read first.
+//
+// Two rules keep it safe to run in a repo that already has instructions:
+// - In the instructions file it owns only the text between its two markers.
+//   Everything else in the file is the user's and is carried over byte for
+//   byte.
+// - A skill file that exists with other content is kept, and named. It may be
+//   an older shipped copy or a user's edit; the command cannot tell which.
+
+/// Where one harness reads project skills and project instructions, relative
+/// to the repo root.
+struct Harness {
+  /// The verb: `lll setup NAME`.
+  name: string,
+  /// What people call it.
+  title: string,
+  skills_dir: string,
+  instructions: string,
+}
+
+/// Claude Code: project skills in .claude/skills/NAME/SKILL.md, project
+/// memory in CLAUDE.md.
+fn claude() -> Harness {
+  Harness { name: "claude", title: "Claude Code", skills_dir: ".claude/skills", instructions: "CLAUDE.md" }
+}
+
+/// Codex: repository skills in .agents/skills/NAME/SKILL.md, repository
+/// instructions in AGENTS.md.
+fn codex() -> Harness {
+  Harness { name: "codex", title: "Codex", skills_dir: ".agents/skills", instructions: "AGENTS.md" }
+}
+
+const POINTER_START = "<!-- lll setup: tracker pointer -->"
+const POINTER_END = "<!-- /lll setup: tracker pointer -->"
+
+pub fn setup_commands() -> Slice<flags.Command> {
+  [
+    flags.Command {
+      name: "claude",
+      access: flags.Access.Write,
+      summary: "install the skills and tracker pointer for Claude Code",
+      page: setup_usage(),
+      spec: [],
+      run: |_| setup(claude()),
+      ..,
+    },
+    flags.Command {
+      name: "codex",
+      access: flags.Access.Write,
+      summary: "install the skills and tracker pointer for Codex",
+      page: setup_usage(),
+      spec: [],
+      run: |_| setup(codex()),
+      ..,
+    },
+  ]
+}
+
+fn setup(h: Harness) -> Result<output.Output, pb.CliError> {
+  // The git root, not the working directory, for the reason attach gives:
+  // both harnesses read these files from the repo root. Outside a repo the
+  // working directory is the project.
+  let root = match config.git_root() {
+    Some(r) => r,
+    None => {
+      let Ok(cwd) = os.Getwd() else {
+        return Err(pb.failed("no working directory to set up: could not read it"))
+      }
+      cwd
+    },
+  }
+  install(root, h)
+}
+
+/// Install into `root` and report one line per file, then a total.
+fn install(root: string, h: Harness) -> Result<output.Output, pb.CliError> {
+  // The instructions file is read and judged before any write, so a refusal
+  // leaves the directory as it was.
+  let pointer = filepath.Join(root, h.instructions)
+  let existing = read_if_present(pointer)?
+  // The new text of the instructions file; None when it is already right.
+  let rewrite = match place_pointer(existing.unwrap_or(""), pointer_block(h, skills.Names())) {
+    Placed.Written(text) => Some(text),
+    Placed.Unchanged => None,
+    Placed.Unclosed => {
+      return Err(
+        pb.failed(
+          f"{pointer} has '{POINTER_START}' with no '{POINTER_END}' after it, so the block lll owns has no end. Restore the closing marker or remove the opening one, then rerun: lll setup {h.name}",
+        ),
+      )
+    },
+  }
+
+  let mut out = output.none()
+  let mut changed = 0
+  let mut kept = 0
+  for name in skills.Names() {
+    let path = filepath.Join(root, h.skills_dir, name, "SKILL.md")
+    let body = skills.Body(name)
+    match read_if_present(path)? {
+      None => {
+        write_under(path, body)?
+        out = out.line(f"wrote {path}")
+        changed += 1
+      },
+      Some(found) => {
+        if found == body {
+          out = out.line(f"unchanged {path}")
+        } else {
+          out = out.line(
+            f"kept {path}: it differs from the skill in this lll; delete it and rerun to replace it",
+          )
+          kept += 1
+        }
+      },
+    }
+  }
+
+  match rewrite {
+    Some(text) => {
+      write_under(pointer, text)?
+      let how = match existing {
+        None => "wrote",
+        Some(was) => if was.contains(POINTER_START) {
+          "replaced the tracker pointer block in"
+        } else {
+          "added the tracker pointer block to"
+        },
+      }
+      out = out.line(f"{how} {pointer}")
+      changed += 1
+    },
+    None => { out = out.line(f"unchanged {pointer}") },
+  }
+
+  if changed > 0 {
+    return Ok(out.line(f"set up {h.title} in {root}; in a repository, commit these files so every clone has them"))
+  }
+  if kept > 0 {
+    return Ok(out.line(f"nothing written: skill files that differ were kept ({kept})"))
+  }
+  Ok(out.line(f"nothing to change: {h.title} is already set up in {root}"))
+}
+
+/// The block `lll setup` owns in an instructions file: both markers and the
+/// text between them, no trailing newline.
+fn pointer_block(h: Harness, names: Slice<string>) -> string {
+  let dir = h.skills_dir
+  let all = names.map(|n| f"`{n}`").join(", ")
+  strings.Join(
+    [
+      POINTER_START,
+      "## Work is tracked on an lll board",
+      "",
+      "This repository's team is in `.lll.toml`, and `lll issue list` is the work",
+      f"list. `lll setup {h.name}` wrote this block and replaces it on a rerun, so",
+      "edit outside the markers.",
+      "",
+      "New here, or not sure which skill applies? Read",
+      f"[{dir}/software-factory/SKILL.md]({dir}/software-factory/SKILL.md).",
+      "It maps the six stages work moves through and says which skill owns each one.",
+      "",
+      f"Before starting, read [{dir}/lll/SKILL.md]({dir}/lll/SKILL.md).",
+      "It is the shared source for tracking, token identity, recording findings,",
+      "verification and the claim-before-code workflow. Read an issue fully, claim",
+      "it before nontrivial work, record discoveries, and close it after verification.",
+      "",
+      f"The skills in `{dir}/` are written for any repository: {all}.",
+      POINTER_END,
+    ],
+    "\n",
+  )
+}
+
+/// What installing the block does to an instructions file's text.
+enum Placed {
+  /// The file already holds exactly this block.
+  Unchanged,
+  /// The new text of the whole file.
+  Written(string),
+  /// An opening marker with no closing one: the owned span has no end.
+  Unclosed,
+}
+
+/// `existing` with `block` in it: in place of the marked block when there is
+/// one, appended otherwise. Text outside the markers is never altered.
+fn place_pointer(existing: string, block: string) -> Placed {
+  let (before, rest, found) = strings.Cut(existing, POINTER_START)
+  if !found {
+    if existing == "" { return Placed.Written(block + "\n") }
+    let gap = if strings.HasSuffix(existing, "\n") { "\n" } else { "\n\n" }
+    return Placed.Written(existing + gap + block + "\n")
+  }
+  let (_, after, closed) = strings.Cut(rest, POINTER_END)
+  if !closed { return Placed.Unclosed }
+  let next = before + block + after
+  if next == existing { Placed.Unchanged } else { Placed.Written(next) }
+}
+
+/// The file's text, or None when there is no such file.
+fn read_if_present(path: string) -> Result<Option<string>, pb.CliError> {
+  if os.Stat(path).is_err() { return Ok(None) }
+  let Ok(data) = os.ReadFile(path) else { return Err(pb.failed(f"reading {path}")) }
+  Ok(Some(data as string))
+}
+
+/// Write `text` to `path`, creating the directories above it.
+fn write_under(path: string, text: string) -> Result<(), pb.CliError> {
+  if let Err(e) = os.MkdirAll(filepath.Dir(path), 0o755) {
+    return Err(pb.failed(f"creating {filepath.Dir(path)}: {e}"))
+  }
+  write_file(path, text)
+}
+
+pub fn setup_usage() -> string {
+  "lll setup - install the shipped skills and a tracker pointer for one agent harness
+
+Usage:
+  lll setup claude    Claude Code: skills in .claude/skills/, pointer in CLAUDE.md
+  lll setup codex     Codex: skills in .agents/skills/, pointer in AGENTS.md
+
+Writes every skill from 'lll skill list' to NAME/SKILL.md in the harness's
+project skills directory, and a short block in its instructions file that says
+the work is tracked on lll and which skill to read first. Inside a git
+repository the files go at the repo root; outside one, in the working
+directory. It prints one line per file: wrote, unchanged or kept.
+
+Running it again changes nothing and says so. After an lll upgrade, a rerun
+replaces the pointer block with the current one.
+
+It does not overwrite your text. In the instructions file it owns only the
+block between its two '<!-- lll setup: tracker pointer -->' markers; the rest
+of the file is left as it is. A skill file that already exists with other
+content is kept and named; delete it and rerun to take the shipped copy.
+
+It needs no server and no login. Attach the repository to a team separately
+with 'lll attach'. Commit the files it writes so every clone has them."
+}

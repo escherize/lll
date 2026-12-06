@@ -1,0 +1,164 @@
+import "go:github.com/escherize/lll/skills"
+import "go:os"
+import "go:path/filepath"
+import "go:strings"
+
+/// The text of a file the test expects to exist; a marker no file holds
+/// when it does not, so the comparison fails.
+fn slurp(path: string) -> string {
+  match os.ReadFile(path) {
+    Ok(data) => data as string,
+    Err(_) => f"<no file at {path}>",
+  }
+}
+
+fn pointer_for(h: Harness) -> string {
+  pointer_block(h, skills.Names())
+}
+
+#[test]
+fn a_missing_instructions_file_becomes_the_block() {
+  let b = pointer_for(claude())
+  let assert Placed.Written(text) = place_pointer("", b)
+  assert text == b + "\n"
+  assert strings.HasPrefix(text, POINTER_START)
+  assert strings.HasSuffix(text, POINTER_END + "\n")
+}
+
+#[test]
+fn the_block_is_appended_after_existing_text() {
+  let b = pointer_for(codex())
+  let assert Placed.Written(ended) = place_pointer("# Mine\n\nrules\n", b)
+  assert ended == "# Mine\n\nrules\n\n" + b + "\n"
+  // No final newline in the user's file: the block still starts a paragraph.
+  let assert Placed.Written(open) = place_pointer("# Mine", b)
+  assert open == "# Mine\n\n" + b + "\n"
+}
+
+#[test]
+fn placing_the_same_block_twice_changes_nothing() {
+  let b = pointer_for(claude())
+  let assert Placed.Written(once) = place_pointer("# Mine\n", b)
+  assert place_pointer(once, b) == Placed.Unchanged
+}
+
+/// Only the span between the markers is lll's. A multibyte character on each
+/// side of it shows the text around the block is carried over whole.
+#[test]
+fn a_stale_block_is_replaced_and_the_text_around_it_kept() {
+  let b = pointer_for(claude())
+  let stale = f"{POINTER_START}\nold pointer\n{POINTER_END}"
+  let assert Placed.Written(text) = place_pointer(f"# café\n\n{stale}\n\n## après\nmine\n", b)
+  assert text == f"# café\n\n{b}\n\n## après\nmine\n"
+  assert !text.contains("old pointer")
+}
+
+#[test]
+fn an_opening_marker_without_a_closing_one_is_not_guessed_at() {
+  let torn = f"# Mine\n{POINTER_START}\nhalf a block\n\n## Also mine\n"
+  assert place_pointer(torn, pointer_for(claude())) == Placed.Unclosed
+}
+
+#[test]
+fn the_block_links_the_skills_where_the_harness_reads_them() {
+  let c = pointer_for(claude())
+  assert c.contains("[.claude/skills/lll/SKILL.md](.claude/skills/lll/SKILL.md)")
+  assert c.contains("`lll setup claude` wrote this block")
+  let x = pointer_for(codex())
+  assert x.contains("[.agents/skills/software-factory/SKILL.md](.agents/skills/software-factory/SKILL.md)")
+  assert !x.contains(".claude")
+  for name in skills.Names() {
+    assert c.contains(f"`{name}`")
+  }
+}
+
+#[test]
+fn setup_writes_every_skill_and_the_pointer_then_nothing() {
+  let assert Ok(dir) = os.MkdirTemp("", "lll-setup-fresh")
+  defer { let _ = os.RemoveAll(dir) }
+
+  let assert Ok(first) = install(dir, claude())
+  let said = first.data()
+  for name in skills.Names() {
+    let path = filepath.Join(dir, ".claude/skills", name, "SKILL.md")
+    assert slurp(path) == skills.Body(name)
+    assert said.contains(f"wrote {path}\n")
+  }
+  let pointer = filepath.Join(dir, "CLAUDE.md")
+  assert slurp(pointer) == pointer_for(claude()) + "\n"
+  assert said.contains(f"wrote {pointer}\n")
+  assert said.contains(f"set up Claude Code in {dir}")
+  assert !said.contains("unchanged")
+
+  let assert Ok(second) = install(dir, claude())
+  let again = second.data()
+  assert !again.contains("wrote ")
+  assert strings.Count(again, "unchanged ") == skills.Names().length() + 1
+  assert again.contains(f"nothing to change: Claude Code is already set up in {dir}")
+  assert slurp(pointer) == pointer_for(claude()) + "\n"
+}
+
+#[test]
+fn codex_gets_its_own_paths() {
+  let assert Ok(dir) = os.MkdirTemp("", "lll-setup-codex")
+  defer { let _ = os.RemoveAll(dir) }
+  let assert Ok(_) = install(dir, codex())
+  assert slurp(filepath.Join(dir, ".agents/skills/lll/SKILL.md")) == skills.Body("lll")
+  assert slurp(filepath.Join(dir, "AGENTS.md")) == pointer_for(codex()) + "\n"
+  assert os.Stat(filepath.Join(dir, ".claude")).is_err()
+  assert os.Stat(filepath.Join(dir, "CLAUDE.md")).is_err()
+}
+
+/// A repo that already has instructions and a skill of the same name: the
+/// instructions gain the block and lose nothing, and the skill is kept.
+#[test]
+fn setup_keeps_what_the_user_wrote() {
+  let assert Ok(dir) = os.MkdirTemp("", "lll-setup-kept")
+  defer { let _ = os.RemoveAll(dir) }
+  let mine = "# House rules\n\nNever push to main.\n"
+  let pointer = filepath.Join(dir, "AGENTS.md")
+  let assert Ok(_) = os.WriteFile(pointer, mine.bytes(), 0o644)
+  let skill = filepath.Join(dir, ".agents/skills/lll/SKILL.md")
+  let assert Ok(_) = os.MkdirAll(filepath.Dir(skill), 0o755)
+  let assert Ok(_) = os.WriteFile(skill, "my own lll notes\n".bytes(), 0o644)
+
+  let assert Ok(first) = install(dir, codex())
+  assert slurp(pointer) == mine + "\n" + pointer_for(codex()) + "\n"
+  assert first.data().contains(f"added the tracker pointer block to {pointer}\n")
+  assert slurp(skill) == "my own lll notes\n"
+  assert first.data().contains(f"kept {skill}: it differs from the skill in this lll")
+
+  // The kept file is still reported on a rerun, and still not written.
+  let assert Ok(second) = install(dir, codex())
+  assert second.data().contains(f"kept {skill}")
+  assert second.data().contains("nothing written: skill files that differ were kept (1)")
+  assert slurp(skill) == "my own lll notes\n"
+  assert slurp(pointer) == mine + "\n" + pointer_for(codex()) + "\n"
+}
+
+#[test]
+fn a_torn_block_is_refused_and_the_file_left_alone() {
+  let assert Ok(dir) = os.MkdirTemp("", "lll-setup-torn")
+  defer { let _ = os.RemoveAll(dir) }
+  let torn = f"# Mine\n{POINTER_START}\nhalf\n"
+  let pointer = filepath.Join(dir, "CLAUDE.md")
+  let assert Ok(_) = os.WriteFile(pointer, torn.bytes(), 0o644)
+  let assert Err(e) = install(dir, claude())
+  assert e.message.contains("no '<!-- /lll setup: tracker pointer -->' after it")
+  assert e.message.contains("lll setup claude")
+  assert slurp(pointer) == torn
+  // Refused before the first write: no skill was installed either.
+  assert os.Stat(filepath.Join(dir, ".claude")).is_err()
+}
+
+/// The table knows both harnesses, names them when the word is neither, and
+/// does not offer a team override to a command that uses no team.
+#[test]
+fn setup_takes_a_harness_and_nothing_else() {
+  assert runs(["lll", "setup", "claude"])
+  assert runs(["lll", "setup", "codex"])
+  assert refusal(["lll", "setup", "cursor"]) == "unknown setup command: 'cursor'; expected claude or codex (see 'lll setup --help')"
+  assert refusal(["lll", "setup", "claude", "extra"]).contains("lll setup claude")
+  assert refusal(["lll", "setup", "claude", "--team", "ENG"]).contains("no team applies to it")
+  assert help_page(["lll", "setup", "--help"]) == setup_usage()
+}

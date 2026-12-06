@@ -500,6 +500,36 @@ assert_contains "$out" "team ENG already exists" "attach reuses an existing team
 # And that one committed line is the whole attachment: no url, no me needed.
 out=$(cd "$ATTACH/sub" && env -u LLL_TEAM LLL_URL=$URL HOME="$SET_HOME" "$LLL_ABS" issue list)
 assert_contains "$out" "ENG-1" "an attached repo is scoped from its committed file"
+# --- setup: the skills and the pointer where each harness reads them (LLL-846) ---
+# In the repo attach just wrote, from a subdirectory: the files go at the repo
+# root. LLL_URL names a closed port, because setup reads only the binary.
+printf '# House rules\n\nNever push to main.\n' > "$ATTACH/AGENTS.md"
+for harness in claude codex; do
+  case $harness in
+    claude) skills_dir=.claude/skills; pointer=CLAUDE.md ;;
+    codex) skills_dir=.agents/skills; pointer=AGENTS.md ;;
+  esac
+  out=$(cd "$ATTACH/sub" && LLL_URL=http://127.0.0.1:1 HOME="$SET_HOME" "$LLL_ABS" setup $harness)
+  assert_contains "$out" "wrote " "setup $harness says what it wrote"
+  assert_contains "$out" "lllattachdemo/$pointer" "setup $harness names the instructions file at the repo root"
+  for name in $("$LLL_ABS" skill list | cut -f1); do
+    [ "$(cat "$ATTACH/$skills_dir/$name/SKILL.md")" = "$("$LLL_ABS" skill get "$name")" ] \
+      || fail "setup $harness: $skills_dir/$name/SKILL.md is not the shipped skill"
+    assert_contains "$out" "lllattachdemo/$skills_dir/$name/SKILL.md" "setup $harness names the $name skill it wrote"
+  done
+  grep -q "($skills_dir/lll/SKILL.md)" "$ATTACH/$pointer" \
+    || fail "setup $harness: $pointer does not point at the lll skill"
+  before=$(cd "$ATTACH" && find . -path ./.git -prune -o -type f -exec cksum {} + | sort)
+  out=$(cd "$ATTACH/sub" && LLL_URL=http://127.0.0.1:1 HOME="$SET_HOME" "$LLL_ABS" setup $harness)
+  assert_contains "$out" "nothing to change" "a second setup $harness says nothing changed"
+  assert_not_contains "$out" "wrote " "a second setup $harness writes nothing"
+  after=$(cd "$ATTACH" && find . -path ./.git -prune -o -type f -exec cksum {} + | sort)
+  [ "$before" = "$after" ] || fail "a second setup $harness changed a file"
+done
+# The instructions the repo already had are still there, above the block.
+[ "$(head -3 "$ATTACH/AGENTS.md")" = "$(printf '# House rules\n\nNever push to main.')" ] \
+  || fail "setup codex changed text outside its block: $(head -5 "$ATTACH/AGENTS.md")"
+[ ! -e "$ATTACH/sub/AGENTS.md" ] || fail "setup wrote into the subdirectory, not the repo root"
 # --- attach outside a repo: plain directories attach too (TASK-212) ---
 # Its own subtree, never $DATA_DIR: a .lll.toml at the top would be inherited
 # by every later assertion run from $WORK, which sits under it.
