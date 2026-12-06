@@ -315,11 +315,18 @@ fn log_line(watch: LogWatch, e: AuditEvent, current: Option<json.RawMessage>, na
       let shown = if name == "" { "unknown actor" } else { display.byline(name, e.agent) }
       f"{stamp} {key} evidence {did} by {shown}"
     },
-    (collection, action) => {
-      let what = if collection == "comments" { "comment" } else { "claim" }
-      let did = if what == "claim" && action == "create" { "acquired" } else if what == "claim" && action == "delete" { "released" } else { action }
+    ("claims", action) => {
+      let did = if action == "create" { "acquired" } else if action == "delete" { "released" } else { action }
       let shown = if name == "" { "unknown actor" } else { display.byline(name, e.agent) }
-      f"{stamp} {key} {what} {did} by {shown}"
+      f"{stamp} {key} claim {did} by {shown}"
+    },
+    // A collection this CLI has no arm for, such as one the server began
+    // auditing after this build, is named as it is, not called a claim
+    // (LLL-860).
+    (collection, action) => {
+      let what = if collection == "comments" { "comment" } else { collection }
+      let shown = if name == "" { "unknown actor" } else { display.byline(name, e.agent) }
+      f"{stamp} {key} {what} {action} by {shown}"
     },
   }
   Ok(line)
