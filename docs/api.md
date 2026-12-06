@@ -116,8 +116,17 @@ none. Each open ask becomes `unanswered`, and the server writes a comment
 naming who forced it, the questions, any open descendants the same force
 overrode, and the reason.
 
+Deleting an issue that has an open ask answers `409` with the same code
+and the questions in the message, and deletes nothing.
+`DELETE ...?force=true&reason=...` deletes it: each open ask becomes
+`unanswered` in the transaction that deletes the issue. Force without a
+reason is refused. No comment is written, and the reason is not stored. The
+project cascade does not take force: an open ask is a blocker
+(`asks.issue`), as a claim is.
+
 Every ask write appends an audit row with collection `asks`: the create,
-the answer, and the forced change to `unanswered`.
+the answer, and the forced change to `unanswered`. The rows outlive the
+issue.
 
 ## Evidence
 

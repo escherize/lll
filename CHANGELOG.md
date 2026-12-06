@@ -79,6 +79,16 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   and `LLL_TOKEN` was refused with "board URL is not configured" on the
   hosted board. A configured `web_url` still wins; `lll board`, whose link
   carries the board token, is unchanged (LLL-827).
+- Deleting an issue that has an open ask is refused (exit 4, code
+  `open_asks`), naming the question: the ask used to be deleted with the
+  issue, unanswered. `lll issue delete KEY --force --reason "why"` deletes it
+  anyway and closes the ask as unanswered first, so the audit log keeps the
+  ask closing and the delete; a raw record delete takes
+  `?force=true&reason=...`. The reason is required and not stored. An issue
+  whose asks are all closed deletes as before. `lll project delete
+  --cascade` refuses a project holding an issue with an open ask, as it
+  refuses a claimed one; the preview lists it as an `asks.issue` blocker
+  (LLL-856).
 
 ## [1.9.0] - 2026-11-25
 

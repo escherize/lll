@@ -49,7 +49,7 @@ func withWritableProjectCascade(re *core.RequestEvent, revision string, write fu
 			return router.NewApiError(http.StatusConflict, "project changed since preview; preview again before deleting", nil)
 		}
 		if len(preview.Blockers) > 0 {
-			return router.NewApiError(http.StatusConflict, "project has claims or external references; release or detach them before deleting", nil)
+			return router.NewApiError(http.StatusConflict, "project has claims, open asks or external references; release, answer or detach them before deleting", nil)
 		}
 		scope := &projectRemovalScope{active: true, app: tx, project: project, issues: rows, preview: preview}
 		defer func() { scope.mu.Lock(); scope.active = false; scope.mu.Unlock() }()

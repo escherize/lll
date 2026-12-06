@@ -34,7 +34,7 @@ code, not on the error text.
 | 1 | Error | server failure (5xx), server unreachable, a rejected value; a server that lacks a capability the command needs (below) |
 | 2 | Usage: the command line, or a setting that stands in for a flag (`LLL_SORT`, `LLL_AGENT`, `LLL_TEAM`) | unknown noun, verb or flag; a missing or malformed argument (`'nope' is not an issue ID`); no team configured for a command that needs one (fix: `--team KEY` or `lll attach`) |
 | 3 | Not found | no such issue, doc, team, label, project, member or webhook; an issue outside your teams; `issue watch --after` naming a comment that is not on the issue |
-| 4 | Refused or conflict | the claim is held by someone else; release or renew without the claim; closing or deleting a claimed issue without `--force`; moving an issue to done or cancelled over an open ask without `--force`; answering an ask that is already closed; creating a bot that exists; a read-only member writing; an `--if-unchanged-since` mismatch; a declined delete confirmation |
+| 4 | Refused or conflict | the claim is held by someone else; release or renew without the claim; closing or deleting a claimed issue without `--force`; moving an issue to done or cancelled, or deleting it, over an open ask without `--force --reason`; answering an ask that is already closed; creating a bot that exists; a read-only member writing; an `--if-unchanged-since` mismatch; a declined delete confirmation |
 | 5 | Nothing to do | `lll issue next` with an empty agenda; `lll issue next --wait DURATION` when the wait ends with an empty agenda; `lll issue ask --wait DURATION` when the wait ends with the ask unanswered |
 | 6 | Not authenticated | no token, or an expired, revoked or corrupted token |
 
@@ -42,8 +42,9 @@ code, not on the error text.
 
 A usage error (2) never depends on server state the command line cannot see. So
 `--force` on `issue delete` means "even if claimed": on an unclaimed issue it
-is unneeded, and the delete goes ahead. `--force` never skips the
-confirmation; without `--yes`, a declined confirmation exits 4.
+is unneeded, and the delete goes ahead. With `--reason` it also means "even
+with an open ask". `--force` never skips the confirmation; without `--yes`,
+a declined confirmation exits 4.
 
 `lll api` exits 0 on any HTTP answer, so a script can read the status line on
 stderr and the body on stdout. With `--fail`, an answer of 400 or above exits

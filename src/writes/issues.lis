@@ -465,6 +465,21 @@ pub fn delete_issue(ctx: pb.Client, id: models.IssueId) -> Result<(), pb.CliErro
   remove(ctx, pb.Caller.Process, "issues", id.string())
 }
 
+/// Delete an issue that has an open ask: the forced delete, with its reason
+/// (gopb registerOpenAskDeleteGuard). The server closes each open ask as
+/// unanswered in the delete; `agent` is the session label its audit rows
+/// carry.
+pub fn delete_issue_over_asks(
+  ctx: pb.Client,
+  id: models.IssueId,
+  agent: string,
+  reason: string,
+) -> Result<(), pb.CliError> {
+  let path = f"{record_path("issues", id.string())}?force=true&reason={url.QueryEscape(reason)}&agent={url.QueryEscape(agent)}"
+  let _ = ctx.send_as(pb.Caller.Process, "DELETE", path, "", "application/json")?
+  Ok(())
+}
+
 #[json]
 struct BlockedFields { blocked_by: Slice<models.IssueId> }
 
