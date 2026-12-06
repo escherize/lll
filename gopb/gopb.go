@@ -144,6 +144,8 @@ func Serve(dataDir, addr, adminEmail, adminPassword, version, allowedOriginsSpec
 	})
 	// Last, so the check and the write share one transaction with nothing
 	// bound after it.
+	registerOpenAskGuard(app)
+	registerEvidenceGuard(app)
 	registerIssueTreeGuard(app)
 	registerTeamRefGuard(app)
 
@@ -157,6 +159,8 @@ func Serve(dataDir, addr, adminEmail, adminPassword, version, allowedOriginsSpec
 		registerIdempotencyRoutes(e.Router)
 		registerActivityRoutes(e.Router)
 		registerClaimRoutes(e.Router, &issueUpdates)
+		registerAskRoutes(e.Router, &issueUpdates)
+		registerEvidenceRoutes(e.Router, &issueUpdates)
 		registerBotRoutes(e.Router)
 		registerProjectCascadeRoutes(e.Router)
 		registerAccessRoute(e.Router)

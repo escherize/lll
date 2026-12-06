@@ -1879,6 +1879,15 @@ input:focus, textarea:focus, select:focus {
 
 /* Claim state belongs to the hold, independently of assignment. */
 .card-claim { margin-left: 8px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.card-ask { margin-left: 8px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+.issue-asks { margin: 16px 0 8px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 8px; }
+.issue-asks h2 { display: flex; align-items: baseline; gap: 8px; font-size: 14px; margin: 0 0 8px; }
+.issue-asks h2 span { color: var(--text-2); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.ask + .ask { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.ask .meta { margin: 0 0 4px; color: var(--text-2); font-size: 12px; }
+.ask-question { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-answer { display: flex; gap: 10px; align-items: flex-end; }
+.ask-answer textarea { flex: 1; min-height: 48px; resize: vertical; }
 .claim-controls { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
 .claim-controls button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 #release-form { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 100%; }

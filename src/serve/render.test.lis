@@ -156,3 +156,33 @@ fn bot_comment_shows_via_owner_only_when_the_owner_was_expanded() {
   assert raw.contains("- **bot-ci** [bot] (")
   assert raw.contains("- **alice** (")
 }
+
+/// LLL-837: a card carries the oldest open ask's question, in any state, and
+/// none once every ask is closed; the page lists the open asks.
+#[test]
+fn a_card_needs_a_human_while_an_ask_is_open() {
+  let mut asker = models.IssueAsk { id: "a1", status: "open", question: "Flag it?", asker: "m1", agent: "wt-a", .. }
+  asker.expand.asker.name = "Alpha"
+  let closed = models.IssueAsk { id: "a0", status: "answered", question: "Old?", .. }
+  for state in ["backlog", "todo", "in-progress", "in-review"] {
+    let mut issue = models.Issue { id: "i1", number: 1, state_wire: state, .. }
+    issue.expand.asks_via_issue = [closed, asker]
+    assert card_vm(issue).ask == "Flag it?"
+  }
+  let mut settled = models.Issue { id: "i2", number: 2, state_wire: "todo", .. }
+  settled.expand.asks_via_issue = [closed]
+  assert card_vm(settled).ask == ""
+  assert card_vm(models.Issue { id: "i3", number: 3, state_wire: "todo", .. }).ask == ""
+  let shown = ask_vm(asker)
+  assert shown.asker == "Alpha (agent wt-a)" && shown.target == "" && shown.question == "Flag it?"
+  // An asker the viewer could not expand is hidden, never blank.
+  assert ask_vm(models.IssueAsk { asker: "m9", status: "open", .. }).asker == "hidden member"
+}
+
+/// LLL-837: the page names a deleted asker as the ask stored them.
+#[test]
+fn the_page_names_a_deleted_asker_as_stored() {
+  let orphan = models.IssueAsk { id: "a1", status: "open", question: "Flag it?", asker_name: "Alpha", .. }
+  assert ask_vm(orphan).asker == "Alpha (former member)"
+  assert ask_vm(models.IssueAsk { id: "a2", status: "open", .. }).asker == "an administrator"
+}

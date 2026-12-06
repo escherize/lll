@@ -167,7 +167,7 @@ pub fn run_server(
   )
   let events = realtime.subscribe_resyncing(
     ctx,
-    [issues_topic, comments_topic, "claims", "favorites", "views"],
+    [issues_topic, comments_topic, "claims", "asks", "favorites", "views"],
     on_dead_token,
   )?
 
@@ -541,6 +541,7 @@ fn board_mux(
   mux.HandleFunc("POST /assignee", gated(ctx, flashing(ctx, assignee_write)))
   mux.HandleFunc("POST /claim", gated(ctx, flashing(ctx, claim_write)))
   mux.HandleFunc("POST /release", gated(ctx, flashing(ctx, release_write)))
+  mux.HandleFunc("POST /answer", gated(ctx, flashing(ctx, answer_write)))
   mux.HandleFunc("POST /labels", gated(ctx, flashing(ctx, labels_write)))
   mux.HandleFunc("POST /comment", gated(ctx, flashing(ctx, comment_write)))
   mux.HandleFunc("POST /bot", gated(ctx, flashing_with(ctx, bot_write)))

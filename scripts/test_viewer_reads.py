@@ -94,6 +94,9 @@ with tempfile.TemporaryDirectory(prefix='lll-658-') as directory:
         guest, guest_tok = member('alpha-guest', scope='teams', teams=[alpha['id']], mode='rw')
         _, readonly_tok = member('alpha-reader', scope='teams', teams=[alpha['id']], mode='ro')
         link = 'ALPHA.' + hmac.new(BOARD_TOKEN.encode(), b'ALPHA', hashlib.sha256).hexdigest()
+        # LLL-837: an open ask on ALPHA-1, for the answer-form checks below.
+        code, ask, _ = call(api, f"/api/lll/issues/{ia['id']}/asks", {'question': 'who may answer this'}, su)
+        assert code == 200, ask
 
         def page(path, tok):
             return call(board, path, headers={'Cookie': 'lll_board=' + tok})
@@ -166,6 +169,75 @@ with tempfile.TemporaryDirectory(prefix='lll-658-') as directory:
         readonly_fragments = rout.read_text()
         assert 'id="claim-form"' not in readonly_fragments, 'live update restored a read-only claim form'
         assert 'Claim as ' not in readonly_fragments, 'live update offered a read-only claim'
+
+        # LLL-837: everyone who reads the issue sees the open ask; only a
+        # viewer who can write the team gets the form that answers it, on the
+        # page and in a live update, and the read-only POST is refused.
+        for who, tok in [('read-only member', readonly_tok), ('team link', link)]:
+            code, body, _ = page('/t/ALPHA/issue/ALPHA-1', tok)
+            assert code == 200 and 'who may answer this' in body, f'{who} does not see the ask'
+            assert 'answer-form-' not in body and 'name="answer"' not in body, f'{who} is shown the answer form'
+        code, body, _ = page('/t/ALPHA/issue/ALPHA-1', guest_tok)
+        assert 'who may answer this' in body and f'id="answer-form-{ask["id"]}"' in body, 'a writer has no answer form'
+        assert 'who may answer this' in readonly_fragments, 'the read-only live update lost the ask'
+        assert 'answer-form-' not in readonly_fragments, 'live update offered a read-only answer form'
+        assert f'id="answer-form-{ask["id"]}"' in live_detail, 'live update lost the writer\'s answer form'
+        def answer_as(tok, text):
+            post = urllib.request.Request(board + '/answer', data=f"key=ALPHA-1&ask={ask['id']}&answer={text}".encode(), method='POST',
+                                          headers={'Cookie': 'lll_board=' + tok, 'Origin': board,
+                                                   'Content-Type': 'application/x-www-form-urlencoded'})
+            try:
+                return urllib.request.urlopen(post, timeout=15).read().decode()
+            except urllib.error.HTTPError as e:
+                return e.read().decode()
+
+        assert 'read-only' in answer_as(readonly_tok, 'no'), 'a read-only answer was not refused as read-only'
+        assert call(api, f"/api/collections/asks/records/{ask['id']}", token=su)[1]['status'] == 'open', 'a read-only viewer answered'
+        # The form a team-scoped writer is shown works for it.
+        answer_as(guest_tok, 'guest-answer')
+        stored = call(api, f"/api/collections/asks/records/{ask['id']}", token=su)[1]
+        assert stored['status'] == 'answered' and stored['answer'] == 'guest-answer' and stored['answered_by'] == guest['id'], stored
+
+        # LLL-437: evidence follows the issue's team. A team writer records it
+        # and is the member stored, whatever the body says; a read-only member
+        # reads it and cannot write; a member outside the team does neither.
+        code, entry, _ = call(api, f"/api/lll/issues/{ia['id']}/evidence",
+                              {'command': 'make test', 'exit_code': 0, 'member': 'forged000000000'}, guest_tok)
+        assert code == 200 and entry['member'] == guest['id'], (code, entry)
+        code, answer, _ = call(api, f"/api/lll/issues/{ia['id']}/evidence", {'command': 'make test', 'exit_code': 0}, readonly_tok)
+        assert code == 403, ('a read-only member recorded evidence', code, answer)
+        code, hidden_entry, _ = call(api, f"/api/lll/issues/{ib['id']}/evidence", {'command': 'true', 'exit_code': 0}, su)
+        assert code == 200 and hidden_entry['member'] == '', (code, hidden_entry)
+        code, answer, _ = call(api, f"/api/lll/issues/{ib['id']}/evidence", {'command': 'true', 'exit_code': 0}, guest_tok)
+        assert code == 404, ('a member outside the team recorded evidence', code, answer)
+        for who, tok in [('team writer', guest_tok), ('read-only member', readonly_tok)]:
+            seen = [e['id'] for e in call(api, '/api/collections/evidence/records', token=tok)[1]['items']]
+            assert seen == [entry['id']], f'{who} reads evidence {seen}'
+        assert call(api, f"/api/collections/evidence/records/{hidden_entry['id']}", token=guest_tok)[0] == 404, 'evidence leaked across teams'
+
+        # An artifact is read under the same rule as its record: the file
+        # token of a member outside the team does not open it.
+        def with_artifact(issue_id):
+            body = ('--b437\r\nContent-Disposition: form-data; name="command"\r\n\r\nmake test\r\n'
+                    '--b437\r\nContent-Disposition: form-data; name="exit_code"\r\n\r\n0\r\n'
+                    '--b437\r\nContent-Disposition: form-data; name="artifact"; filename="out.log"\r\n'
+                    'Content-Type: text/plain\r\n\r\nsecret-output\r\n--b437--\r\n').encode()
+            post = urllib.request.Request(f'{api}/api/lll/issues/{issue_id}/evidence', data=body, method='POST',
+                                          headers={'Content-Type': 'multipart/form-data; boundary=b437', 'Authorization': 'Bearer ' + su})
+            return json.loads(urllib.request.urlopen(post, timeout=15).read())
+
+        def artifact(entry, tok):
+            file_token = call(api, '/api/files/token', {}, tok)[1]['token']
+            code, body, _ = call(api, f"/api/files/evidence/{entry['id']}/{entry['artifact']}?token={file_token}")
+            return code, body
+
+        seen_file, hidden_file = with_artifact(ia['id']), with_artifact(ib['id'])
+        assert seen_file['artifact'] and hidden_file['artifact'], (seen_file, hidden_file)
+        for who, tok in [('team writer', guest_tok), ('read-only member', readonly_tok)]:
+            assert artifact(seen_file, tok) == (200, 'secret-output'), f'{who} cannot read its team\'s artifact'
+            code, body = artifact(hidden_file, tok)
+            assert code == 404 and 'secret-output' not in str(body), f'{who} read another team\'s artifact: {code}'
+        assert call(api, f"/api/files/evidence/{seen_file['id']}/{seen_file['artifact']}")[0] == 404, 'an artifact is readable without a token'
 
         # --- only a caller that sees every team gets a link reader ---
         assert call(api, '/api/lll/link-token', {'team': 'ALPHA'}, guest_tok)[0] == 403, 'a scoped member got a link token'

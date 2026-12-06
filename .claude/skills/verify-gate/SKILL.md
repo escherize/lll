@@ -127,8 +127,19 @@ paths so concurrent sessions do not overwrite each other.
   than trusting your word.
 - **Before and after**, from the same command.
 
-Then record it on the issue (`lll skill get lll`): what you ran, the exit code,
-and where the full output is.
+Then record it on the issue as evidence entries, one for each command, with
+the exit code it returned and its output as the artifact:
+
+```sh
+lll issue evidence KEY-123 --command "CMD" --exit-code 1 --artifact before.log   # the baseline
+lll issue evidence KEY-123 --command "CMD" --exit-code 0 --artifact after.log
+```
+
+A failing run is recorded like a passing one, so the baseline goes in too.
+An entry cannot be edited once written, and `lll issue view KEY-123 --json`
+returns them all as `evidence`. Use a comment for what an entry cannot say:
+which acceptance case each run covers, and what stayed untested
+(`lll skill get lll`).
 
 ## Cleanup - stop only what you started
 
@@ -149,7 +160,8 @@ GitHub, `lll issue pr KEY-123` opens it and records the reference; if the PR
 already exists, `lll issue ref KEY-123 gh#123` links it without opening another.
 Check each command's help for the installed client's syntax. Include the
 problem, resulting behavior, validation and any remaining gap in the PR.
-Record the PR link and evidence on the issue, then read `lll skill get merge-gate`.
+Record the PR link on the issue, check `lll issue evidence KEY-123` lists what
+you ran, then read `lll skill get merge-gate`.
 Opening a PR does not close the issue.
 
 ## What this skill is not

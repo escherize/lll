@@ -454,6 +454,8 @@ fn event_refreshes(ev: realtime.RecordEvent) -> Slice<Refresh> {
     // Claim-only releases may not update the issue's assignee: route the
     // hold's own event by its issue id, deleted holds included.
     realtime.Change.Claim(hold) => [Refresh.Resolve(ResolveRefresh { issue_id: hold.issue, board: true })],
+    // An ask changes the card's needs-human badge and the page's ask list.
+    realtime.Change.Ask(ask) => [Refresh.Resolve(ResolveRefresh { issue_id: ask.issue, board: true })],
     realtime.Change.Favorite => [Refresh.Favorites],
     realtime.Change.View => [Refresh.Views],
     realtime.Change.Issue(rec) => {
@@ -650,7 +652,7 @@ fn issue_for_reader(hub: Hub, reader: Reader, key: string, client_id: int) -> Re
   let filter = url.QueryEscape(f"team.key={query.quote(team)} && number={number}")
   let mut issues = models.IssueList { .. }
   pb.fetch(ctx,
-    f"/api/collections/issues/records?filter={filter}&perPage=1&expand=team,assignee,labels,project,creator",
+    f"/api/collections/issues/records?filter={filter}&perPage=1&expand=team,assignee,labels,project,creator,{records.asks_expand()}",
     "issue snapshot", &issues,
   )?
   // Only a successful empty read means deleted; backend errors never clear

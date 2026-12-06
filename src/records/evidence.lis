@@ -1,0 +1,53 @@
+import "go:net/url"
+
+import "models"
+import "pb"
+import "query"
+
+// Evidence (LLL-437): the commands that were run for an issue, each with its
+// exit code and optionally one file it produced.
+
+/// Every evidence record on the issue, oldest first. A list answers 404 only
+/// when the collection is missing: a server that predates evidence.
+pub fn fetch_evidence(
+  ctx: pb.Client,
+  issue_id: models.IssueId,
+) -> Result<Slice<models.Evidence>, pb.CliError> {
+  let filter = url.QueryEscape(f"issue={query.quote(issue_id.string())}")
+  let listed: Result<Slice<models.Evidence>, pb.CliError> = fetch_all_records(
+    ctx,
+    f"/api/collections/evidence/records?filter={filter}&sort=created,@rowid&expand=member",
+    "evidence",
+  )
+  listed.map_err(|e| {
+    if e.status == 404 {
+      pb.failed(
+        "server does not support evidence; update the server to read it",
+      )
+    } else {
+      e
+    }
+  })
+}
+
+/// One evidence record by id.
+pub fn fetch_evidence_record(
+  ctx: pb.Client,
+  id: string,
+) -> Result<models.Evidence, pb.CliError> {
+  let mut evidence = models.Evidence { .. }
+  pb.fetch(
+    ctx,
+    f"/api/collections/evidence/records/{url.PathEscape(id)}?expand=member",
+    "evidence",
+    &evidence,
+  )?
+  Ok(evidence)
+}
+
+/// The expand that puts an issue's evidence, with the members it names, on
+/// the issue record itself: `expand.evidence_via_issue`. A server that
+/// predates evidence ignores it.
+pub fn evidence_expand() -> string {
+  "evidence_via_issue.member"
+}

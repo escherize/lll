@@ -64,11 +64,17 @@ struct FileToken { token: string }
 /// server; browser links name only the issue and its attachment.
 pub fn read_file(ctx: pb.Client, issue: models.Issue, filename: string) -> Result<string, pb.CliError> {
   require_file(issue, filename)?
+  read_stored(ctx, "issues", issue.id.string(), filename)
+}
+
+/// read_file's fetch for a protected file on any record: `filename` as
+/// stored on record `id` of `collection` (an evidence artifact, LLL-437).
+pub fn read_stored(ctx: pb.Client, collection: string, id: string, filename: string) -> Result<string, pb.CliError> {
   let response = ctx.post("/api/files/token", "{}")?
   let mut token = FileToken { .. }
   if let Err(e) = json.Unmarshal(response.bytes(), &token) { return Err(pb.failed(f"decoding file access: {e}")) }
   if token.token == "" { return Err(pb.failed("server did not provide file access")) }
-  let path = f"/api/files/issues/{issue.id}/{url.PathEscape(filename)}?token={url.QueryEscape(token.token)}"
+  let path = f"/api/files/{collection}/{url.PathEscape(id)}/{url.PathEscape(filename)}?token={url.QueryEscape(token.token)}"
   // Do not include a token-bearing upstream URL in any user-facing error:
   // the cause rides along with the token blanked out.
   ctx.download(path).map_err(|e| {

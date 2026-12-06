@@ -46,6 +46,52 @@ lll watch --state in-review   # live NDJSON-able event stream for a query
 lll issue watch APP-2        # one issue + its comments, until Ctrl-C
 ```
 
+## Ask a person a question
+
+An agent that needs a decision opens an ask on the issue instead of guessing.
+The issue needs a human until someone answers:
+
+```sh
+lll issue ask APP-1 "Ship behind a flag, or wait for the migration?"
+lll issue list --needs-human          # every issue with an open ask
+lll issue answer APP-1 "Ship behind the flag"   # closes the ask and stores the answer
+lll issue ask APP-1                   # the issue's asks, with their answers
+```
+
+`lll issue ask APP-1 "question" --wait 1h` blocks until the ask is answered
+and prints the answer alone on stdout; it exits 5 if the hour passes first.
+The board shows a "Needs human" badge on the card and an answer form on the
+issue page. The session that asked cannot answer its own ask: another
+member answers, or the same member under a different agent label.
+
+An issue with an open ask cannot move to done or cancelled: answer it, or
+pass `--force --reason "why"` to `lll issue close` or
+`lll issue update --state`, which closes the ask unanswered and comments.
+`--force` without `--reason` is refused there. The command prints what it
+forced past: open asks, open descendants, or both.
+
+## Record what you ran
+
+An evidence entry is one command that was run for an issue: the command, the
+exit code it returned and, optionally, one file it produced.
+
+```sh
+lll issue evidence APP-1 --command "make test" --exit-code 0 --artifact test.log
+lll issue evidence APP-1                      # the issue's entries, oldest first
+lll issue evidence APP-1 --download ID > test.log
+lll issue close APP-1 --evidence "make test" --exit-code 0   # record one, then close
+```
+
+`--exit-code` is required with `--command`: lll does not run the command, and
+does not assume it passed. A failing run is recorded like a passing one. The
+server stores who recorded the entry (the member of the token, and the agent
+label) and when. An entry cannot be edited or deleted by a member; a second
+run is a second entry. `lll issue view APP-1` lists the entries, and
+`lll issue view APP-1 --json` carries them as `evidence`.
+
+`lll issue close` without `--evidence` closes as before. If the close is
+refused after the entry was written, the entry stays and the refusal says so.
+
 ## Break work into subtasks
 
 An issue can have one parent and children of its own. For example:
@@ -180,7 +226,7 @@ while a token is configured, pass `--admin-email` and `--admin-password`.
 
 An agent can read the working conventions with `lll skill get lll`. They
 cover claiming an issue before work, leaving findings and decisions, and
-closing with evidence.
+recording evidence before closing.
 
 To install the conventions where an agent harness loads them, run one of these
 in the repository:

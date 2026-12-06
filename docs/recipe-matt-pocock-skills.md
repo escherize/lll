@@ -20,7 +20,8 @@ The skills ask a tracker for six things. lll has a command for each:
 
 ## Before you start
 
-- A board and a team your agents can write to. See [Set up a board](setup.md).
+- A board and a team your agents can write to. See
+  [Set up a board](https://escherize.com/lll/setup.html).
 - The repo attached to that team with `lll attach`, so commands need no
   `--team`.
 - The skills installed, as their README describes.
@@ -164,7 +165,7 @@ the key alone.
 - Both workers in the example share one member, so the claim separates them by
   agent label. Agent labels are self-asserted. For workers that must not be
   able to take each other's tickets, give each one its own bot member. See
-  [permissions for people and agent workers](permissions.md).
+  [permissions for people and agent workers](https://escherize.com/lll/permissions.html).
 - `lll issue next` has no flag to stay inside one spec. Scope it with a label
   or `--project`, or use `lll issue list --under KEY --ready`.
 - The skills' setup step offers GitHub, GitLab and local Markdown by name. lll

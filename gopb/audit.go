@@ -10,8 +10,8 @@ import (
 )
 
 // The audit log (LLL-609). Every create, update and delete of an issue,
-// comment or claim appends one audit_events row in the same transaction as
-// the write, so a write without its row cannot commit
+// comment, claim, ask or evidence record appends one audit_events row in the
+// same transaction as the write, so a write without its row cannot commit
 // (pb_migrations/1792900000_audit_events.js has the schema and why).
 //
 // The row hooks are model hooks, so they see every write path: the records
@@ -20,7 +20,7 @@ import (
 // with a releaser first (stampActor): the records-API request hooks below,
 // and the claim routes in claims.go. An unstamped write is the server's own
 // (the sweep, a cascade) and is recorded as actor kind "system".
-var auditedCollections = []string{"issues", "comments", "claims"}
+var auditedCollections = []string{"issues", "comments", "claims", "asks", "evidence"}
 
 // auditActorKey holds the stamp in the record's custom data. It is not a
 // field, so it is never persisted and never exported.
@@ -48,6 +48,16 @@ func originHost(r *http.Request) string {
 	return host
 }
 
+// forcedReason is a PATCH's ?reason=, trimmed and capped: it is prose for a
+// comment, never refused.
+func forcedReason(r *http.Request) string {
+	reason := []rune(strings.TrimSpace(r.URL.Query().Get("reason")))
+	if len(reason) > 2000 {
+		reason = reason[:2000]
+	}
+	return string(reason)
+}
+
 // routeActor is who an /api/lll route's write is for; a superuser names no
 // member. The agent label comes from the header, as the route has no other.
 func routeActor(re *core.RequestEvent) releaser {
@@ -63,9 +73,10 @@ func routeActor(re *core.RequestEvent) releaser {
 
 // requestActor is who a records-API write is for. The agent label is the
 // record's own (a comment carries one), else ?agent= (registerFinishRelease
-// reads it), else the header; a label of the wrong shape is dropped.
+// reads it), else the header; a label of the wrong shape is dropped. The
+// reason is ?reason=, the why of a forced finish (registerOpenAskGuard).
 func requestActor(e *core.RecordRequestEvent) releaser {
-	by := releaser{origin: originHost(e.Request)}
+	by := releaser{origin: originHost(e.Request), reason: forcedReason(e.Request)}
 	if e.Auth != nil && e.Auth.Collection().Name == "members" {
 		by.memberID = e.Auth.Id
 	}

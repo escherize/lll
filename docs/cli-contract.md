@@ -34,8 +34,8 @@ code, not on the error text.
 | 1 | Error | server failure (5xx), server unreachable, a rejected value; a server that lacks a capability the command needs (below) |
 | 2 | Usage: the command line, or a setting that stands in for a flag (`LLL_SORT`, `LLL_AGENT`, `LLL_TEAM`) | unknown noun, verb or flag; a missing or malformed argument (`'nope' is not an issue ID`); no team configured for a command that needs one (fix: `--team KEY` or `lll attach`) |
 | 3 | Not found | no such issue, doc, team, label, project, member or webhook; an issue outside your teams; `issue watch --after` naming a comment that is not on the issue |
-| 4 | Refused or conflict | the claim is held by someone else; release or renew without the claim; closing or deleting a claimed issue without `--force`; creating a bot that exists; a read-only member writing; an `--if-unchanged-since` mismatch; a declined delete confirmation |
-| 5 | Nothing to do | `lll issue next` with an empty agenda; `lll issue next --wait DURATION` when the wait ends with an empty agenda |
+| 4 | Refused or conflict | the claim is held by someone else; release or renew without the claim; closing or deleting a claimed issue without `--force`; moving an issue to done or cancelled over an open ask without `--force`; answering an ask that is already closed; creating a bot that exists; a read-only member writing; an `--if-unchanged-since` mismatch; a declined delete confirmation |
+| 5 | Nothing to do | `lll issue next` with an empty agenda; `lll issue next --wait DURATION` when the wait ends with an empty agenda; `lll issue ask --wait DURATION` when the wait ends with the ask unanswered |
 | 6 | Not authenticated | no token, or an expired, revoked or corrupted token |
 
 `--help` and `-h` exit 0 and print to stdout.
@@ -80,7 +80,7 @@ lll --json-errors issue release ENG-12 2>diagnostic.json
 
 Reasons are `usage`, `not_found`, `not_authenticated`, `nothing_to_do`,
 `not_claimed`, `conflict`, `claim_held`, `needs_force`, `open_descendants`,
-`refused`, `network_error`, `server_error` and `error`. Future reasons may be
+`open_asks`, `refused`, `network_error`, `server_error` and `error`. Future reasons may be
 added: handle unknown ones using `exit_code`. HTTP 409/412 and a changed claim
 are conflicts; a stale update caught locally has status `0`. An older server
 without a recognized code can yield generic `refused`; no specific cause is
@@ -219,6 +219,25 @@ visible blockers, in `blocked_by` order. Keys use each blocker's own team.
 Hidden or deleted blockers are omitted from refs; their ids remain in
 `blocked_by`, so missing refs do not mean the issue is ready.
 
+They also add `evidence`: the issue's evidence entries, `[]` when there are
+none, in the order the server returns them. `lll issue evidence KEY --json`
+prints the same objects in the list envelope, oldest first, and
+`lll issue evidence KEY --command ... --json` prints the one it recorded:
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | evidence record id |
+| `issue` | string | issue record id |
+| `command` | string | the command that was run |
+| `exit_code` | number | the exit code it returned, as recorded; an integer |
+| `artifact` | string | stored file name, `""` when none; `lll issue evidence KEY --download ID` reads it |
+| `member` | string | member record id of who recorded it, `""` for an administrator |
+| `member_name` | string | that member's name; `"hidden member"` when you cannot see the member; the stored name with ` (former member)` when the member was deleted; `""` for an administrator |
+| `agent` | string | the session label, `""` when none |
+| `created` | string | RFC3339 |
+
+Recording an entry advances the issue's `last_activity`.
+
 Issue reads (`list`, `view`, `next`) and post-update results add tree context
 when the server provides `parent`:
 
@@ -271,7 +290,13 @@ native reference clearing, including assignments and claims.
 | `name` | string | bot member name |
 | `url` | string | server URL used for this invocation |
 | `token` | string | newly minted one-time credential |
-| `team` | string | explicit `--team` context, or `""`; not an access grant |
+| `team` | string | create: the first `--team`, or `""`; rotate: explicit `--team` context, or `""` |
+
+On create, `--team KEY` (repeatable) and `--read-only` set the bot's access
+in the create request, before its token is minted. A team the creating
+credential cannot see exits 1 and creates nothing; a request wider than the
+creator's access is refused by the server and creates nothing. On rotate,
+`--team` names only the prompt's team and does not change access.
 
 JSON mode needs no configured team. `--env` and `--json` together exit 2
 before server or credential requests. Create still refuses an existing bot;

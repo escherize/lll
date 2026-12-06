@@ -73,6 +73,11 @@ skill_list=$(cd "$DATA_DIR" && "$LIN" skill list)
 assert_contains "$skill_list" "software-factory" "skill list works outside the checkout"
 skill_body=$(cd "$DATA_DIR" && "$LIN" skill get software-factory)
 assert_contains "$skill_body" "# How work moves through a repo tracked on lll" "skill get reads the embedded body"
+# The recipes ship too (LLL-847): a doc a person had to find and paste.
+assert_contains "$skill_list" "recipe-matt-pocock-skills" "skill list shows the Matt Pocock recipe"
+assert_contains "$skill_list" "recipe-pstack" "skill list shows the pstack recipe"
+assert_contains "$(cd "$DATA_DIR" && "$LIN" skill get recipe-matt-pocock-skills)" "# Use lll as the tracker for Matt Pocock's skills" "skill get prints the Matt Pocock recipe"
+assert_contains "$(cd "$DATA_DIR" && "$LIN" skill get recipe-pstack)" "# Use lll as the record for a pstack run" "skill get prints the pstack recipe"
 if skill_extra=$(cd "$DATA_DIR" && "$LIN" skill list software-factory 2>&1); then
   fail "skill list silently ignored an extra argument"
 fi
@@ -1689,7 +1694,7 @@ PY
 "$LIN" completions bash > "$DATA_DIR/comp.bash"
 bash -n "$DATA_DIR/comp.bash" || fail "bash completions do not parse"
 out=$(cat "$DATA_DIR/comp.bash")
-assert_contains "$out" "create new list next view show update edit close start claim release delete comment watch url id title branch-name pr ref link unlink" "bash completions list issue verbs"
+assert_contains "$out" "create new list next view show update edit close start claim release delete comment ask answer evidence watch url id title branch-name pr ref link unlink" "bash completions list issue verbs"
 assert_contains "$out" "--limit" "bash completions know --limit"
 assert_contains "$out" "complete -F _lll lll" "bash completions register"
 "$LIN" completions zsh > "$DATA_DIR/comp.zsh"
@@ -2582,6 +2587,8 @@ python3 "$REPO_ROOT"/scripts/test_issue_table.py "$LLL_ABS" "$URL"
 python3 "$REPO_ROOT"/scripts/test_issue_project.py "$LLL_ABS" "$URL"
 python3 "$REPO_ROOT"/scripts/test_issue_next_filters.py "$LLL_ABS" "$URL"
 python3 "$REPO_ROOT"/scripts/test_issue_next_wait.py "$LLL_ABS" "$URL"
+python3 "$REPO_ROOT"/scripts/test_asks.py "$LLL_ABS" "$URL"
+python3 "$REPO_ROOT"/scripts/test_evidence.py "$LLL_ABS" "$URL"
 python3 "$REPO_ROOT"/scripts/test_end_of_options.py "$LLL_ABS" "$URL"
 # Scripts used to parse the "Created KEY-N" sentence for the key; --json
 # hands them the record itself instead — same shape as `view --json`.
@@ -2601,7 +2608,10 @@ vid=$(env $E "$LIN" issue view "$cj_key" --json | jq -r .id)
 out=$(env $E "$LIN" issue view "$key" --raw)
 assert_contains "$out" "# $key: From stdin" "--raw prints a markdown heading"
 assert_contains "$out" "literal again" "--raw prints the description verbatim"
-printf '%s' "$out" | grep -qF "Assignee" && fail "--raw should not print the property table"
+# A list, not the aligned property table (task-36), but every field (LLL-835).
+printf '%s' "$out" | grep -qF "Assignee:  " && fail "--raw should not print the aligned property table"
+assert_contains "$out" "- **State:** " "--raw lists the state"
+assert_contains "$out" "- **Assignee:** " "--raw lists the assignee"
 
 # a pasted board URL is accepted anywhere the key is
 assert_contains "$(env $E "$LIN" issue title "http://127.0.0.1:8100/issue/$key")" "From stdin" \
