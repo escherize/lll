@@ -124,7 +124,10 @@ curl -sf -H "$BOARD_COOKIE" "http://127.0.0.1:$WEB2/" >/dev/null || fail "board 
 ADMIN_FILE="$(cd "$DATA_DIR/pb_data" && pwd)/.lll-admin.json"
 grep -qF "admin  admin@local.dev; generated password in $ADMIN_FILE " "$UP_LOG" || fail "generated admin line not in the banner"
 grep -q 'admin-local-123' "$UP_LOG" && fail "banner still names the well-known fallback password"
-[ "$(stat -f '%Lp' "$ADMIN_FILE" 2>/dev/null || stat -c '%a' "$ADMIN_FILE")" = "600" ] || fail "generated admin file is not 0600"
+# Not `stat -f '%Lp' || stat -c '%a'`: GNU stat reads -f as "file system",
+# prints that status and fails, so the fallback's 600 was appended to it.
+ADMIN_MODE=$(python3 -c 'import os, sys; print(format(os.stat(sys.argv[1]).st_mode & 0o777, "o"))' "$ADMIN_FILE")
+[ "$ADMIN_MODE" = "600" ] || fail "generated admin file is $ADMIN_MODE, not 0600"
 ADMIN_PASS=$(jq -r .password "$ADMIN_FILE")
 [ "${#ADMIN_PASS}" -ge 40 ] || fail "generated admin password is short"
 # LLL-699: a --pb-dir boot leaves the CLI logged out, so the banner closes
