@@ -1,3 +1,4 @@
+import "config"
 import "go:encoding/json"
 import "pb"
 import "go:time"
@@ -845,4 +846,29 @@ fn an_ask_from_a_deleted_member_keeps_its_stored_name() {
   let admin = models.IssueAsk { id: "a2", status: "open", question: "And now?", .. }
   assert open_ask_lines([admin])[0].contains("a2 by an administrator")
   assert ask_json(admin).asker_name == "" && ask_json(admin).answered_by_name == ""
+}
+
+/// LLL-850: the shipped guidance is "pass --agent NAME consistently", so a
+/// session that labels every write must not meet a verb that refuses it.
+#[test]
+fn every_issue_write_verb_accepts_agent() {
+  let missing = issue_commands()
+    .filter(|c| c.access == flags.Access.Write)
+    .filter(|c| flags.parse(c.spec, ["--agent", "wt-a"], 0, false, "u").is_err())
+    .map(|c| c.name)
+  assert missing.equals([])
+}
+
+/// --agent replaces LLL_AGENT as the label the audit log records for these
+/// verbs' writes; a label the server would drop is refused before any request.
+#[test]
+fn agent_flag_labels_the_request_and_falls_back_to_lll_agent() {
+  let ctx = pb.Client.new(config.given(config.Config { .. }, config.Sources { .. }, config.Env { agent: "from-env", .. }))
+  let spec = flags.with_team([agent_flag()])
+  let assert Ok(given) = flags.parse(spec, ["--agent", "wt-a"], 0, false, "u")
+  let assert Ok(absent) = flags.parse(spec, [], 0, false, "u")
+  let assert Ok(bad) = flags.parse(spec, ["--agent", "two words"], 0, false, "u")
+  assert labelled(ctx, given).map(|c| c.settings.env.agent).ok() == Some("wt-a")
+  assert labelled(ctx, absent).map(|c| c.settings.env.agent).ok() == Some("from-env")
+  assert labelled(ctx, bad).err().map(|e| e.kind) == Some(pb.ErrorKind.Usage)
 }
