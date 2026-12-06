@@ -6,7 +6,7 @@ import "records"
 import "go:os"
 
 fn issue_attach(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
-  let ctx = input.ctx
+  let ctx = labelled(input.ctx, input.parsed)?
   let issue = records.fetch_issue(ctx, deslug(input.parsed.first()))?
   let path = input.parsed.nth(1)
   let file = match os.Open(path) {
@@ -21,7 +21,7 @@ fn issue_attach(input: flags.CommandInput) -> Result<output.Output, pb.CliError>
 }
 
 fn issue_detach(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
-  let ctx = input.ctx
+  let ctx = labelled(input.ctx, input.parsed)?
   let issue = records.fetch_issue(ctx, deslug(input.parsed.first()))?
   let name = input.parsed.nth(1)
   attachments.remove(ctx, pb.Caller.Process, issue, name)?

@@ -6,6 +6,15 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ## [Unreleased]
 
+### Fixed
+
+- `lll issue block`, `unblock`, `ref`, `link`, `unlink`, `attach`, `detach`
+  and `pr` refused `--agent` with a usage error, so a session that passes
+  `--agent` on every write had to leave it off these eight. They now take it:
+  the label is recorded in the audit log for the write in place of
+  `LLL_AGENT`, and a malformed label is refused before any request, as on
+  the other write verbs (LLL-850).
+
 ## [1.10.0] - 2026-12-05
 
 ### Added

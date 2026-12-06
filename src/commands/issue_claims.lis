@@ -141,6 +141,18 @@ fn agent_label(ctx: pb.Client, p: flags.Parsed) -> Result<string, pb.CliError> {
   Ok(label)
 }
 
+/// This client with the --agent label as its X-LLL-Agent header, which the
+/// audit log records for a write whose record carries no label of its own
+/// (block, ref, link, attach and the rest): without --agent it is
+/// LLL_AGENT's, as before. Those verbs take --agent so that a session which
+/// labels every write meets no verb that refuses it (LLL-850).
+fn labelled(ctx: pb.Client, p: flags.Parsed) -> Result<pb.Client, pb.CliError> {
+  let label = agent_label(ctx, p)?
+  let mut settings = ctx.settings
+  settings.env.agent = label
+  Ok(ctx.with_settings(settings))
+}
+
 /// The fix for a claim someone else holds. Plain release works only for the
 /// holder (LLL-512), so the hint asks them first and names --force for a hold
 /// whose agent is gone. On `update --assignee` the caller may be the holder,

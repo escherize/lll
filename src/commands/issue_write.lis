@@ -704,7 +704,7 @@ fn comment(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
 /// Thin wrapper over the GitHub CLI: gh owns pushing checks, prompts, and
 /// errors. Record the returned PR only after gh confirms successful creation.
 fn pr_cmd(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
-  let ctx = input.ctx
+  let ctx = labelled(input.ctx, input.parsed)?
   let usage = "lll issue pr [KEY-123]"
   let id = input.parsed.first()
   let resolved = resolve_id(ctx, id, usage)?
@@ -779,7 +779,7 @@ fn pr_cmd(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
 /// branch: a lone `ref linear:ENG-118` is shaped exactly like a KEY, so guessing
 /// which one it is would silently append a wrong ref, and there is no unref.
 fn ref_cmd(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
-  let ctx = input.ctx
+  let ctx = labelled(input.ctx, input.parsed)?
   let usage = "lll issue ref KEY-123 REF"
   let p = input.parsed
   let reference = p.nth(1)
