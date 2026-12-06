@@ -64,6 +64,15 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   both. On an issue with an open ask a bare `--force` is now refused, naming
   the asks, until `--reason` is given; forcing past open descendants alone
   is unchanged (LLL-837).
+- `lll bot rotate --help` says that `--team` excludes `--env`; the usage
+  listed both with nothing saying so. The pair is still refused with exit 2,
+  now while parsing, before any login is renewed (LLL-815).
+- `lll issue view --raw` prints every field the plain view shows, as a
+  markdown list with absolute times: state, priority, assignee, work site,
+  project, labels (`none` when empty), linked docs, blockers with readiness,
+  dependents, emoji, created and updated. An issue without comments ends with
+  `## Comments` and `none` instead of no section. `issue view --help` says
+  what `--raw` prints (LLL-835).
 - `lll issue url`, `issue view -w` and `issue pr` follow the board address
   the server advertises at `/.well-known/lll` when no `web_url` is
   configured, as invites already do. An agent configured only by `LLL_URL`

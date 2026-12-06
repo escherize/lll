@@ -1,4 +1,5 @@
 import "config"
+import "flags"
 import "pb"
 
 import "go:fmt"
@@ -280,6 +281,23 @@ fn bot_help_lists_every_bot_verb() {
   assert page.contains("lll bot rotate bot-NAME")
   assert page.contains("lll bot disable bot-NAME")
   assert page.contains("lll bot remove bot-NAME")
+}
+
+// LLL-815: rotate's --team only shapes the prompt, which --env does not
+// print, so the pair is refused. The usage listed both with nothing saying
+// so; the flag now declares the exclusion and its help names it, as --json
+// does for --env.
+#[test]
+fn rotate_team_excludes_env_in_the_parser_and_the_help() {
+  let spec = bot_spec()
+  let assert Err(e) = flags.parse(spec, ["bot-x", "--team", "ALPHA", "--env"], 0, true, "test")
+  let assert Err(reversed) = flags.parse(spec, ["bot-x", "--env", "--team", "ALPHA"], 0, true, "test")
+  assert e.kind == pb.ErrorKind.Usage && reversed.message == e.message
+  assert e.message.contains("drop one of them")
+  let assert Some(team) = spec.find(|f| f.name == "--team")
+  assert team.help.contains("excludes --env")
+  // Create's --team scopes access and is accepted beside --env (LLL-875).
+  assert flags.parse(bot_create_spec(), ["bot-x", "--team", "ALPHA", "--env"], 0, true, "test").is_ok()
 }
 
 #[test]

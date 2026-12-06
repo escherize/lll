@@ -2578,7 +2578,10 @@ vid=$(env $E "$LIN" issue view "$cj_key" --json | jq -r .id)
 out=$(env $E "$LIN" issue view "$key" --raw)
 assert_contains "$out" "# $key: From stdin" "--raw prints a markdown heading"
 assert_contains "$out" "literal again" "--raw prints the description verbatim"
-printf '%s' "$out" | grep -qF "Assignee" && fail "--raw should not print the property table"
+# A list, not the aligned property table (task-36), but every field (LLL-835).
+printf '%s' "$out" | grep -qF "Assignee:  " && fail "--raw should not print the aligned property table"
+assert_contains "$out" "- **State:** " "--raw lists the state"
+assert_contains "$out" "- **Assignee:** " "--raw lists the assignee"
 
 # a pasted board URL is accepted anywhere the key is
 assert_contains "$(env $E "$LIN" issue title "http://127.0.0.1:8100/issue/$key")" "From stdin" \

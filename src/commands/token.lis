@@ -523,7 +523,11 @@ fn bot_spec() -> Slice<flags.Flag> {
       name: "--team",
       value: true,
       hint: "KEY",
-      help: "team the agent prompt attaches to (default: the configured team)\nwith --json: optional explicit context; never changes access",
+      // --team only shapes the prompt, which --env does not print; taking it
+      // silently let a typo pass unchecked (#340 review).
+      excludes: ["--env"],
+      conflict_message: "--team names the team the agent prompt attaches to, and --env prints no prompt; drop one of them",
+      help: "team the agent prompt attaches to (default: the configured team)\nwith --json: optional explicit context; never changes access; excludes --env",
       ..,
     },
   )
@@ -640,14 +644,8 @@ fn prompt_team(
   format: BotFormat,
   flag: string,
 ) -> Result<string, pb.CliError> {
-  if format == BotFormat.Env {
-    // --team only shapes the prompt, which --env does not print; taking it
-    // silently let a typo pass unchecked (#340 review).
-    if flag != "" {
-      return Err(flags.usage_error("--team names the team the agent prompt attaches to, and --env prints no prompt; drop one of them"))
-    }
-    return Ok("")
-  }
+  // Rotate's spec refuses --team beside --env while parsing (LLL-815).
+  if format == BotFormat.Env { return Ok("") }
   // Machine credentials need no attachment context. Ignore a configured
   // team in JSON mode; validate an explicitly requested one below.
   if format == BotFormat.Json && flag == "" { return Ok("") }

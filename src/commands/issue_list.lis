@@ -477,7 +477,7 @@ fn issue_next_once(ctx: pb.Client, p: flags.Parsed) -> Result<output.Output, pb.
     if let Err(e) = json.Unmarshal(record.bytes(), &full) {
       return Err(pb.failed(f"decoding issue: {e}"))
     }
-    let reads = begin_issue_view_reads(ctx, full, true, false, record)
+    let reads = begin_issue_view_reads(ctx, full, true, record)
     return Ok(out.then(output.json(issue_view_json(
       with_issue_tree(record, await_issue_view(reads.tree, "tree")?)?,
       await_issue_view(reads.comments, "comments")?,

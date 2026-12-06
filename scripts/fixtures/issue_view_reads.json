@@ -1,12 +1,12 @@
 {
   "empty/view": {
     "code": 0,
-    "stdout": "VIEW-1 Read fixture\n\nState:     \u25cb todo\nPriority:  urgent\nAssignee:  viewer\nClaimed:   none\nProject:   none\nLabels:    runtime\nAttachments:\n  fixture.txt\nEmoji:     \ud83d\udd27\nCreated:   <age>\nUpdated:   <age>\n\nA description.\nSecond line.\n\nComments: none\n",
+    "stdout": "VIEW-1 Read fixture\n\nState:     ○ todo\nPriority:  urgent\nAssignee:  viewer\nClaimed:   none\nProject:   none\nLabels:    runtime\nAttachments:\n  fixture.txt\nEmoji:     🔧\nCreated:   <age>\nUpdated:   <age>\n\nA description.\nSecond line.\n\nComments: none\n",
     "stderr": ""
   },
   "empty/raw": {
     "code": 0,
-    "stdout": "# VIEW-1: Read fixture\n\n- **Claimed:** none\n- **Labels:** runtime\n\nA description.\nSecond line.\n\n## Attachments\n- fixture.txt\n",
+    "stdout": "# VIEW-1: Read fixture\n\n- **State:** todo\n- **Priority:** urgent\n- **Assignee:** viewer\n- **Claimed:** none\n- **Project:** none\n- **Labels:** runtime\n- **Emoji:** 🔧\n- **Created:** 2020-01-02 12:30 UTC\n- **Updated:** 2020-01-02 12:30 UTC\n\nA description.\nSecond line.\n\n## Attachments\n- fixture.txt\n\n## Comments\nnone\n",
     "stderr": ""
   },
   "empty/json": {
@@ -21,12 +21,12 @@
   },
   "rich/view": {
     "code": 0,
-    "stdout": "VIEW-1 Read fixture\n\nState:     \u25cb todo\nPriority:  urgent\nAssignee:  viewer\nClaimed:   viewer (<age>)\nProject:   none\nLabels:    runtime\nAttachments:\n  fixture.txt\nDocs:      linked\nBlocks:    VIEW-2\nEmoji:     \ud83d\udd27\nCreated:   <age>\nUpdated:   <age>\n\nA description.\nSecond line.\n\nRelated findings:\n\nruntime-note (runtime): Runtime finding\n\nComments:\n\n#1 viewer (<age>)\n  A comment.\n",
+    "stdout": "VIEW-1 Read fixture\n\nState:     ○ todo\nPriority:  urgent\nAssignee:  viewer\nClaimed:   viewer (<age>)\nProject:   none\nLabels:    runtime\nAttachments:\n  fixture.txt\nDocs:      linked\nBlocks:    VIEW-2\nEmoji:     🔧\nCreated:   <age>\nUpdated:   <age>\n\nA description.\nSecond line.\n\nRelated findings:\n\nruntime-note (runtime): Runtime finding\n\nComments:\n\n#1 viewer (<age>)\n  A comment.\n",
     "stderr": ""
   },
   "rich/raw": {
     "code": 0,
-    "stdout": "# VIEW-1: Read fixture\n\n- **Claimed:** viewer (since 2020-01-02 12:30 UTC)\n- **Labels:** runtime\n\nA description.\nSecond line.\n\n## Attachments\n- fixture.txt\n\n## Comments\n- **viewer** (2020-01-02 12:30 UTC): A comment.\n\n## Related findings\n\n- runtime-note (runtime): Runtime finding\n",
+    "stdout": "# VIEW-1: Read fixture\n\n- **State:** todo\n- **Priority:** urgent\n- **Assignee:** viewer\n- **Claimed:** viewer (since 2020-01-02 12:30 UTC)\n- **Project:** none\n- **Labels:** runtime\n- **Docs:** linked\n- **Blocks:** VIEW-2\n- **Emoji:** 🔧\n- **Created:** 2020-01-02 12:30 UTC\n- **Updated:** 2020-01-02 12:30 UTC\n\nA description.\nSecond line.\n\n## Attachments\n- fixture.txt\n\n## Comments\n- **viewer** (2020-01-02 12:30 UTC): A comment.\n\n## Related findings\n\n- runtime-note (runtime): Runtime finding\n",
     "stderr": ""
   },
   "rich/json": {
