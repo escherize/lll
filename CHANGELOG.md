@@ -112,6 +112,10 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   administrator credentials. It now also names the bot that created the
   target, as the "Who may rotate" section of the same page already did
   (LLL-834).
+- `lll watch --activity` called a row from a collection it has no wording
+  for a claim, so a CLI older than the server printed `claim acquired` for
+  evidence or an ask nobody claimed. Such a row now names its collection,
+  for example `SCRAT-3 reviews create by ada` (LLL-860).
 
 ## [1.9.0] - 2026-11-25
 
