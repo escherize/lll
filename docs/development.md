@@ -1,12 +1,14 @@
 # Developing lll
 
-Install the Lisette toolchain, then let mise provision Go and jq and start the
+mise provisions the pinned Lisette compiler (`lis`), Go and jq. Then start the
 board:
 
 ```sh
-curl -LsSf https://github.com/ivov/lisette/releases/latest/download/lisette-installer.sh | sh
 mise install && mise run dev
 ```
+
+A `lis` installed elsewhere on PATH, for example by the upstream installer, is
+shadowed inside mise tasks by the pinned version.
 
 ```sh
 mise run build     # binary at target/.lisette/bin/lll
