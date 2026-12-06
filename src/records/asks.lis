@@ -1,0 +1,46 @@
+import "go:net/url"
+
+import "models"
+import "pb"
+import "query"
+
+// Asks (LLL-837): the questions on an issue that a person has to answer.
+// An issue needs a human exactly when it has an open ask, so "needs human"
+// is these reads, never a stored flag.
+
+const ASK_EXPAND = "asker,for_member,answered_by"
+
+/// Every ask on the issue, oldest first, closed ones included.
+pub fn fetch_asks(
+  ctx: pb.Client,
+  issue_id: models.IssueId,
+) -> Result<Slice<models.IssueAsk>, pb.CliError> {
+  let filter = url.QueryEscape(f"issue={query.quote(issue_id.string())}")
+  fetch_all_records(
+    ctx,
+    f"/api/collections/asks/records?filter={filter}&sort=created,@rowid&expand={ASK_EXPAND}",
+    "asks",
+  )
+}
+
+/// One ask by id, as it is now.
+pub fn fetch_ask(
+  ctx: pb.Client,
+  id: string,
+) -> Result<models.IssueAsk, pb.CliError> {
+  let mut ask = models.IssueAsk { .. }
+  pb.fetch(
+    ctx,
+    f"/api/collections/asks/records/{url.PathEscape(id)}?expand={ASK_EXPAND}",
+    "ask",
+    &ask,
+  )?
+  Ok(ask)
+}
+
+/// The expand that puts an issue's asks, with the members they name, on the
+/// issue record itself: `expand.asks_via_issue`. One read answers "does this
+/// issue need a human", and a server that predates asks ignores it.
+pub fn asks_expand() -> string {
+  "asks_via_issue.asker,asks_via_issue.for_member,asks_via_issue.answered_by"
+}

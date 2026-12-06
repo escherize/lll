@@ -113,8 +113,8 @@ Then, per issue:
 3. **Implement.** Smallest change that satisfies the criteria. Nothing else.
    Found a second problem? File it, do not fix it.
 4. **Verify.** See below. Not "tests pass".
-5. **Record.** Comment with the evidence you actually ran, and what you did NOT
-   do.
+5. **Record.** Record each check you actually ran with `lll issue evidence`
+   (the command and its exit code), and comment with what you did NOT do.
 6. **Hand it on** - a pushed branch and an open PR, or back to todo with
    what is missing. Close it only once it is on main (below).
 
@@ -165,7 +165,9 @@ board that lies is worse than no board.
   done while main lacks the change is worse than a board saying nothing.
 - Partly done → back to todo, with a comment naming precisely what remains.
   Do not close "most of it".
-- Blocked on a human → back to todo, with the question stated in one sentence.
+- Blocked on a human → back to todo, with the question stated in one sentence
+  as an ask: `lll issue ask KEY "the question"`. The ask puts the issue in
+  `lll issue list --needs-human` until a person answers it.
 - When handing work back to todo, `lll issue release KEY --agent YOUR-SESSION`
   frees the hold for the next agent. Closing releases the claim automatically
   and preserves the assignee; do not release after closing.

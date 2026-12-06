@@ -43,3 +43,25 @@ fn usage_tallies_claims_closes_handoffs_and_failures_per_agent() {
   assert (b.agent, b.claimed, b.closed, b.handed_off, b.failed) == ("wt-b", 2, 0, 0, 2)
   assert tally([]).is_empty()
 }
+
+/// LLL-837: ask writes are in the log, and each reads as what happened.
+#[test]
+fn ask_events_read_as_asked_answered_and_closed_unanswered() {
+  assert event_summary(ev(1, "asks", "create", "i1", "a", "bot", "wt-a", set_change("question", "Ship behind a flag?"))) == "asked: Ship behind a flag?"
+  let mut answered = set_change("status", "answered").clone()
+  answered["answer"] = AuditChange { from: None, to: "Yes." }
+  assert event_summary(ev(2, "asks", "update", "i1", "b", "person", "", answered)) == "answered an ask: Yes."
+  assert event_summary(ev(3, "asks", "update", "i1", "b", "person", "", set_change("status", "unanswered"))) == "closed an ask unanswered"
+}
+
+/// LLL-437: an evidence write reads as what ran and how it exited. The
+/// server leaves a zero field out of a create's changes, so an event with no
+/// exit_code is exit 0.
+#[test]
+fn evidence_events_read_as_the_command_and_its_exit_code() {
+  let passed = set_change("command", "mise run test")
+  assert event_summary(ev(1, "evidence", "create", "i1", "a", "bot", "wt-a", passed)) == "recorded evidence: exit 0: mise run test"
+  let mut failed = set_change("command", "mise run gate").clone()
+  failed["exit_code"] = AuditChange { from: None, to: 2 }
+  assert event_summary(ev(2, "evidence", "create", "i1", "a", "bot", "wt-a", failed)) == "recorded evidence: exit 2: mise run gate"
+}

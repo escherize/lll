@@ -255,6 +255,14 @@ pub struct IssueExpand {
   pub project: Project,
   pub labels: Slice<Label>,
   pub blocked_by: Slice<Issue>,
+  // Every ask on the issue, when the read expands the back-relation
+  // (records.asks_expand, LLL-837). Read the open ones through open_asks().
+  #[json(omitempty)]
+  pub asks_via_issue: Slice<IssueAsk>,
+  // Every evidence record on the issue, when the read expands the
+  // back-relation (records.evidence_expand, LLL-437).
+  #[json(omitempty)]
+  pub evidence_via_issue: Slice<Evidence>,
 }
 
 #[json]
@@ -453,6 +461,79 @@ pub struct ClaimList {
   #[json("totalPages")]
   pub total_pages: int,
   pub items: Slice<Claim>,
+}
+
+#[json]
+pub struct AskExpand {
+  pub asker: Member,
+  pub for_member: Member,
+  pub answered_by: Member,
+}
+
+/// One question on an issue that a person has to answer (LLL-837). An issue
+/// needs a human exactly when it has an open ask. `status` is "open",
+/// "answered" (answer, answered_by and closed are set) or "unanswered" (the
+/// issue was forced to done or cancelled over it). Named IssueAsk because
+/// Ask is the transition request (transition.lis).
+#[json]
+pub struct IssueAsk {
+  pub id: string,
+  pub issue: IssueId,
+  pub question: string,
+  pub asker: MemberId,
+  // The asker's and answerer's names as stored when they wrote, for an ask
+  // whose member was deleted since (the relation is then empty).
+  pub asker_name: string,
+  #[json(omitempty)]
+  pub agent: string,
+  pub for_member: MemberId,
+  pub status: string,
+  pub answer: string,
+  pub answered_by: MemberId,
+  pub answered_by_name: string,
+  #[json(omitempty)]
+  pub answered_agent: string,
+  pub closed: string,
+  pub created: string,
+  pub expand: AskExpand,
+}
+
+impl IssueAsk {
+  pub fn is_open(self) -> bool { self.status == "open" }
+}
+
+impl Issue {
+  /// The issue's open asks, oldest first: it needs a human exactly when
+  /// there is one. Empty for a record read without records.asks_expand.
+  pub fn open_asks(self) -> Slice<IssueAsk> {
+    self.expand.asks_via_issue.filter(|a| a.is_open())
+  }
+}
+
+#[json]
+pub struct EvidenceExpand {
+  pub member: Member,
+}
+
+/// One command that was run for an issue (LLL-437): the command, the exit
+/// code it returned, and `artifact`, the stored name of one file it produced
+/// ("" for none). `member` and `agent` are who recorded it; the server sets
+/// the member from the credential. A record never changes once written.
+#[json]
+pub struct Evidence {
+  pub id: string,
+  pub issue: IssueId,
+  pub command: string,
+  pub exit_code: int,
+  pub artifact: string,
+  pub member: MemberId,
+  // The member's name as stored when the evidence was recorded, for a
+  // record whose member was deleted since (the relation is then empty).
+  pub member_name: string,
+  #[json(omitempty)]
+  pub agent: string,
+  pub created: string,
+  pub expand: EvidenceExpand,
 }
 
 /// One saved view (TASK-94): a name plus the board query string it stands

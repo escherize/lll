@@ -1560,6 +1560,18 @@ if command -v playwright-cli >/dev/null 2>&1; then
   assert_contains "$assignment_browser" "Assignment browser passed:" "assignment browser result"
   "$LIN" issue view ASGN-1 --json | python3 -c 'import json,sys; row=json.load(sys.stdin); assert row["claim"] is None and row["assignee"] == ""'
 
+  # LLL-837: an open ask is a badge on the card, in whatever column, and a
+  # question with an answer form on the issue page; answering there closes it.
+  "$LIN" team create --key ASKB -n "Asks browser" >/dev/null
+  "$LIN" issue create --team ASKB -t "Needs a human browser" >/dev/null
+  "$LIN" issue update ASKB-1 --state in-review >/dev/null
+  "$LIN" issue ask ASKB-1 "Ship behind a flag?" --agent wt-a >/dev/null 2>&1
+  asks_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_asks.js)" 2>&1)
+  assert_not_contains "$asks_browser" "### Error" "asks browser errors"
+  assert_contains "$asks_browser" "Asks browser passed" "asks browser result"
+  "$LIN" issue view ASKB-1 --json | python3 -c 'import json,sys; row=json.load(sys.stdin); assert row["needs_human"] is False and row["open_asks"] == [] and row["state"] == "in-review", row'
+  "$LIN" issue ask ASKB-1 --json | python3 -c 'import json,sys; ask=json.load(sys.stdin)["items"][0]; assert ask["status"] == "answered" and ask["answer"] == "Ship behind the flag." and ask["answered_by"], ask'
+
 
   # LLL-101: save/reorder one row while other rows have unsaved drafts.
   for suffix in A B; do

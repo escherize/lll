@@ -36,9 +36,9 @@ func newCascadeFixture(t *testing.T, count int) cascadeFixture {
 	if err := f.app.Save(issues); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"comments", "claims", "favorites"} {
+	for _, name := range []string{"comments", "claims", "favorites", "asks", "evidence"} {
 		c := core.NewBaseCollection(name)
-		c.Fields.Add(&core.RelationField{Name: "issue", CollectionId: issues.Id, MaxSelect: 1, CascadeDelete: true}, &core.TextField{Name: "body"})
+		c.Fields.Add(&core.RelationField{Name: "issue", CollectionId: issues.Id, MaxSelect: 1, CascadeDelete: true}, &core.TextField{Name: "body"}, &core.TextField{Name: "status"})
 		if err := f.app.Save(c); err != nil {
 			t.Fatal(err)
 		}
@@ -314,5 +314,62 @@ func TestProjectCascadeAndNewClaimSerializeWithoutUnclaimedDeletion(t *testing.T
 		} else if code != 200 {
 			t.Fatalf("neither operation committed: cascade %d", code)
 		}
+	}
+}
+
+// LLL-837: an ask goes with its issue, as a comment does. LLL-856: an open
+// ask blocks deleting its project, as a claim does, because the question
+// would go unanswered with the issue; once it is closed, the cascade runs.
+func TestProjectCascadeRefusesAnOpenAskAndDeletesClosedOnes(t *testing.T) {
+	f := newCascadeFixture(t, 2)
+	request := cascadeHTTP(t, f)
+	ask := f.ref(t, "asks", "issue", f.issues[0].Id)
+	ask.Set("status", askOpen)
+	if err := f.app.Save(ask); err != nil {
+		t.Fatal(err)
+	}
+	code, preview := request(f.human, "GET", nil)
+	blockers, _ := preview["blockers"].([]any)
+	if code != 200 || len(blockers) != 1 || blockers[0].(map[string]any)["kind"] != "asks.issue" {
+		t.Fatalf("an open ask does not block the cascade: %d %v", code, preview["blockers"])
+	}
+	if code, _ := request(f.human, "POST", map[string]any{"revision": preview["revision"]}); code != 409 {
+		t.Fatalf("cascade over an open ask: %d", code)
+	}
+	if _, err := f.app.FindRecordById("issues", f.issues[0].Id); err != nil {
+		t.Fatal("a refused cascade deleted the asked issue")
+	}
+	ask.Set("status", askUnanswered)
+	if err := f.app.Save(ask); err != nil {
+		t.Fatal(err)
+	}
+	code, preview = request(f.human, "GET", nil)
+	if code != 200 || len(preview["blockers"].([]any)) != 0 {
+		t.Fatalf("an ask blocks the cascade: %d %v", code, preview["blockers"])
+	}
+	code, result := request(f.human, "POST", map[string]any{"revision": preview["revision"]})
+	if code != 200 || result["deleted"] != true {
+		t.Fatalf("cascade over an asked issue: %d %v", code, result)
+	}
+	if _, err := f.app.FindRecordById("asks", ask.Id); err == nil {
+		t.Fatal("the ask outlived its issue")
+	}
+}
+
+// LLL-437: evidence goes with its issue, as an ask does.
+func TestProjectCascadeDeletesIssuesThatHaveEvidence(t *testing.T) {
+	f := newCascadeFixture(t, 2)
+	request := cascadeHTTP(t, f)
+	evidence := f.ref(t, "evidence", "issue", f.issues[0].Id)
+	code, preview := request(f.human, "GET", nil)
+	if code != 200 || len(preview["blockers"].([]any)) != 0 {
+		t.Fatalf("evidence blocks the cascade: %d %v", code, preview["blockers"])
+	}
+	code, result := request(f.human, "POST", map[string]any{"revision": preview["revision"]})
+	if code != 200 || result["deleted"] != true {
+		t.Fatalf("cascade over an issue with evidence: %d %v", code, result)
+	}
+	if _, err := f.app.FindRecordById("evidence", evidence.Id); err == nil {
+		t.Fatal("the evidence outlived its issue")
 	}
 }

@@ -84,9 +84,87 @@ comments, so the issue endpoint does not answer for comments.
 `lll issue comment --idempotency-key KEY` checks this before writing and
 reports `Reused the comment` for matching retries.
 
+## Asks
+
+An ask is a question on an issue that a person has to answer. The `asks`
+collection holds them: `issue`, `question`, `asker`, `agent`, `for_member`,
+`status` (`open`, `answered` or `unanswered`), `answer`, `answered_by`,
+`answered_agent` and `closed`. `asker_name` and `answered_by_name` keep the
+names as they were when written, for an ask whose member is deleted later. An issue needs a human exactly while it has an
+ask with status `open`; nothing stores that as a field. Read asks through
+the collection, or on the issue with `expand=asks_via_issue`. The filter
+`asks_via_issue.status ?= 'open'` on issues selects the ones that need a human.
+
+No member creates, updates or deletes an ask through the collection. Two
+routes write them, for any member who can write the issue's team:
+
+- `POST /api/lll/issues/{id}/asks` with `{"question": "...", "for_member":
+  "<member id or empty>", "agent": "<label>"}` opens an ask and returns it.
+  A done or cancelled issue answers `409` with code `issue_finished`.
+- `POST /api/lll/issues/{id}/asks/{ask}/answer` with `{"answer": "...",
+  "agent": "<label>"}` closes it and returns it. An ask that is already
+  closed answers `409` with code `ask_closed`. The actor that opened the ask,
+  the same member under the same agent label, answers `409` with code
+  `own_ask`: someone else has to answer.
+
+Moving an issue to done or cancelled while it has an open ask answers `409`
+with code `open_asks` and the questions in the message. Force with a reason
+finishes anyway: `?force=true&reason=...` on the PATCH, or `"force": true`
+with `"reason"` on `/close` and `/assignment`. Force without a reason is
+refused with the same code; forcing past open descendants alone still needs
+none. Each open ask becomes `unanswered`, and the server writes a comment
+naming who forced it, the questions, any open descendants the same force
+overrode, and the reason.
+
+Deleting an issue that has an open ask answers `409` with the same code
+and the questions in the message, and deletes nothing.
+`DELETE ...?force=true&reason=...` deletes it: each open ask becomes
+`unanswered` in the transaction that deletes the issue. Force without a
+reason is refused. No comment is written, and the reason is not stored. The
+project cascade does not take force: an open ask is a blocker
+(`asks.issue`), as a claim is.
+
+Every ask write appends an audit row with collection `asks`: the create,
+the answer, and the forced change to `unanswered`. The rows outlive the
+issue.
+
+## Evidence
+
+An evidence record is one command that was run for an issue. The `evidence`
+collection holds them: `issue`, `command`, `exit_code` (an integer), `artifact`
+(the stored name of one optional file, at most 20 MiB), `member`, `agent` and
+`created`. `member_name` keeps the member's name as it was when written, for
+a record whose member is deleted later. Read records through the collection,
+or on the issue with `expand=evidence_via_issue`. A filter on issues can read
+them through the same back-relation: `evidence_via_issue.exit_code ?= 0`
+selects the issues with at least one passing run. The artifact is a protected
+file: read it at `/api/files/evidence/{record}/{artifact}?token=...` with a
+token from `POST /api/files/token`.
+
+No member creates, updates or deletes a record through the collection. One
+route writes them, for any member who can write the issue's team:
+
+- `POST /api/lll/issues/{id}/evidence` with `{"command": "...", "exit_code":
+  0, "agent": "<label>"}` records one and returns it. To store an artifact,
+  send `multipart/form-data` with the same fields as text and the file as
+  `artifact`. `command` and `exit_code` are required: a request without an
+  integer `exit_code` answers `400`, because 0 is never assumed.
+
+`member` is the member of the request's token; a `member` in the body is
+ignored. `agent` is self-asserted, as on a claim. The server does not run the
+command and does not judge the exit code: a nonzero one is stored like any
+other, and a done or cancelled issue still accepts a record. A record never
+changes once written. There is no update route, and a create or an update
+through the records API answers `403` for a superuser too. A superuser may
+delete a record, which is audited. A record is deleted with its issue.
+
+Every record appends an audit row with collection `evidence`. A create's
+`changes` leave out a field left at its zero value, so a row without
+`exit_code` records exit code 0.
+
 ## The audit log
 
-Every create, update and delete of an issue, comment or claim appends one
+Every create, update and delete of an issue, comment, claim, ask or evidence record appends one
 `audit_events` row in the same transaction as the write, whichever path made
 it: the records API, an `/api/lll` route, the claim-expiry sweep. A row names
 the `collection`, `record` and `action`, the issue (`issue`, `number`,

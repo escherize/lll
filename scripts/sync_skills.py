@@ -21,17 +21,24 @@ risk taken for no gain when the set is this small and wants reviewing anyway.
 Only skills about USING lll belong here. Skills about THIS codebase -
 lisette-interop, datastar-fragments, pocketbase - are noise or worse inside a
 binary someone runs against a different repo.
+
+RECIPES are shipped skills that are also pages on the docs site. The skill is
+the editable source there too, for the same reason: one place to edit, and the
+gate catches the copy that drifts. Each recipe's body, without its frontmatter,
+is written to docs/<name>.md, and `--check` fails when that page differs.
 """
 import re
 import shutil
 import sys
 from pathlib import Path
 
-PORTABLE = ["software-factory", "lll", "backlog-loop", "merge-gate", "codebase-skills", "verify-gate"]
+RECIPES = ["recipe-matt-pocock-skills", "recipe-pstack"]
+PORTABLE = ["software-factory", "lll", "backlog-loop", "merge-gate", "codebase-skills", "verify-gate"] + RECIPES
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / ".claude" / "skills"
 MIRROR = ROOT / "skills"
+DOCS = ROOT / "docs"
 
 
 def wanted() -> dict[str, str]:
@@ -52,6 +59,13 @@ def present() -> dict[str, str]:
         for d in sorted(MIRROR.iterdir())
         if (d / "SKILL.md").is_file()
     }
+
+
+def page(skill: str) -> str:
+    """A recipe's docs page: the skill without its frontmatter."""
+    if not skill.startswith("---\n") or "\n---\n" not in skill[4:]:
+        sys.exit("sync_skills: a recipe skill has no frontmatter to strip")
+    return skill[4:].split("\n---\n", 1)[1].lstrip("\n")
 
 
 def leaks(want: dict[str, str], repo_only: list[str]) -> list[str]:
@@ -94,9 +108,19 @@ def main() -> None:
             print(f"  {line}", file=sys.stderr)
         sys.exit("shipped skills point at skills that do not ship; move repo specifics to .claude/skills/lll-repo")
 
+    pages = {DOCS / f"{name}.md": page(want[name]) for name in RECIPES}
+
     if check:
+        stale_pages = sorted(
+            str(path.relative_to(ROOT)) for path, text in pages.items()
+            if not path.is_file() or path.read_text() != text
+        )
+        for path in stale_pages:
+            print(f"  differs from its recipe skill: {path}", file=sys.stderr)
+        if stale_pages:
+            sys.exit("recipe pages are stale: edit .claude/skills/<recipe>/SKILL.md, then run 'python3 scripts/sync_skills.py'")
         if want == have:
-            print(f"skills mirror is current ({len(want)} portable)")
+            print(f"skills mirror is current ({len(want)} portable, {len(pages)} recipe pages)")
             return
         missing = sorted(set(want) - set(have))
         extra = sorted(set(have) - set(want))
@@ -119,7 +143,9 @@ def main() -> None:
         target = MIRROR / name / "SKILL.md"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
-    print(f"mirrored {len(want)} portable skills into skills/")
+    for path, text in pages.items():
+        path.write_text(text)
+    print(f"mirrored {len(want)} portable skills into skills/ and {len(pages)} recipe pages into docs/")
 
 
 if __name__ == "__main__":

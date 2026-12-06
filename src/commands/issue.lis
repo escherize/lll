@@ -173,6 +173,11 @@ fn issue_list_spec() -> Slice<flags.Flag> {
       help: "only issues with an open blocker",
       ..,
     },
+    flags.Flag {
+      name: "--needs-human",
+      help: "only issues with an open ask ('lll issue ask'): the ones waiting on a person;\n--json adds each item's open asks, with the question",
+      ..,
+    },
   ]...))
 }
 
@@ -185,7 +190,7 @@ fn issue_view_spec() -> Slice<flags.Flag> {
     },
     flags.Flag {
       name: "--raw",
-      help: "print the issue as plain markdown (view)",
+      help: "print the issue as plain markdown (view): every field the plain view\nshows, as a list with absolute times, then the description, attachments,\ncomments and every related finding (the plain view shows five)",
       ..,
     },
     flags.Flag {
@@ -282,7 +287,7 @@ fn issue_update_spec() -> Slice<flags.Flag> {
     },
     flags.Flag {
       name: "--force",
-      help: "with --state done|cancelled: finish despite open descendants (leaves them unchanged);\nwith --assignee none: clear another holder's claim, leaving a comment",
+      help: "with --state done|cancelled: finish despite open descendants (leaves them unchanged)\nor an open ask (closes it unanswered, leaving a comment; needs --reason);\nwith --assignee none: clear another holder's claim, leaving a comment",
       ..,
     },
     reason_flag("update"),
@@ -300,7 +305,14 @@ fn issue_delete_spec() -> Slice<flags.Flag> {
     flags.Flag { name: "--yes", help: "skip the delete confirmation", .. },
     flags.Flag {
       name: "--force",
-      help: "delete a claimed issue: release the claim first (another member's, or another\nagent label's, is a forced release)",
+      help: "delete a claimed issue: release the claim first (another member's, or another\nagent label's, is a forced release); delete an issue that has an open ask,\nclosing it unanswered, which needs --reason",
+      ..,
+    },
+    flags.Flag {
+      name: "--reason",
+      value: true,
+      hint: "\"why\"",
+      help: "with --force over an open ask: why ('--reason -' reads stdin); required,\nand not stored: the audit log records the ask closing and the delete",
       ..,
     },
     agent_flag(),
@@ -316,17 +328,25 @@ fn issue_close_spec() -> Slice<flags.Flag> {
     },
     flags.Flag {
       name: "--force",
-      help: "close despite open descendants, leaving them unchanged;\nalso releases another holder's claim, leaving a comment on the issue",
+      help: "close despite open descendants, leaving them unchanged; despite an open ask,\nclosing it unanswered with a comment, which needs --reason; also releases another\nholder's claim, leaving a comment on the issue. The output names what it overrode",
       ..,
     },
     reason_flag("close"),
+    flags.Flag {
+      name: "--evidence",
+      value: true,
+      hint: "\"CMD\"",
+      help: "record one evidence entry before closing: the command that was run, with\n--exit-code ('lll issue evidence --help'). The entry stays if the close is refused",
+      ..,
+    },
+  ].append(evidence_detail_flags("--evidence")...).append([
     agent_flag(),
     flags.Flag {
       name: "--json",
       help: "print the issue afterwards as JSON: the object 'lll issue list --json' prints per item",
       ..,
     },
-  ])
+  ]...))
 }
 
 fn issue_claim_spec() -> Slice<flags.Flag> {
@@ -478,6 +498,13 @@ pub fn issue_watch_spec() -> Slice<flags.Flag> {
       ..,
     },
     flags.Flag {
+      name: "--after",
+      value: true,
+      hint: "comment-id",
+      help: "with --until: only comments after this one can match, so a\nloop passes the record.id of the --json match it just handled; the\nid must be a comment on this issue (exit 3 otherwise)",
+      ..,
+    },
+    flags.Flag {
       name: "--timeout",
       value: true,
       hint: "seconds",
@@ -576,7 +603,7 @@ pub fn issue_commands() -> Slice<flags.Command> {
     flags.Command {
       name: "close",
       access: flags.Access.Write,
-      summary: "set state done and release your claim (--keep-claim keeps it); another member's claimed issue needs --force, which comments why",
+      summary: "set state done and release your claim (--keep-claim keeps it); --evidence records the command that proves it first; another member's claimed issue needs --force, which comments why",
       spec: issue_close_spec(),
       positional: "[KEY-123]",
       example: "lll issue close DEMO-3",
@@ -615,7 +642,7 @@ pub fn issue_commands() -> Slice<flags.Command> {
     flags.Command {
       name: "delete",
       access: flags.Access.Write,
-      summary: "delete; asks [y/N] unless --yes; a claimed issue needs --force, which releases the claim first",
+      summary: "delete; asks [y/N] unless --yes; a claimed issue needs --force, which releases the claim first; one with an open ask needs --force --reason",
       spec: issue_delete_spec(),
       positional: "KEY-123",
       run: delete_issue,
@@ -633,6 +660,38 @@ pub fn issue_commands() -> Slice<flags.Command> {
       positional: "[KEY-123] [\"body\"]",
       example: "lll issue comment DEMO-4 -b \"Repro: the redirect drops the query string\"",
       run: comment,
+      ..,
+    },
+    flags.Command {
+      name: "ask",
+      access: flags.Access.Write,
+      summary: "open a question a person has to answer (bare question or -b; -b - reads stdin); the issue needs a human until 'lll issue answer'; --wait blocks for the answer; 'ask KEY' lists the issue's asks",
+      spec: issue_ask_spec(),
+      page: issue_ask_page(),
+      positional: "[KEY-123] [\"question\"]",
+      example: "lll issue ask DEMO-4 \"Ship behind a flag, or wait for the migration?\" --agent worker-1",
+      run: ask,
+      ..,
+    },
+    flags.Command {
+      name: "answer",
+      access: flags.Access.Write,
+      summary: "answer the issue's open ask (bare answer or -b), which closes it; the session that asked cannot answer its own; --ask ID picks one of several",
+      spec: issue_answer_spec(),
+      positional: "[KEY-123] [\"answer\"]",
+      example: "lll issue answer DEMO-4 \"Ship behind the flag\"",
+      run: answer,
+      ..,
+    },
+    flags.Command {
+      name: "evidence",
+      access: flags.Access.Write,
+      summary: "record a command that was run for the issue, with its exit code and optionally one file it produced (--command, --exit-code, --artifact); 'evidence KEY' lists the issue's entries; an entry never changes once written",
+      spec: issue_evidence_spec(),
+      page: issue_evidence_page(),
+      positional: "[KEY-123]",
+      example: "lll issue evidence DEMO-4 --command \"make test\" --exit-code 0 --agent worker-1",
+      run: evidence,
       ..,
     },
     flags.Command {
@@ -761,7 +820,8 @@ fn issue_intro() -> string {
   strings.TrimPrefix(flags.section(issue_union_spec()), "\n") +
   "
 
-Web URLs come from LLL_WEB_URL, then 'web_url' in the repo or home config.
+Web URLs come from LLL_WEB_URL, then 'web_url' in the repo or home config,
+then the board address the server advertises.
 Set the deployed board address with 'lll config set web_url URL';
 'lll up' saves the actual endpoint when it starts the board.
 

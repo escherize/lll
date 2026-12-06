@@ -375,6 +375,7 @@ fn update(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   if let Some(to) = state { patch.state = Some(models.transition(models.Ask.Move { to, keep_claim })) }
   if title_set { patch.title = Some(title) }
   if emoji_set { patch.emoji = Some(emoji) }
+  let overrides = if force && finishing_move { forced_overrides(ctx, issue) } else { [] }
   let opts = writes.UpdateOptions {
     stamp: since,
     claim: writes.ClaimAs { caller: pb.Caller.Process, agent, force, reason },
@@ -386,6 +387,10 @@ fn update(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
       if e.has_code(pb.ServerCode.OpenDescendants) {
         let target = state.map_or("done", |s| s.wire())
         return Err(e.with_message(f"{key}: {e.message}; use 'lll issue update {key} --state {target} --force' to finish only this issue, leaving its descendants unchanged"))
+      }
+      if e.has_code(pb.ServerCode.OpenAsks) {
+        let target = state.map_or("done", |s| s.wire())
+        return Err(e.with_message(f"{key}: {strings.TrimSuffix(e.message, ".")}; {open_asks_hint(key, f"lll issue update {key} --state {target}")}"))
       }
       if !assigning { return Err(e) }
       if e.has_code(pb.ServerCode.ClaimHeld) {
@@ -423,6 +428,7 @@ fn update(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
     }
   }
   let mut out = output.line(f"Updated {issue.expand.team.key}-{issue.number}: {strings.Join(changed, ", ")}{released}")
+  for line in overrides { out = out.line(line) }
   // Already claimed (by the caller, or the write would have been refused):
   // the hint would be wrong. A finish released the claim on purpose.
   if self_assigned && !finishing {
@@ -517,16 +523,25 @@ fn update_failure(key: string, failure: writes.UpdateFailure, stamped: bool) -> 
 /// --reason.
 fn close_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let ctx = input.ctx
-  let usage = "lll issue close [KEY-123] [--keep-claim] [--force [--reason \"why\"]]"
+  let usage = "lll issue close [KEY-123] [--keep-claim] [--force [--reason \"why\"]] [--evidence \"CMD\" --exit-code N [--artifact FILE]]"
   let p = input.parsed
   let agent = agent_label(ctx, p)?
   let force = p.given("--force")
   let reason = forced_reason(p, force, "closing another holder's claimed issue")?
   let keep = p.given("--keep-claim")
+  let given = evidence_given(p, "--evidence", agent)?
   let resolved = resolve_id(ctx, p.first(), usage)?
   let issue = records.fetch_issue(ctx, resolved)?
   let key = f"{issue.expand.team.key}-{issue.number}"
+  // LLL-437: the evidence is written first, in its own request, so it is on
+  // the issue when the server decides the close. It states what ran, so it
+  // stays when the close below is refused, and the refusal says so.
+  let recorded = match given {
+    Some(entry) => Some(writes.record_evidence(ctx, pb.Caller.Process, issue.id, entry).map_err(|e| e.with_message(f"{key}: recording the evidence failed, so the issue was not closed: {e.message}"))?),
+    None => None,
+  }
   let observed = claims.observed_id(ctx, issue.id)?
+  let overrides = if force { forced_overrides(ctx, issue) } else { [] }
   // The server decides what the close does to the claim (gopb
   // TransitionClaim), after the checks it alone makes.
   let effects = models.transition(models.Ask.Close { keep_claim: keep, force })
@@ -536,10 +551,14 @@ fn close_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError> 
       e.with_message(f"{key}: {e.message} - 'lll issue close {key} --force --reason \"why\"' closes it anyway, releasing that claim and commenting on the issue")
     } else if e.has_code(pb.ServerCode.OpenDescendants) {
       e.with_message(f"{key}: {e.message}; 'lll issue close {key} --force' closes only this issue and leaves its descendants unchanged")
+    } else if e.has_code(pb.ServerCode.OpenAsks) {
+      e.with_message(f"{key}: {strings.TrimSuffix(e.message, ".")}; {open_asks_hint(key, f"lll issue close {key}")}")
     } else { e.with_message(f"{key}: {e.message}") }
-  })?
+  }).map_err(|e| recorded.map_or(e, |stored| e.with_message(f"{e.message}\nevidence {stored.id} was recorded on {key} and stays; the issue was not closed")))?
   if p.given("--json") { return issue_after(ctx, key) }
   let mut out = output.line(f"Closed {key} ● done")
+  if let Some(stored) = recorded { out = out.line(f"Recorded evidence {stored.id}: exit {stored.exit_code}: {stored.command}") }
+  for line in overrides { out = out.line(line) }
   if result.claim_id != "" {
     let holder = display.byline(result.member_name, result.agent)
     if keep {
@@ -558,7 +577,8 @@ fn delete_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError>
   let p = input.parsed
   let id = p.first()
   // Deleting by inferred branch is too dangerous; the ID must be explicit.
-  if id == "" { return Err(flags.usage_error("usage: lll issue delete KEY-123 [--yes] [--force]")) }
+  if id == "" { return Err(flags.usage_error("usage: lll issue delete KEY-123 [--yes] [--force [--reason \"why\"]]")) }
+  let reason = strings.TrimSpace(forced_reason(p, p.given("--force"), "deleting an issue that has an open ask")?)
 
   let issue = records.fetch_issue(ctx, id)?
   let label = f"{issue.expand.team.key}-{issue.number}"
@@ -576,6 +596,16 @@ fn delete_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError>
       return Err(pb.fail(pb.ErrorKind.Refused, f"{label} is claimed by {holder}; 'lll issue delete {label} --force' releases the claim and deletes it"))
     }
   }
+  // LLL-856: the server refuses to delete an issue that has an open ask,
+  // because the question would go with it. --force --reason closes the ask
+  // unanswered in the delete. Checked here, before the claim is released,
+  // so a refusal leaves the claim alone; the server checks again.
+  let asks = issue.open_asks()
+  if !asks.is_empty() && reason == "" {
+    let questions = strings.Join(asks.map(|a| f"\"{a.question}\""), ", ")
+    let unless = if p.given("--force") { "forcing the delete over an open ask needs a reason; " } else { "" }
+    return Err(pb.fail(pb.ErrorKind.Refused, f"{label} has {asks.length()} open ask(s): {questions}; {unless}'lll issue answer {label} \"...\"' answers it; 'lll issue delete {label} --force --reason \"why\"' deletes it anyway, closing the ask unanswered"))
+  }
   if !p.given("--yes") && !confirmed(f"delete {label}?") {
     // D6: --force never skips the confirmation. A script that used it to
     // (before 1.0) is told which flag does.
@@ -589,10 +619,16 @@ fn delete_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError>
     let by = writes.ClaimAs { caller: pb.Caller.Process, agent, force: true, reason: "deleting the issue" }
     let _ = writes.release_claim(ctx, issue.id, h.id, by).map_err(|e| e.with_message(f"{label}: {e.message}"))?
   }
-  writes.delete_issue(ctx, issue.id).map_err(|e| {
+  let deleted = if asks.is_empty() { writes.delete_issue(ctx, issue.id) } else { writes.delete_issue_over_asks(ctx, issue.id, agent_label(ctx, p)?, reason) }
+  deleted.map_err(|e| {
     if held.is_some() { e.with_message(f"{e.message}\nthe claim on {label} was released, but the issue was not deleted") } else { e }
   })?
-  Ok(output.line(f"Deleted {label}"))
+  let mut out = output.line(f"Deleted {label}")
+  if !asks.is_empty() {
+    let questions = strings.Join(asks.map(|a| f"\"{a.question}\""), ", ")
+    out = out.line(f"Forced past {asks.length()} open ask(s), closed unanswered and deleted with the issue: {questions}")
+  }
+  Ok(out)
 }
 
 fn comment(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {

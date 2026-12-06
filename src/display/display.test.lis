@@ -167,3 +167,14 @@ fn member_name_says_hidden_for_an_id_the_server_would_not_expand() {
   assert member_name("m1", "", "none") == "hidden member"
   assert member_name("", "", "none") == "none"
 }
+
+/// LLL-837: an ask whose member was deleted names them as the ask stored
+/// it, never as an administrator; only an ask with no member and no stored
+/// name is a superuser's.
+#[test]
+fn an_ask_names_a_deleted_member_as_stored() {
+  assert ask_member("m1", "Alpha", "Alpha") == "Alpha"
+  assert ask_member("m1", "", "Alpha") == "hidden member"
+  assert ask_member("", "", "Alpha") == "Alpha (former member)"
+  assert ask_member("", "", "") == "an administrator"
+}

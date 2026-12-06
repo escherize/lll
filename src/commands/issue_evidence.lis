@@ -1,0 +1,251 @@
+import "go:os"
+import "go:path/filepath"
+import "go:strconv"
+import "go:strings"
+
+import "attachments"
+import "display"
+import "flags"
+import "models"
+import "output"
+import "pb"
+import "records"
+import "writes"
+
+// Evidence (LLL-437): `lll issue evidence` records one command that was run
+// for an issue, with its exit code and optionally one file it produced, and
+// lists what is recorded. `lll issue close --evidence` records one on the
+// way to done. A record states what ran; nothing here judges the exit code.
+
+/// The two flags that complete an evidence record, shared by `issue
+/// evidence --command` and `issue close --evidence`; `command_flag` is the
+/// one that names the command.
+fn evidence_detail_flags(command_flag: string) -> Slice<flags.Flag> {
+  [
+    flags.Flag {
+      name: "--exit-code",
+      value: true,
+      hint: "N",
+      help: f"with {command_flag}: the exit code the command returned; required, 0 is not assumed",
+      ..,
+    },
+    flags.Flag {
+      name: "--artifact",
+      value: true,
+      hint: "FILE",
+      help: f"with {command_flag}: one file the command produced (a log, a screenshot), stored\nwith the record; at most 20 MiB",
+      ..,
+    },
+  ]
+}
+
+fn issue_evidence_spec() -> Slice<flags.Flag> {
+  let command = flags.Flag {
+    name: "--command",
+    value: true,
+    hint: "\"CMD\"",
+    help: "the command that was run, as typed; records one evidence entry on the issue",
+    ..,
+  }
+  flags.with_team([command]
+    .append(evidence_detail_flags("--command")...)
+    .append([
+      flags.Flag {
+        name: "--download",
+        value: true,
+        hint: "ID",
+        help: "write the artifact of the evidence entry ID to stdout; redirect to a file",
+        ..,
+      },
+      flags.Flag {
+        name: "--json",
+        help: "print the recorded entry as JSON; without --command, the issue's evidence in the list envelope",
+        ..,
+      },
+      agent_flag(),
+    ]...))
+}
+
+fn issue_evidence_page() -> string {
+  let spec = issue_evidence_spec()
+  f"usage: {flags.usage("lll issue evidence", spec, "[KEY-123]")}{flags.section(spec)}
+
+An evidence entry is one command that was run for the issue: the command,
+the exit code it returned and, with --artifact, one file it produced. The
+server records who wrote it (the authenticated member and the agent label)
+and when, and an entry never changes afterwards: a second run is a second
+entry. A failing run is evidence too, so a nonzero --exit-code is recorded
+like any other.
+
+Without --command, 'lll issue evidence KEY' lists the issue's entries,
+oldest first. 'lll issue view KEY' shows them, and 'lll issue view KEY
+--json' carries them as 'evidence'. 'lll issue close KEY --evidence \"CMD\"
+--exit-code N' records one entry and closes the issue."
+}
+
+/// An evidence entry as --json prints it: the record's fields, with the name
+/// beside the member id and the timestamp in RFC3339. `artifact` is the
+/// stored file's name, "" when the entry has none.
+#[json]
+struct EvidenceJson {
+  id: string,
+  issue: models.IssueId,
+  command: string,
+  exit_code: int,
+  artifact: string,
+  member: models.MemberId,
+  member_name: string,
+  agent: string,
+  created: string,
+}
+
+fn evidence_json(e: models.Evidence) -> EvidenceJson {
+  EvidenceJson {
+    id: e.id,
+    issue: e.issue,
+    command: e.command,
+    exit_code: e.exit_code,
+    artifact: e.artifact,
+    member: e.member,
+    member_name: ask_json_name(e.member, e.expand.member.name, e.member_name),
+    agent: e.agent,
+    created: display.rfc3339(e.created),
+  }
+}
+
+/// Who recorded the entry, as a reader may see them: an entry with no member
+/// is a superuser's.
+fn evidence_recorder(e: models.Evidence) -> string {
+  display.byline(
+    display.ask_member(e.member, e.expand.member.name, e.member_name),
+    e.agent,
+  )
+}
+
+/// One entry on one line: the exit code first, because it is what a reader
+/// scans for. `when` is the entry's time as the caller wants it shown.
+fn evidence_line(e: models.Evidence, when: string) -> string {
+  let artifact = if e.artifact == "" { "" } else { f" [artifact {e.artifact}]" }
+  f"{e.id} exit {e.exit_code}: {e.command}{artifact} (by {evidence_recorder(e)}, {when})"
+}
+
+/// The evidence the flags name, read and checked before any request is
+/// made. None when `command_flag` is absent; the flags that only complete an
+/// entry are refused without it.
+fn evidence_given(
+  p: flags.Parsed,
+  command_flag: string,
+  agent: string,
+) -> Result<Option<writes.EvidenceInput>, pb.CliError> {
+  if !p.given(command_flag) {
+    if p.given("--exit-code") || p.given("--artifact") {
+      return Err(flags.usage_error(
+        f"--exit-code and --artifact describe an evidence entry; name the command that ran with {command_flag}",
+      ))
+    }
+    return Ok(None)
+  }
+  let command = strings.TrimSpace(p.one(command_flag))
+  if command == "" {
+    return Err(flags.usage_error(
+      f"{command_flag} needs the command that was run",
+    ))
+  }
+  if !p.given("--exit-code") {
+    return Err(flags.usage_error(
+      f"{command_flag} needs --exit-code N: the exit code the command returned (0 is not assumed)",
+    ))
+  }
+  let Ok(exit_code) = strconv.Atoi(strings.TrimSpace(p.one("--exit-code"))) else {
+    return Err(flags.usage_error(
+      f"--exit-code must be an integer, got '{p.one("--exit-code")}'",
+    ))
+  }
+  let artifact = if p.given("--artifact") {
+    Some(read_artifact(p.one("--artifact"))?)
+  } else {
+    None
+  }
+  Ok(Some(writes.EvidenceInput { command, exit_code, artifact, agent }))
+}
+
+fn read_artifact(path: string) -> Result<writes.Artifact, pb.CliError> {
+  let file = match os.Open(path) {
+    Ok(file) => file,
+    Err(e) => return Err(pb.failed(f"opening artifact: {e}")),
+  }
+  defer file.Close()
+  let data = attachments.read_upload(file)?
+  // The server's limit, checked here so a larger file is not sent at all.
+  if data.length() > 20 * 1024 * 1024 {
+    return Err(pb.failed(
+      f"artifact {filepath.Base(path)} is larger than 20 MiB",
+    ))
+  }
+  Ok(writes.Artifact { name: filepath.Base(path), data })
+}
+
+fn evidence(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
+  let ctx = input.ctx
+  let usage = input.usage
+  let p = input.parsed
+  let recording = p.given("--command")
+  if recording && p.given("--download") {
+    return Err(flags.usage_error(
+      f"--download reads an entry and --command records one; use one at a time\nusage: {usage}",
+    ))
+  }
+  let agent = if recording { agent_label(ctx, p)? } else { "" }
+  let given = evidence_given(p, "--command", agent)?
+  let resolved = resolve_id(ctx, p.first(), usage)?
+  let issue = records.fetch_issue(ctx, resolved)?
+  let key = f"{issue.expand.team.key}-{issue.number}"
+
+  if let Some(entry) = given {
+    let stored = writes
+      .record_evidence(ctx, pb.Caller.Process, issue.id, entry)
+      .map_err(|e| e.with_message(f"{key}: {e.message}"))?
+    if p.given("--json") {
+      return json_value(
+        evidence_json(records.fetch_evidence_record(ctx, stored.id)?),
+        "evidence",
+      )
+    }
+    let who = records.find_actor(ctx)?.map_or("an administrator", |a| a.name)
+    return Ok(output.line(
+      f"Recorded evidence {stored.id} on {key} as {display.byline(who, agent)}: exit {stored.exit_code}: {stored.command}",
+    ))
+  }
+
+  let entries = records.fetch_evidence(ctx, issue.id)?
+  if p.given("--download") {
+    let Some(entry) = entries.find(|e| e.id == p.one("--download")) else {
+      return Err(pb.fail(
+        pb.ErrorKind.NotFound,
+        f"no evidence {p.one("--download")} on {key}; 'lll issue evidence {key}' lists them",
+      ))
+    }
+    if entry.artifact == "" {
+      return Err(pb.fail(
+        pb.ErrorKind.NotFound,
+        f"evidence {entry.id} on {key} has no artifact",
+      ))
+    }
+    return Ok(output.text(
+      attachments.read_stored(ctx, "evidence", entry.id, entry.artifact)?,
+    ))
+  }
+  if p.given("--json") {
+    return list_json(
+      entries.map(evidence_json),
+      whole_list(entries.length()),
+      "evidence",
+    )
+  }
+  if entries.is_empty() { return Ok(empty_list("evidence")) }
+  let mut out = output.none()
+  for e in entries {
+    out = out.line(evidence_line(e, display.relative(e.created)))
+  }
+  Ok(out)
+}

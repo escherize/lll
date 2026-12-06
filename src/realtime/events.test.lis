@@ -34,3 +34,12 @@ fn a_payload_that_does_not_decode_says_so() {
   assert odd.action == Action.Other("archive")
   assert odd.action.wire() == "archive"
 }
+
+/// LLL-837: an ask event names its issue, so the board can refresh the card
+/// and the page it belongs to.
+#[test]
+fn an_ask_event_carries_its_issue() {
+  let ev = decode("asks", "{\"action\":\"update\",\"record\":{\"id\":\"a1\",\"issue\":\"i3\",\"status\":\"answered\"}}")
+  let Change.Ask(ask) = ev.change else { panic("not an ask") }
+  assert ask.issue == "i3" && !ask.is_open() && ev.action == Action.Update
+}

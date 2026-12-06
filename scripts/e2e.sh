@@ -73,6 +73,11 @@ skill_list=$(cd "$DATA_DIR" && "$LIN" skill list)
 assert_contains "$skill_list" "software-factory" "skill list works outside the checkout"
 skill_body=$(cd "$DATA_DIR" && "$LIN" skill get software-factory)
 assert_contains "$skill_body" "# How work moves through a repo tracked on lll" "skill get reads the embedded body"
+# The recipes ship too (LLL-847): a doc a person had to find and paste.
+assert_contains "$skill_list" "recipe-matt-pocock-skills" "skill list shows the Matt Pocock recipe"
+assert_contains "$skill_list" "recipe-pstack" "skill list shows the pstack recipe"
+assert_contains "$(cd "$DATA_DIR" && "$LIN" skill get recipe-matt-pocock-skills)" "# Use lll as the tracker for Matt Pocock's skills" "skill get prints the Matt Pocock recipe"
+assert_contains "$(cd "$DATA_DIR" && "$LIN" skill get recipe-pstack)" "# Use lll as the record for a pstack run" "skill get prints the pstack recipe"
 if skill_extra=$(cd "$DATA_DIR" && "$LIN" skill list software-factory 2>&1); then
   fail "skill list silently ignored an extra argument"
 fi
@@ -495,6 +500,36 @@ assert_contains "$out" "team ENG already exists" "attach reuses an existing team
 # And that one committed line is the whole attachment: no url, no me needed.
 out=$(cd "$ATTACH/sub" && env -u LLL_TEAM LLL_URL=$URL HOME="$SET_HOME" "$LLL_ABS" issue list)
 assert_contains "$out" "ENG-1" "an attached repo is scoped from its committed file"
+# --- setup: the skills and the pointer where each harness reads them (LLL-846) ---
+# In the repo attach just wrote, from a subdirectory: the files go at the repo
+# root. LLL_URL names a closed port, because setup reads only the binary.
+printf '# House rules\n\nNever push to main.\n' > "$ATTACH/AGENTS.md"
+for harness in claude codex; do
+  case $harness in
+    claude) skills_dir=.claude/skills; pointer=CLAUDE.md ;;
+    codex) skills_dir=.agents/skills; pointer=AGENTS.md ;;
+  esac
+  out=$(cd "$ATTACH/sub" && LLL_URL=http://127.0.0.1:1 HOME="$SET_HOME" "$LLL_ABS" setup $harness)
+  assert_contains "$out" "wrote " "setup $harness says what it wrote"
+  assert_contains "$out" "lllattachdemo/$pointer" "setup $harness names the instructions file at the repo root"
+  for name in $("$LLL_ABS" skill list | cut -f1); do
+    [ "$(cat "$ATTACH/$skills_dir/$name/SKILL.md")" = "$("$LLL_ABS" skill get "$name")" ] \
+      || fail "setup $harness: $skills_dir/$name/SKILL.md is not the shipped skill"
+    assert_contains "$out" "lllattachdemo/$skills_dir/$name/SKILL.md" "setup $harness names the $name skill it wrote"
+  done
+  grep -q "($skills_dir/lll/SKILL.md)" "$ATTACH/$pointer" \
+    || fail "setup $harness: $pointer does not point at the lll skill"
+  before=$(cd "$ATTACH" && find . -path ./.git -prune -o -type f -exec cksum {} + | sort)
+  out=$(cd "$ATTACH/sub" && LLL_URL=http://127.0.0.1:1 HOME="$SET_HOME" "$LLL_ABS" setup $harness)
+  assert_contains "$out" "nothing to change" "a second setup $harness says nothing changed"
+  assert_not_contains "$out" "wrote " "a second setup $harness writes nothing"
+  after=$(cd "$ATTACH" && find . -path ./.git -prune -o -type f -exec cksum {} + | sort)
+  [ "$before" = "$after" ] || fail "a second setup $harness changed a file"
+done
+# The instructions the repo already had are still there, above the block.
+[ "$(head -3 "$ATTACH/AGENTS.md")" = "$(printf '# House rules\n\nNever push to main.')" ] \
+  || fail "setup codex changed text outside its block: $(head -5 "$ATTACH/AGENTS.md")"
+[ ! -e "$ATTACH/sub/AGENTS.md" ] || fail "setup wrote into the subdirectory, not the repo root"
 # --- attach outside a repo: plain directories attach too (TASK-212) ---
 # Its own subtree, never $DATA_DIR: a .lll.toml at the top would be inherited
 # by every later assertion run from $WORK, which sits under it.
@@ -1437,6 +1472,50 @@ rc=$?
 set -e
 [ "$rc" -ne 0 ] || fail "--until with --timeout: expected nonzero exit"
 assert_contains "$out" "no comment containing 'never-coming'" "--timeout names what did not arrive"
+# --- issue watch --until --after: the form that can be looped (LLL-796) ---
+# Without --after the earliest match comes back every time. --after names the
+# comment just handled, so only later comments can end the wait.
+watch_id() { printf '%s' "$1" | tail -n 1 | jq -r '.record.id'; }
+out=$(LLL_URL=$URL "$LIN" issue watch "$WKEY" --until "t9-" --json 2>/dev/null)
+first_id=$(watch_id "$out")
+[ -n "$first_id" ] && [ "$first_id" != null ] || fail "--until --json: the match carries no record id: $out"
+out=$(LLL_URL=$URL "$LIN" issue watch "$WKEY" --until "t9-" --json 2>/dev/null)
+[ "$(watch_id "$out")" = "$first_id" ] || fail "--until without --after: expected the earliest match again"
+set +e
+out=$(LLL_URL=$URL "$LIN" issue watch "$WKEY" --until "t9-" --after "$first_id" --timeout 1 2>&1)
+rc=$?
+set -e
+[ "$rc" -ne 0 ] || fail "--after the only match: expected the wait to time out, got: $out"
+assert_contains "$out" "no comment containing 't9-'" "--after skips the comment it names"
+assert_not_contains "$out" "already there" "--after does not report the handled comment as existing"
+# A request written between two runs is already there for the second run.
+LLL_URL=$URL LLL_TOKEN="$CAROL_TOK" LLL_ME=carol "$LIN" issue comment "$WKEY" -b "t9-second: one more" >/dev/null
+out=$(LLL_URL=$URL "$LIN" issue watch "$WKEY" --until "t9-" --after "$first_id" --json --timeout 30 2>/dev/null)
+second_id=$(watch_id "$out")
+[ "$second_id" != "$first_id" ] || fail "--after returned the comment it names"
+assert_contains "$(printf '%s' "$out" | tail -n 1)" "t9-second: one more" "--after matches a later existing comment at once"
+assert_contains "$(printf '%s' "$out" | tail -n 1)" '"action":"snapshot"' "an existing match after the cursor is a snapshot"
+out=$(LLL_URL=$URL "$LIN" issue watch "$WKEY" --until "t9-" --after "$first_id")
+assert_contains "$out" "already there: #" "--after reports a later existing match in text too"
+assert_contains "$out" "t9-second: one more" "--after text output names the later comment"
+# And one written during the wait arrives live.
+WATCH_AFTER="$DATA_DIR/watch_after.txt"
+(LLL_URL=$URL "$LIN" issue watch "$WKEY" --until "t9-" --after "$second_id" --timeout 30 > "$WATCH_AFTER" 2>&1; echo "rc=$?" >> "$WATCH_AFTER") &
+wait_for_line "$WATCH_AFTER" "Watching $WKEY until" "--after header"
+LLL_URL=$URL LLL_TOKEN="$CAROL_TOK" LLL_ME=carol "$LIN" issue comment "$WKEY" -b "t9-third: live" >/dev/null
+wait_for_line "$WATCH_AFTER" "rc=0" "--after exits 0 once a later comment arrives" 100
+assert_contains "$(cat "$WATCH_AFTER")" "comment by carol: t9-third: live" "--after printed the live comment it waited for"
+set +e
+out=$(LLL_URL=$URL "$LIN" issue watch "$WKEY" --until "t9-" --after nosuchcomment0 2>&1); rc=$?
+set -e
+[ "$rc" -eq 3 ] || fail "--after an unknown comment: expected exit 3, got $rc: $out"
+assert_contains "$out" "no comment nosuchcomment0 on $WKEY" "--after names the comment it could not find"
+set +e
+out=$(LLL_URL=$URL "$LIN" issue watch "$WKEY" --after "$first_id" 2>&1); rc=$?
+set -e
+[ "$rc" -eq 2 ] || fail "--after without --until: expected a usage error (2), got $rc: $out"
+assert_contains "$out" "--after only means something with --until" "--after without --until says why"
+
 # A notice (LLL-683): stderr, so a script reading the listing gets the listing.
 out=$(LLL_URL=$URL "$LIN" issue comment "$WKEY" 2>&1 >/dev/null)
 assert_contains "$out" "lll issue watch $WKEY --until TEXT" "a comment listing points at watch --until on stderr"
@@ -1615,7 +1694,7 @@ PY
 "$LIN" completions bash > "$DATA_DIR/comp.bash"
 bash -n "$DATA_DIR/comp.bash" || fail "bash completions do not parse"
 out=$(cat "$DATA_DIR/comp.bash")
-assert_contains "$out" "create new list next view show update edit close start claim release delete comment watch url id title branch-name pr ref link unlink" "bash completions list issue verbs"
+assert_contains "$out" "create new list next view show update edit close start claim release delete comment ask answer evidence watch url id title branch-name pr ref link unlink" "bash completions list issue verbs"
 assert_contains "$out" "--limit" "bash completions know --limit"
 assert_contains "$out" "complete -F _lll lll" "bash completions register"
 "$LIN" completions zsh > "$DATA_DIR/comp.zsh"
@@ -2507,6 +2586,9 @@ python3 "$REPO_ROOT"/scripts/test_pr_body.py "$LLL_ABS" "$URL"
 python3 "$REPO_ROOT"/scripts/test_issue_table.py "$LLL_ABS" "$URL"
 python3 "$REPO_ROOT"/scripts/test_issue_project.py "$LLL_ABS" "$URL"
 python3 "$REPO_ROOT"/scripts/test_issue_next_filters.py "$LLL_ABS" "$URL"
+python3 "$REPO_ROOT"/scripts/test_issue_next_wait.py "$LLL_ABS" "$URL"
+python3 "$REPO_ROOT"/scripts/test_asks.py "$LLL_ABS" "$URL"
+python3 "$REPO_ROOT"/scripts/test_evidence.py "$LLL_ABS" "$URL"
 python3 "$REPO_ROOT"/scripts/test_end_of_options.py "$LLL_ABS" "$URL"
 # Scripts used to parse the "Created KEY-N" sentence for the key; --json
 # hands them the record itself instead — same shape as `view --json`.
@@ -2526,7 +2608,10 @@ vid=$(env $E "$LIN" issue view "$cj_key" --json | jq -r .id)
 out=$(env $E "$LIN" issue view "$key" --raw)
 assert_contains "$out" "# $key: From stdin" "--raw prints a markdown heading"
 assert_contains "$out" "literal again" "--raw prints the description verbatim"
-printf '%s' "$out" | grep -qF "Assignee" && fail "--raw should not print the property table"
+# A list, not the aligned property table (task-36), but every field (LLL-835).
+printf '%s' "$out" | grep -qF "Assignee:  " && fail "--raw should not print the aligned property table"
+assert_contains "$out" "- **State:** " "--raw lists the state"
+assert_contains "$out" "- **Assignee:** " "--raw lists the assignee"
 
 # a pasted board URL is accepted anywhere the key is
 assert_contains "$(env $E "$LIN" issue title "http://127.0.0.1:8100/issue/$key")" "From stdin" \
@@ -3210,7 +3295,41 @@ assert_contains "$out" "reserved" "the server refuses a person member with the b
 # token, which used to make this bot ownerless.
 bot_out=$(env LLL_ADMIN_EMAIL=admin@local.dev LLL_ADMIN_PASSWORD=admin-local-123 LLL_TOKEN="$BRYAN_TOK" \
   HOME="$E2E_HOME" LLL_URL=$URL \
-  "$LIN" bot create bot-owned --env --duration 3600) || fail "member-token lll bot exited nonzero: $bot_out"
+  "$LIN" bot create bot-owned --env --duration 3600 2> "$DATA_DIR/bot-owned.err") || fail "member-token lll bot exited nonzero: $bot_out"
+# --env prints the two export lines and nothing else on either stream (the
+# CLI contract), so the LLL-554 notice stays out of it.
+[ ! -s "$DATA_DIR/bot-owned.err" ] || fail "bot create --env wrote to stderr: $(cat "$DATA_DIR/bot-owned.err")"
+[ "$(printf '%s\n' "$bot_out" | grep -c '^export ')" = 2 ] || fail "bot create --env stdout is not the two export lines: $bot_out"
+# Fleet case 09 (LLL-554): an admin pair inherited from another server is
+# wrong here. The member token still creates an owned bot, nothing tries the
+# superuser login, and the prompt format names the ignored pair on stderr
+# without its values.
+out=$(env LLL_ADMIN_EMAIL=stray@elsewhere.invalid LLL_ADMIN_PASSWORD=not-this-server LLL_TOKEN="$BRYAN_TOK" \
+  HOME="$E2E_HOME" LLL_URL=$URL \
+  "$LIN" bot create bot-stray-env --team ENG --duration 3600 2> "$DATA_DIR/bot-stray.err") \
+  || fail "bot create failed beside a stray admin environment: $(cat "$DATA_DIR/bot-stray.err")"
+ignored=$(cat "$DATA_DIR/bot-stray.err")
+assert_not_contains "$ignored" "authenticating as the superuser" "a stray admin environment is never sent"
+assert_contains "$ignored" "LLL_ADMIN_EMAIL/LLL_ADMIN_PASSWORD are set but were not used" "bot create says the admin environment was ignored"
+assert_contains "$ignored" "--admin-email and --admin-password" "and names the flags that use it deliberately"
+assert_not_contains "$ignored" "not-this-server" "the notice prints no admin password"
+assert_not_contains "$ignored" "stray@elsewhere.invalid" "the notice prints no admin email"
+assert_not_contains "$out" "were not used" "the notice stays off stdout"
+assert_contains "$out" "owned by bryan" "the stray admin environment leaves the member as owner"
+# Explicit flags are the one way to act as the administrator over a
+# configured member token: the bot is ownerless and no notice prints.
+out=$(env LLL_ADMIN_EMAIL=stray@elsewhere.invalid LLL_ADMIN_PASSWORD=not-this-server LLL_TOKEN="$BRYAN_TOK" \
+  HOME="$E2E_HOME" LLL_URL=$URL \
+  "$LIN" bot create bot-flag-admin --team ENG --admin-email admin@local.dev --admin-password admin-local-123 --duration 3600 2>&1) \
+  || fail "bot create with explicit admin flags failed beside a member token: $out"
+assert_contains "$out" "no owner (administrator credentials created it)" "explicit admin flags outrank the member token"
+assert_not_contains "$out" "were not used" "explicit admin flags print no ignored-environment notice"
+# The admin pair alone, with no token configured, still acts as the
+# administrator, without the notice.
+out=$(env -u LLL_TOKEN HOME="$DATA_DIR/no-token-home" LLL_URL=$URL LLL_ADMIN_EMAIL=admin@local.dev LLL_ADMIN_PASSWORD=admin-local-123 \
+  "$LIN" bot create bot-env-admin --team ENG --duration 3600 2>&1) || fail "bot create with only the admin environment failed: $out"
+assert_contains "$out" "no owner (administrator credentials created it)" "the admin environment acts when no token is configured"
+assert_not_contains "$out" "were not used" "an admin environment that was used prints no notice"
 
 # A bot member cannot authenticate interactively, whatever password is typed.
 out=$(env -u LLL_TOKEN HOME="$E2E_HOME" LLL_URL=$URL \
@@ -3230,6 +3349,10 @@ OWNED=$(curl -s -G -H "Authorization: Bearer $(printf '%s' "$SU_AUTH" | jq -r '.
   --data-urlencode "filter=name='bot-owned'")
 assert_contains "$OWNED" '"kind":"bot"' "the created record is bot kind"
 assert_contains "$OWNED" "\"owner\":\"$BRYAN_ID\"" "the owner relation points at the creating member"
+STRAY=$(curl -s -G -H "Authorization: Bearer $(printf '%s' "$SU_AUTH" | jq -r '.token')" \
+  "$URL/api/collections/members/records" \
+  --data-urlencode "filter=name='bot-stray-env'")
+assert_contains "$STRAY" "\"owner\":\"$BRYAN_ID\"" "a stray admin environment leaves the bot owned by the member"
 
 # Rotation re-mints and strands the old token at its next request.
 bot_out=$(env -u LLL_TOKEN HOME="$E2E_HOME" LLL_URL=$URL \

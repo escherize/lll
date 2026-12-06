@@ -2,6 +2,7 @@ import "go:encoding/json"
 import "go:io"
 import "go:net/http"
 import "go:time"
+import "pb"
 
 #[json]
 struct BoardDiscovery {
@@ -35,3 +36,18 @@ fn discover_board_url(base: string) -> Option<string> {
   discovered_board_url(base, bytes as string)
 }
 
+
+/// The board base for a link to an issue page. Such a link carries no board
+/// token, so when nothing configures web_url it follows the server's own
+/// advertisement, as invites do (LLL-827): an agent configured only by
+/// LLL_URL and LLL_TOKEN otherwise had no address for 'issue pr' to link.
+/// A configured web_url keeps precedence. 'lll board' does not use this: its
+/// link carries the board token, and web_base guards where that may go.
+fn issue_link_base(ctx: pb.Client) -> Result<string, pb.CliError> {
+  let (cfg, _) = ctx.settings.traced().map_err(pb.failed)?
+  let home = ctx.settings.load_home().map_err(pb.failed)?
+  if cfg.web_url == "" && home.web_url == "" {
+    if let Some(found) = discover_board_url(ctx.url()?) { return Ok(found) }
+  }
+  web_base(ctx)
+}

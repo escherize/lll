@@ -1,0 +1,145 @@
+import "flags"
+import "models"
+import "pb"
+import "writes"
+
+/// What `lll issue evidence DEMO-1 ARGS` records, under agent label wt-a.
+fn evidence_from(
+  args: Slice<string>,
+) -> Result<Option<writes.EvidenceInput>, pb.CliError> {
+  let argv = ["lll", "issue", "evidence", "DEMO-1"].append(args...)
+  let p = flags.parse(issue_evidence_spec(), argv, 3, true, "")?
+  evidence_given(p, "--command", "wt-a")
+}
+
+/// LLL-437: the flags name a whole entry or none. An exit code is never
+/// assumed, and the flags that only complete an entry need the command.
+#[test]
+fn evidence_flags_name_a_whole_entry_or_none() {
+  let assert Ok(None) = evidence_from([])
+  let assert Ok(Some(entry)) = evidence_from([
+    "--command",
+    " mise run test ",
+    "--exit-code",
+    "0",
+  ])
+  assert entry.command == "mise run test" && entry.exit_code == 0
+  assert entry.agent == "wt-a" && entry.artifact.is_none()
+  let assert Ok(Some(failed)) = evidence_from([
+    "--command",
+    "false",
+    "--exit-code",
+    "1",
+  ])
+  assert failed.exit_code == 1
+
+  let assert Err(no_code) = evidence_from(["--command", "mise run test"])
+  assert no_code.message.contains("--exit-code N")
+  assert no_code.message.contains("0 is not assumed")
+  let assert Err(words) = evidence_from([
+    "--command",
+    "true",
+    "--exit-code",
+    "ok",
+  ])
+  assert words.message.contains("must be an integer")
+  let assert Err(blank) = evidence_from(["--command", "  ", "--exit-code", "0"])
+  assert blank.message.contains("needs the command")
+  let assert Err(orphan) = evidence_from(["--exit-code", "0"])
+  assert orphan.message.contains("name the command that ran with --command")
+  let assert Err(missing) = evidence_from([
+    "--command",
+    "true",
+    "--exit-code",
+    "0",
+    "--artifact",
+    "/nonexistent/lll-437.log",
+  ])
+  assert missing.message.contains("opening artifact")
+}
+
+/// `issue close` takes the same entry under --evidence.
+#[test]
+fn close_takes_evidence_flags() {
+  let argv = [
+    "lll",
+    "issue",
+    "close",
+    "DEMO-1",
+    "--evidence",
+    "mise run gate",
+    "--exit-code",
+    "0",
+  ]
+  let assert Ok(p) = flags.parse(issue_close_spec(), argv, 3, true, "")
+  let assert Ok(Some(entry)) = evidence_given(p, "--evidence", "")
+  assert entry.command == "mise run gate" && entry.exit_code == 0
+  let assert Ok(bare) = flags.parse(
+    issue_close_spec(),
+    ["lll", "issue", "close", "DEMO-1"],
+    3,
+    true,
+    "",
+  )
+  let assert Ok(None) = evidence_given(bare, "--evidence", "")
+}
+
+fn sample_evidence() -> models.Evidence {
+  models.Evidence {
+    id: "e1",
+    issue: "i1",
+    command: "mise run test",
+    exit_code: 2,
+    artifact: "test_abc.log",
+    member: "m1",
+    member_name: "Alpha",
+    agent: "wt-a",
+    created: "2026-11-30 03:00:00.000Z",
+    expand: models.EvidenceExpand {
+      member: models.Member { name: "Alpha", .. },
+    },
+  }
+}
+
+/// An entry reads on one line, exit code first; --json names the member and
+/// prints the timestamp in RFC3339.
+#[test]
+fn an_evidence_entry_reads_as_what_ran_and_who_recorded_it() {
+  let e = sample_evidence()
+  assert evidence_line(e, "just now") ==
+  "e1 exit 2: mise run test [artifact test_abc.log] (by Alpha (agent wt-a), just now)"
+  let shown = evidence_json(e)
+  assert shown.exit_code == 2 && shown.member_name == "Alpha"
+  assert shown.artifact == "test_abc.log"
+  assert shown.created == "2026-11-30T03:00:00.000Z"
+
+  // A member deleted since is named as stored; a superuser names no member.
+  let former = models.Evidence {
+    id: "e2",
+    command: "true",
+    member_name: "Beta",
+    ..,
+  }
+  assert evidence_line(former, "1m ago") ==
+  "e2 exit 0: true (by Beta (former member), 1m ago)"
+  let admin = models.Evidence { id: "e3", command: "true", .. }
+  assert evidence_line(admin, "1m ago") ==
+  "e3 exit 0: true (by an administrator, 1m ago)"
+  assert evidence_json(admin).member_name == ""
+}
+
+/// `issue view --json` carries every entry as `evidence`: an array whether
+/// or not there are any.
+#[test]
+fn view_json_carries_the_issues_evidence() {
+  let assert Ok(empty) = issue_view_json("{\"id\":\"i1\"}", [], None, [], [])
+  assert empty.contains("\"evidence\":[]")
+  let record = "{\"id\":\"i1\",\"number\":12,\"expand\":{\"team\":{\"key\":\"ENG\"},\"evidence_via_issue\":[{\"id\":\"e1\",\"issue\":\"i1\",\"command\":\"mise run test\",\"exit_code\":0,\"member\":\"m1\",\"created\":\"2026-11-30 03:00:00.000Z\",\"expand\":{\"member\":{\"name\":\"Alpha\"}}},{\"id\":\"e2\",\"issue\":\"i1\",\"command\":\"mise run gate\",\"exit_code\":1,\"artifact\":\"gate_x.log\"}]}}"
+  let assert Ok(out) = issue_view_json(record, [], None, [], [])
+  assert out.contains(
+    "\"evidence\":[{\"id\":\"e1\",\"issue\":\"i1\",\"command\":\"mise run test\",\"exit_code\":0,\"artifact\":\"\",\"member\":\"m1\",\"member_name\":\"Alpha\",\"agent\":\"\",\"created\":\"2026-11-30T03:00:00.000Z\"}",
+  )
+  assert out.contains(
+    "\"command\":\"mise run gate\",\"exit_code\":1,\"artifact\":\"gate_x.log\"",
+  )
+}

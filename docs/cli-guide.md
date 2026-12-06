@@ -46,6 +46,58 @@ lll watch --state in-review   # live NDJSON-able event stream for a query
 lll issue watch APP-2        # one issue + its comments, until Ctrl-C
 ```
 
+## Ask a person a question
+
+An agent that needs a decision opens an ask on the issue instead of guessing.
+The issue needs a human until someone answers:
+
+```sh
+lll issue ask APP-1 "Ship behind a flag, or wait for the migration?"
+lll issue list --needs-human          # every issue with an open ask
+lll issue answer APP-1 "Ship behind the flag"   # closes the ask and stores the answer
+lll issue ask APP-1                   # the issue's asks, with their answers
+```
+
+`lll issue ask APP-1 "question" --wait 1h` blocks until the ask is answered
+and prints the answer alone on stdout; it exits 5 if the hour passes first.
+The board shows a "Needs human" badge on the card and an answer form on the
+issue page. The session that asked cannot answer its own ask: another
+member answers, or the same member under a different agent label.
+
+An issue with an open ask cannot move to done or cancelled: answer it, or
+pass `--force --reason "why"` to `lll issue close` or
+`lll issue update --state`, which closes the ask unanswered and comments.
+`--force` without `--reason` is refused there. The command prints what it
+forced past: open asks, open descendants, or both.
+
+Deleting an issue with an open ask is refused the same way.
+`lll issue delete APP-1 --force --reason "why"` deletes it anyway and closes
+the ask unanswered first, so the audit log (`lll activity`) keeps the ask
+closing and the delete. The reason is required and not stored: a comment
+would be deleted with the issue.
+
+## Record what you ran
+
+An evidence entry is one command that was run for an issue: the command, the
+exit code it returned and, optionally, one file it produced.
+
+```sh
+lll issue evidence APP-1 --command "make test" --exit-code 0 --artifact test.log
+lll issue evidence APP-1                      # the issue's entries, oldest first
+lll issue evidence APP-1 --download ID > test.log
+lll issue close APP-1 --evidence "make test" --exit-code 0   # record one, then close
+```
+
+`--exit-code` is required with `--command`: lll does not run the command, and
+does not assume it passed. A failing run is recorded like a passing one. The
+server stores who recorded the entry (the member of the token, and the agent
+label) and when. An entry cannot be edited or deleted by a member; a second
+run is a second entry. `lll issue view APP-1` lists the entries, and
+`lll issue view APP-1 --json` carries them as `evidence`.
+
+`lll issue close` without `--evidence` closes as before. If the close is
+refused after the entry was written, the entry stays and the refusal says so.
+
 ## Break work into subtasks
 
 An issue can have one parent and children of its own. For example:
@@ -171,10 +223,33 @@ own. The command prints a prompt containing the server, identity and token
 for your agent. Treat that prompt as a credential. Creating a bot with an
 existing name is refused; `lll bot rotate NAME` replaces a token.
 
+`lll bot create` and `lll bot rotate` use your configured token. An
+`LLL_ADMIN_EMAIL`/`LLL_ADMIN_PASSWORD` pair in the environment is read only
+when no token is configured. Beside a token the pair is ignored, and the
+command prints a notice on stderr that says so; `--env` and `--json` print
+no notices. To act as the administrator
+while a token is configured, pass `--admin-email` and `--admin-password`.
+
 An agent can read the working conventions with `lll skill get lll`. They
 cover claiming an issue before work, leaving findings and decisions, and
-closing with evidence. The [CLI contract](cli-contract.md) describes the
-stable command names, exit codes and JSON fields for automation.
+recording evidence before closing.
+
+To install the conventions where an agent harness loads them, run one of these
+in the repository:
+
+```sh
+lll setup claude   # .claude/skills/ and a block in CLAUDE.md
+lll setup codex    # .agents/skills/ and a block in AGENTS.md
+```
+
+Each writes every skill from `lll skill list`, and a short block in the
+instructions file that names the skill to read first. It prints one line per
+file, and a second run changes nothing. It changes only the block between its
+own markers in the instructions file, and it keeps a skill file that already
+exists with other content. Commit the files so every clone has them.
+
+The [CLI contract](cli-contract.md) describes the stable command names, exit
+codes and JSON fields for automation.
 
 ## Delete a disposable project
 
@@ -187,9 +262,9 @@ lll project delete NAME --cascade --if-preview REVISION --yes --json
 ```
 
 Use the preview's `revision` in the second command. A changed issue, comment or
-reference invalidates it. Execution is atomic and refuses claims or external
-references (including children, blockers, linked docs and webhook filters);
-release or detach those first. Preview performs no writes and works for
+reference invalidates it. Execution is atomic and refuses claims, open asks
+or external references (including children, blockers, linked docs and webhook
+filters); release, answer or detach those first. Preview performs no writes and works for
 read-only members who can see the project. Without `--if-preview`, execution
 still checks its fresh preview again inside the delete transaction. Terminal
 confirmation goes to stderr; scripts do not prompt. Older servers refuse the

@@ -1,0 +1,77 @@
+import "go:bytes"
+import "go:encoding/json"
+import "go:mime/multipart"
+import "go:net/url"
+import "go:strconv"
+
+import "models"
+import "pb"
+
+// The evidence route (gopb evidence.go, LLL-437). The server owns the write:
+// it names the member from the token and never changes a record afterwards.
+// This only names the request.
+
+/// A file stored with an evidence record: the name it is uploaded under and
+/// its bytes.
+pub struct Artifact {
+  pub name: string,
+  pub data: Slice<byte>,
+}
+
+/// One command that was run: what it was and the exit code it returned.
+/// `exit_code` has no default; the caller states it.
+pub struct EvidenceInput {
+  pub command: string,
+  pub exit_code: int,
+  pub artifact: Option<Artifact>,
+  pub agent: string,
+}
+
+/// Record evidence on the issue as `caller`. The answer is the record as
+/// stored, without the expanded member.
+pub fn record_evidence(
+  ctx: pb.Client,
+  caller: pb.Caller,
+  issue_id: models.IssueId,
+  input: EvidenceInput,
+) -> Result<models.Evidence, pb.CliError> {
+  let mut buffer = bytes.Buffer { .. }
+  let mut writer = multipart.NewWriter(&buffer)
+  let encoding = |e: error| pb.failed(f"encoding evidence: {e}")
+  writer.WriteField("command", input.command).map_err(encoding)?
+  writer
+    .WriteField("exit_code", strconv.Itoa(input.exit_code))
+    .map_err(encoding)?
+  writer.WriteField("agent", input.agent).map_err(encoding)?
+  if let Some(file) = input.artifact {
+    let part = writer.CreateFormFile("artifact", file.name).map_err(encoding)?
+    let Partial.Ok(_) = part.Write(file.data) else {
+      return Err(pb.failed("encoding evidence artifact bytes failed"))
+    }
+  }
+  writer.Close().map_err(encoding)?
+  // The caller has read the issue, so a 404 here is a server without the
+  // route, as for the claim routes (claims.lis).
+  let response = ctx
+    .upload_as(
+      caller,
+      "POST",
+      f"/api/lll/issues/{url.PathEscape(issue_id.string())}/evidence",
+      buffer.String(),
+      writer.FormDataContentType(),
+    )
+    .map_err(|e| {
+      if e.status == 404 {
+        pb.failed(
+          "server does not support evidence; update the server before recording evidence; nothing was written",
+        )
+      } else {
+        e
+      }
+    })?
+  let mut evidence = models.Evidence { .. }
+  json
+    .Unmarshal(response.bytes(), &evidence)
+    .map_err(|e| pb.failed(f"decoding evidence response: {e}"))?
+  Ok(evidence)
+}

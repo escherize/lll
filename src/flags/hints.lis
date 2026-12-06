@@ -464,7 +464,7 @@ fn team_scope_error(arg: string, key: string, usage: string) -> string {
   // METHOD placeholder must not be named as one.
   let second = words.get(2).unwrap_or("")
   let verb = if regexp.MustCompile(r"^[a-z][a-z-]*$").MatchString(second) { second } else { "" }
-  if ["member", "team", "token", "api", "skill", "upgrade", "logout", "version", "completions", "help"].contains(noun) {
+  if ["member", "team", "token", "api", "skill", "setup", "upgrade", "logout", "version", "completions", "help"].contains(noun) {
     let cmd = if verb == "" || verb.starts_with("[") || verb.starts_with("-") { f"lll {noun}" } else { f"lll {noun} {verb}" }
     return head + f"\n'{cmd}' is server-wide: no team applies to it"
   }
@@ -482,7 +482,7 @@ fn team_scope_error(arg: string, key: string, usage: string) -> string {
 fn url_scope_error(arg: string, url: string, usage: string) -> string {
   // Commands that never talk to a server have no endpoint to override.
   let noun = strings.Fields(usage).get(1).unwrap_or("")
-  if ["completions", "version", "help", "skill"].contains(noun) { return unknown_flag(arg, usage, []) }
+  if ["completions", "version", "help", "skill", "setup"].contains(noun) { return unknown_flag(arg, usage, []) }
   let value = shell_argument(url)
   // Where the url comes from decides what changes it (the round-2 rule the
   // unreachable hint follows): 'config set url' writes the home file, which

@@ -64,3 +64,28 @@ fn deleted_issue_events_pass_only_a_project_filter() {
   assert !narrows(every)
   assert narrows(query.IssueFilter { search: "x", ..every })
 }
+
+fn narrated(collection: string, action: string) -> string {
+  let mut keys = Map.new<string, string>()
+  keys["t1"] = "SCRAT"
+  let mut names = Map.new<string, string>()
+  names["m1"] = "ada"
+  let watch = LogWatch { keys, criteria: query.IssueFilter.over(query.TeamScope.Every), .. }
+  let e = AuditEvent { collection, action, team: "t1", number: 3, actor: models.MemberId("m1"), actor_kind: "user", created: "T", .. }
+  match log_line(watch, e, None, names) {
+    Ok(line) => line,
+    Err(err) => err.message,
+  }
+}
+
+/// LLL-860: a row from a collection this CLI has no arm for names its
+/// collection, so a CLI older than the server is vague, not wrong.
+#[test]
+fn rows_from_unknown_collections_name_their_collection_not_a_claim() {
+  assert narrated("claims", "create") == "T SCRAT-3 claim acquired by ada"
+  assert narrated("claims", "delete") == "T SCRAT-3 claim released by ada"
+  assert narrated("claims", "update") == "T SCRAT-3 claim update by ada"
+  assert narrated("comments", "create") == "T SCRAT-3 comment create by ada"
+  assert narrated("reviews", "create") == "T SCRAT-3 reviews create by ada"
+  assert narrated("reviews", "delete") == "T SCRAT-3 reviews delete by ada"
+}

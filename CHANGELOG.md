@@ -6,7 +6,132 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-05
+
 ### Added
+
+- `lll bot create --team KEY` (repeatable) and `--read-only` set the new
+  bot's teams and mode in the create request, so the bot never exists with
+  wider access than asked and its token is minted after. In each team it
+  keeps, the bot gets its creator's role there unless `--read-only` is given.
+  A team the creator cannot see is refused and nothing is created. Without
+  these flags the bot still starts with its creator's teams and mode.
+  Previously `--team` on create only chose the team in the paste-in prompt's
+  `lll attach` line; it now also limits access, and the prompt attaches to
+  the first `--team`. `--env --team` is now accepted on create. `lll bot
+  rotate --team` is unchanged (LLL-875).
+- Evidence: a typed record of a command that was run for an issue. `lll issue
+  evidence KEY --command "CMD" --exit-code N [--artifact FILE]` records the
+  command, the exit code it returned and, optionally, one file it produced;
+  `lll issue close KEY --evidence "CMD" --exit-code N` records one and then
+  closes. `--exit-code` is required and a nonzero code is recorded like any
+  other. The server sets who recorded the entry from the token, and an entry
+  cannot be edited afterwards, by a superuser either. `lll issue evidence
+  KEY` lists the entries (`--json` for the list envelope, `--download ID` for
+  an artifact), `lll issue view` shows them, and `lll issue view --json`
+  carries them as `evidence`. The API is `POST /api/lll/issues/{id}/evidence`
+  and the `evidence` collection, which an issue filter reads through
+  `evidence_via_issue`. Each entry writes an audit row, shown by `lll
+  activity` and `lll watch --activity`. Closing without evidence is unchanged
+  (LLL-437).
+- Asks: a question on an issue that a person has to answer. `lll issue ask KEY
+  "question"` (or `-b -` for stdin) opens one, and `lll issue answer KEY
+  "answer"` closes it with the answer stored on it. An issue needs a human
+  exactly while it has an open ask, in any state: `lll issue list
+  --needs-human` lists those issues, `--json` adds `needs_human` and
+  `open_asks` to every issue object, `lll issue view` shows the open asks, and
+  the board shows a "Needs human" badge on the card and an answer form on the
+  issue page. `lll issue ask KEY "question" --wait DURATION` blocks until the
+  ask is answered and prints the answer; it exits 5 when the wait ends first.
+  The session that asked cannot answer its own ask: the same member under the
+  same agent label is refused (code `own_ask`). Moving an issue to done or
+  cancelled over an open ask is refused (exit 4, code `open_asks`) and prints
+  the question; `--force --reason "why"` finishes anyway, closes the ask as
+  unanswered and leaves a comment. Over an open ask `--force` needs the
+  reason. Opening, answering and force-closing an ask each write an audit
+  row, shown by `lll activity` and `lll watch --activity` (LLL-837).
+- Two recipes ship in the binary as skills. `lll skill get
+  recipe-matt-pocock-skills` prints the recipe that makes Matt Pocock's
+  `to-spec`, `to-tickets`, `triage` and `wayfinder` publish to an lll board;
+  it was a docs page only. `lll skill get recipe-pstack` is new: a rule block
+  and worker kickoff lines that record a pstack run's task, claims, proof and
+  review verdicts on the board, written from `cursor/plugins` at commit
+  `4d5593e`. `lll skill list` shows eight skills. Each recipe's docs page is
+  now generated from its skill, and the gate fails when they differ (LLL-847).
+
+- `lll setup claude` and `lll setup codex` install the shipped skills and a
+  tracker pointer into the files that harness reads, in one command. Claude
+  Code gets `.claude/skills/NAME/SKILL.md` and a block in `CLAUDE.md`; Codex
+  gets `.agents/skills/NAME/SKILL.md` and a block in `AGENTS.md`. The command
+  prints one line per file. A second run changes nothing and says so. In the
+  instructions file it changes only the block between its own markers, and it
+  keeps a skill file that already exists with other content (LLL-846).
+
+### Changed
+
+- `lll issue close --force` and `lll issue update --state done|cancelled
+  --force` print what the force overrode: open descendants, open asks, or
+  both. On an issue with an open ask a bare `--force` is now refused, naming
+  the asks, until `--reason` is given; forcing past open descendants alone
+  is unchanged (LLL-837).
+- `lll bot rotate --help` says that `--team` excludes `--env`; the usage
+  listed both with nothing saying so. The pair is still refused with exit 2,
+  now while parsing, before any login is renewed (LLL-815).
+- `lll issue view --raw` prints every field the plain view shows, as a
+  markdown list with absolute times: state, priority, assignee, work site,
+  project, labels (`none` when empty), linked docs, blockers with readiness,
+  dependents, emoji, created and updated. An issue without comments ends with
+  `## Comments` and `none` instead of no section. `issue view --help` says
+  what `--raw` prints (LLL-835).
+- `lll issue url`, `issue view -w` and `issue pr` follow the board address
+  the server advertises at `/.well-known/lll` when no `web_url` is
+  configured, as invites already do. An agent configured only by `LLL_URL`
+  and `LLL_TOKEN` was refused with "board URL is not configured" on the
+  hosted board. A configured `web_url` still wins; `lll board`, whose link
+  carries the board token, is unchanged (LLL-827).
+- Deleting an issue that has an open ask is refused (exit 4, code
+  `open_asks`), naming the question: the ask used to be deleted with the
+  issue, unanswered. `lll issue delete KEY --force --reason "why"` deletes it
+  anyway and closes the ask as unanswered first, so the audit log keeps the
+  ask closing and the delete; a raw record delete takes
+  `?force=true&reason=...`. The reason is required and not stored. An issue
+  whose asks are all closed deletes as before. `lll project delete
+  --cascade` refuses a project holding an issue with an open ask, as it
+  refuses a claimed one; the preview lists it as an `asks.issue` blocker
+  (LLL-856).
+
+### Fixed
+
+- A command run with a token that the server rejects now names retirement
+  among the causes: `lll bot rotate` replaced it, `lll bot disable` stopped
+  the bot, the member was removed, or the token was revoked. Before, the
+  causes listed a copying mistake first and never mentioned rotation, so a
+  rotated token looked like a typo. The server answers both the same way;
+  the exit code stays 6 (LLL-832).
+- The first line of `lll bot rotate --help` named only the owner and
+  administrator credentials. It now also names the bot that created the
+  target, as the "Who may rotate" section of the same page already did
+  (LLL-834).
+- `lll watch --activity` called a row from a collection it has no wording
+  for a claim, so a CLI older than the server printed `claim acquired` for
+  evidence or an ask nobody claimed. Such a row now names its collection,
+  for example `SCRAT-3 reviews create by ada` (LLL-860).
+
+## [1.9.0] - 2026-11-25
+
+### Added
+
+- `lll issue next --wait DURATION` waits for an issue to become ready instead
+  of exiting 5 at once. A worker can idle on `lll issue next --claim --wait 10m`
+  and receive the key of an issue that is created, unblocked or released during
+  the wait. The command exits 5 when the wait ends with nothing to offer. When
+  several workers wait with `--claim`, one new issue goes to exactly one of
+  them and the others keep waiting (LLL-820).
+
+- `lll issue watch KEY --until TEXT --after COMMENT_ID` lets only comments
+  after the named one end the wait, so a wait-act-reply loop gets the next
+  request instead of the one it just handled. The id is the `record.id` of the
+  `--json` match; an id that is not a comment on the issue exits 3 (LLL-796).
 
 - The Permissions page opens on an overview: every member against every team,
   with workspace Admins, bots and their owners, and the members who still hold
@@ -22,6 +147,13 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ### Changed
 
+- `lll bot create` and `lll bot rotate` print a stderr notice when
+  `LLL_ADMIN_EMAIL`/`LLL_ADMIN_PASSWORD` are set beside a configured token.
+  The token has outranked that pair since 0.9.0; the notice names the ignored
+  variables and no values, and `--env` and `--json` stay silent. Operators who
+  want the administrator while a token is configured pass `--admin-email` and
+  `--admin-password` (LLL-554).
+
 - `lll watch` reads the server's activity log instead of relaying live record
   events. `--json` events keep `topic`, `action`, `record` and `key` and gain
   `cursor`, `seq`, `created` and `changes`; issue events now carry the author
@@ -32,6 +164,15 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   dropped. A write that changes nothing, such as adding a label the issue
   already has, no longer prints an event. `watch --ready` is unchanged and stays live-only. A server without
   the activity log is refused with a message to upgrade (LLL-816).
+- Team lifecycle is limited to people. Only a workspace Admin or an
+  independent person with the legacy all-team read-write grant can create,
+  rename, archive, unarchive or delete a team, or change its accent or emoji.
+  In 1.8.0 a bot under an all-team owner, a worker that bot created and an
+  unowned all-team bot could too. After upgrading, existing all-team bot
+  tokens and their workers lose team lifecycle and are refused with the
+  reason (exit 4); their access to team content is unchanged. Move automation
+  that manages teams to a person's credential first. The permissions API
+  reports `legacy_management` as false for bots (LLL-799).
 
 ### Fixed
 
@@ -43,6 +184,19 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   and a form to sign in as a member, which replaces the browser's current
   login. An unknown member answers 404 with the member picker. A stale change
   says so in plain words and keeps the edited team open (LLL-811).
+- A member without team-management authority who tries to create, rename,
+  archive or delete a team is refused with the cause and who can do it
+  (exit 4). Before, the CLI printed a bare record error and exited 1 or 3
+  (LLL-800).
+- An owner whose access is limited to some teams can see a bot they own after
+  disabling it. Before, the disabled bot left `lll member list` and
+  `lll member access` answered that no such member existed (LLL-798).
+- `lll bot --help` and the top-level help list `bot disable` and
+  `bot remove`. The administrator-only member commands name those two when
+  the target is a bot (LLL-797).
+- `lll up --bind ADDR` checks that its ports are free on ADDR. Before, it
+  checked loopback, so a port held on another interface failed the start with
+  "address already in use" (LLL-826).
 
 ## [1.8.0] - 2026-11-14
 
