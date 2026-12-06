@@ -43,20 +43,49 @@ def stub_server():
     return server
 
 
+def first_word(args):
+    """The noun in an lll argv, skipping --team's value: first_word in auto_update.lis."""
+    skip = False
+    for arg in args:
+        if skip:
+            skip = False
+        elif arg == '--team':
+            skip = True
+        elif not arg.startswith('-'):
+            return arg
+    return ''
+
+
+def resolve_exe(argv0):
+    """resolve_exe in auto_update.lis: a relative path is not placed (None)."""
+    if '/' not in argv0:
+        found = shutil.which(argv0)
+        return os.path.realpath(found) if found else None
+    return os.path.realpath(argv0) if os.path.isabs(argv0) else None
+
+
 def homebrew_server_running():
-    """A real Homebrew `lll up` on this machine switches auto-update off, by design."""
+    """The binary's own rule for switching auto-update off (LLL-878).
+
+    homebrew_server_running in auto_update.lis counts an `lll up` that is
+    Homebrew's, or whose path it cannot place: a relative argv0, or a bare name
+    not on PATH. A sibling agent's checkout server started by relative path
+    switched auto-update off while this check, which skipped only a Cellar
+    path, ran the test anyway and failed the gate.
+    """
     out = subprocess.run(['ps', '-axo', 'args='], capture_output=True, text=True).stdout
     for line in out.splitlines():
         fields = line.split()
-        if len(fields) > 1 and os.path.basename(fields[0]) == 'lll' and 'up' in fields[1:3]:
-            exe = shutil.which(fields[0]) or fields[0]
-            if '/Cellar/' in os.path.realpath(exe):
-                return True
+        if len(fields) < 2 or os.path.basename(fields[0]) != 'lll' or first_word(fields[1:]) != 'up':
+            continue
+        path = resolve_exe(fields[0])
+        if path is None or any(part in path for part in ('/Cellar/', '/homebrew/', '/linuxbrew/')):
+            return True
     return False
 
 
 if homebrew_server_running():
-    print('auto update: skipped (a Homebrew lll up runs on this machine, which switches it off)')
+    print('auto update: skipped (an lll up from Homebrew, or from a path lll cannot place, runs on this machine, which switches it off)')
     sys.exit(0)
 
 server = stub_server()
