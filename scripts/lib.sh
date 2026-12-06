@@ -232,7 +232,7 @@ e2e_begin() {
   # pointed at a scratch directory - "startup credential: token from
   # file:/Users/.../.config/lll/lll.toml" in a run that was supposed to be
   # hermetic. Unset both here, so e2e_pin_home's HOME decides again.
-  unset LLL_ME LLL_TOKEN LLL_SORT LLL_WEB_URL LLL_BOARD_TOKEN LLL_BIND LLL_WORK_HOST \
+  unset LLL_ME LLL_TOKEN LLL_SORT LLL_WEB_URL LLL_BOARD_TOKEN LLL_BIND LLL_WORK_HOST LLL_AGENT \
     LLL_CONFIG_HOME XDG_CONFIG_HOME
   mkdir -p "$E2E_HOME/.config/lll"
   # LLL-619: and until e2e_pin_home, HOME is still the REAL one - deliberately,

@@ -1,6 +1,6 @@
 ---
 name: lll-verify
-description: Stage 4 in the lll repo - the commands that prove a change works against a running board here - mise run scratch, the doctor, the browser drivers and feature map, target/verify/<issue-key>/ for evidence. The method is the shipped verify-gate skill; this page fills in lll's tools. Use in this checkout after the code compiles and before you open a PR, whenever an issue describes user-visible behavior on the board. Triggers on "drive the board", "scratch board", "doctor", "browser driver", "e2e_web", "target/verify".
+description: Stage 4 in the lll repo - the commands that prove a change works against a running board here - mise run verify (scratch board, doctor, run, cleanup in one command), the browser drivers and feature map, target/verify/<issue-key>/ for evidence. The method is the shipped verify-gate skill; this page fills in lll's tools. Use in this checkout after the code compiles and before you open a PR, whenever an issue describes user-visible behavior on the board. Triggers on "drive the board", "mise run verify", "scratch board", "doctor", "browser driver", "e2e_web", "target/verify".
 ---
 
 # Verify in the lll repo
@@ -10,69 +10,78 @@ evidence a reviewer can re-run) is `verify-gate`, which ships: `lll skill get
 verify-gate`. This page is lll's own tooling for each step. `mise run gate`
 says you broke nothing. It does not say you fixed anything.
 
-```
-  Launch    an isolated board             mise run scratch
-  Doctor    is it worth driving?          before the first drive, and after any surprise
-  Drive     the real user path            scripts/browser_*.js, scripts/e2e_web.sh
-  Evidence  what you captured, where      target/verify/<issue-key>/
-  Cleanup   kill what you started         only PIDs you started
-```
-
-**The drivers already exist.** This skill does not add a test framework. It
-says which of the fifteen `scripts/browser_*.js` drivers proves which feature,
-and what to do when none of them covers the path your issue describes. The map
-is in [features/](features/README.md).
-
-## Launch
+Two commands, run as they are from your own shell (no `env -u`, PATH or
+PLAYWRIGHT_* prefix; `lll-repo` says why none is needed):
 
 ```sh
-mise run scratch              # free ports, temp --pb-dir, safe in parallel
-mise run scratch -- --no-open # flags pass through to lll up
+mise run gate > gate.log 2>&1; echo "GATE_EXIT=$?" >> gate.log
+mise run verify -- target/verify/LLL-123/verify.py
 ```
 
-It binds both ports rather than probing them, so it is safe while siblings are
-running. Fresh database, fresh home, isolated config. Default team SCRAT.
-The banner prints administrator credentials once: `admin@local.invalid` / a
-generated password. It also prints the board login URL and the isolated config path,
-and the `rm -rf` for the temp directory when you are finished.
+`mise run verify -- SCRIPT [ARGS...]` does every step of a verification run:
 
-`mise run dev` is the OTHER thing. It hardcodes port 8100 and `pb/pb_data`, so
-two of them collide. Never drive a verification run against it while another
-agent might be using the shared board.
+```
+  Launch    lll up --scratch on free ports, temp dir   scratch.log
+  Doctor    is it worth driving? red stops the run     doctor.log
+  Drive     SCRIPT, against that board only            run.log, ends VERIFY_EXIT=N
+  Cleanup   stops the board it started, deletes only its own lll-scratch-* dir
+  Evidence  prints every file under the evidence dir; exits with SCRIPT's status
+```
+
+The evidence directory is the script's own directory when it is under
+`target/verify/`, so put the script at `target/verify/<issue-key>/`.
+`.py` runs with python3, `.sh` with bash, `.js` with node.
+
+**The drive** is your script. The driver already did the isolation:
+
+- It runs in the scratch directory, outside any checkout, so no repo
+  `.lll.toml` applies.
+- Every inherited `LLL_*` and XDG_CONFIG_HOME is gone, and LLL_CONFIG_HOME
+  names the scratch config. Plain `lll issue create ...` writes to the scratch
+  board as its member, never to the hosted one.
+- `SCRATCH_API`, `SCRATCH_WEB`, `SCRATCH_LOGIN_URL` (with the board token),
+  `SCRATCH_BOARD_TOKEN`, `SCRATCH_TEAM`, `SCRATCH_ADMIN_EMAIL`,
+  `SCRATCH_ADMIN_PASSWORD` and `SCRATCH_DIR` describe the board.
+- `VERIFY_EVIDENCE` is the evidence directory (absolute); write screenshots and
+  captured output there. `REPO_ROOT` is the checkout, for
+  `$REPO_ROOT/scripts/browser_*.js`.
+- playwright-cli is on PATH and pointed at a browser that exists.
+
+Exit non-zero when the issue's path fails. Never kill a server or delete a temp
+directory from the script; the driver owns both.
+
+```sh
+#!/usr/bin/env bash
+# target/verify/LLL-123/verify.sh
+set -euo pipefail
+lll issue create "repro" -d "the issue's own steps" | tee "$VERIFY_EVIDENCE/create.txt"
+lll issue list | grep -q repro
+```
 
 ## Doctor
 
-**Run this before the first drive, and again after anything surprising.** It is
-read-only and answers one question: is this instance worth driving?
-
-```sh
-bash scripts/doctor.sh                      # checks the scratch board it can find
-bash scripts/doctor.sh --url http://127.0.0.1:PORT --board-token TOKEN
-```
-
-Green means the binary is the one you just built, the port is answering and
-owned by us, and the board token authenticates. Red means stop - a run driven
-against a wedged or stale instance produces evidence about the wrong thing, and
-that is worse than no evidence.
+The driver runs it before your script. It is read-only and answers one
+question: is this instance worth driving? Green means the binary is the one
+you just built, the port is answering and owned by us, the board token
+authenticates and playwright-cli is present. Red stops the run before your
+script, because a run driven against a wedged or stale instance produces
+evidence about the wrong thing, and that is worse than no evidence.
 
 **The failure doctor cannot see is a wedged UI on a healthy process.** The
 process is up, the port answers, the token works, and the page is stuck in a
-state no assertion expects. When a drive fails and doctor is green, relaunch
-rather than retrying into the same state.
+state no assertion expects. When a drive fails and doctor is green, run
+`mise run verify` again rather than retrying inside the same script.
 
-## Drive
+## Which driver proves what
 
 Prefer a driver that already exists. [features/](features/README.md) maps each
 user-facing feature to the script that proves it.
 
-```sh
-bash scripts/e2e_web.sh                     # the whole web suite, boots its own PB
-bash scripts/e2e_web.sh --require-browser   # fail instead of skipping when playwright-cli is absent
-```
-
-`--require-browser` matters more than it looks. Without it the browser sections
-skip silently when `playwright-cli` is missing, and a suite that skipped the
-only section covering your change still exits 0.
+The whole web suite is part of the gate (`mise run e2e-web` runs it alone).
+Pass `--require-browser` (`mise run e2e-web -- --require-browser`) when the
+browser sections are your proof: without it they skip silently when
+`playwright-cli` is missing, and a suite that skipped the only section covering
+your change still exits 0.
 
 Individual drivers are Playwright page functions under `scripts/browser_*.js`,
 run through `scripts/browser_session.py`, which owns the session and redacts
@@ -80,8 +89,9 @@ tokens out of failures. Drive stable handles - the `#claim-form`, `.card-claim`
 and `[name=title]` selectors the drivers already use - never coordinates or
 tab order.
 
-**When no driver covers your path:** drive it by hand through the scratch board
-and say so in the evidence, or add a driver if the path is one this repo will
+**When no driver covers your path:** write the steps into your verify script
+(playwright-cli calls against `$SCRATCH_LOGIN_URL`, or CLI calls) and say so in
+the evidence, or add a driver if the path is one this repo will
 verify again. A new driver is stage 3 work with its own issue; do not smuggle
 one into an unrelated change.
 
@@ -98,38 +108,26 @@ What a proof needs:
 - **The action and the resulting state**, not just the final screen.
 - **The side effect alongside what is visible** - the row in PB, the SSE frame,
   the file written.
-- **The command and its exit code**, captured so a reviewer re-runs it rather
-  than trusting your word.
-
-```sh
-mkdir -p target/verify/LLL-123
-bash scripts/e2e_web.sh --require-browser > target/verify/LLL-123/e2e.log 2>&1
-echo "E2E_EXIT=$?" >> target/verify/LLL-123/e2e.log
-grep E2E_EXIT target/verify/LLL-123/e2e.log
-```
+- **The command and its exit code.** `run.log` ends with `VERIFY_EXIT=N` and
+  the driver prints it last, so a reviewer re-runs the same
+  `mise run verify -- target/verify/<issue-key>/...` rather than trusting your
+  word.
 
 **Read the exit code you actually care about.** A pipeline's status is its LAST
-command, so `bash scripts/e2e_web.sh | tail` reports `tail`. Capture to a log
-and append the status on its own line, then grep for it.
+command, so `mise run verify -- ... | tail` reports `tail`. Read
+`VERIFY_EXIT=` from `run.log` or the driver's last line.
 
 ## Cleanup
 
-Kill only PIDs you started. **Never `pkill -f "bin/lll up"`** - the pattern
-matches every worktree's identical binary path and kills every sibling agent's
-server.
+The driver stops the board it started, by its own process group, and deletes
+only the `lll-scratch-*` directory that board's banner named. It does this on
+success, failure and interrupt. You run no `kill` and no `rm -rf`. **Never
+`pkill -f "bin/lll up"`** - the pattern matches every worktree's identical
+binary path and kills every sibling agent's server.
 
-```sh
-kill "$SCRATCH_PID"           # the one you started, nothing else
-rm -rf "$SCRATCH_TMPDIR"      # the path the scratch banner printed
-```
-
-**Cleanup never eats the evidence.** `target/verify/<issue-key>/` survives
-teardown by design. After cleanup, confirm the files are still at that path
-before you claim the proof exists - a teardown that removes the proof fails
-this stage even when the run passed.
-
-Clean up after failed attempts too. A stuck drive that leaves a board and a
-temp directory behind costs the next agent a confusing port collision.
+**Cleanup never eats the evidence.** `target/verify/<issue-key>/` is outside the
+scratch directory and survives teardown; the driver lists it after cleanup.
+Confirm the files you cite are in that list before you claim the proof exists.
 
 ## What this skill is not
 

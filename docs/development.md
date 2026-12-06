@@ -15,7 +15,12 @@ mise run build     # binary at target/.lisette/bin/lll
 mise run test      # unit tests
 mise run e2e       # full e2e: CLI + watch + web board + lll up
 mise run gate      # build, test and e2e: what a change must pass to land
+mise run verify -- target/verify/KEY/verify.py   # a check against a scratch board, cleaned up after
 ```
+
+Run these from any shell: each task clears inherited `LLL_*` settings and
+selects bundled Chromium when Google Chrome is not installed
+(`scripts/task_env.sh`).
 
 Markup and CSS are embedded, so edits need a rebuild.
 `mise run scratch -- --no-open` starts an isolated test board.
