@@ -1,0 +1,148 @@
+import "models"
+
+// LLL-895: the waiting-on-me rule. "me" is member m1; b1 is m1's bot, b2 is
+// another person's (m2's) bot.
+
+fn people() -> Slice<models.Member> {
+  [
+    models.Member { id: "m1", name: "me", kind_wire: "person", .. },
+    models.Member { id: "m2", name: "other", kind_wire: "person", .. },
+    models.Member { id: "b1", name: "my-bot", kind_wire: "bot", owner: "m1", .. },
+    models.Member { id: "b2", name: "their-bot", kind_wire: "bot", owner: "m2", .. },
+  ]
+}
+
+fn ask(for_member: string, status: string) -> models.IssueAsk {
+  models.IssueAsk { id: f"ask-{for_member}-{status}", for_member: models.MemberId(for_member), status, .. }
+}
+
+fn with_asks(id: string, number: int, state: string, asks: Slice<models.IssueAsk>) -> models.Issue {
+  models.Issue {
+    id: models.IssueId(id),
+    number,
+    state_wire: state,
+    expand: models.IssueExpand { asks_via_issue: asks, .. },
+    ..
+  }
+}
+
+fn waiting_ids(issues: Slice<models.Issue>, claims: Slice<models.Claim>) -> Slice<string> {
+  waiting_on_me(models.MemberId("m1"), issues, claims, people()).map(|i| i.id.string())
+}
+
+#[test]
+fn my_bots_are_the_bots_i_own_and_no_one_elses() {
+  let ids = my_bot_ids(models.MemberId("m1"), people())
+  assert ids.map(|id| id.string()).equals(["b1"])
+  // A person whose owner field is set is still not a bot.
+  let odd = [models.Member { id: "p", kind_wire: "person", owner: "m1", .. }]
+  assert my_bot_ids(models.MemberId("m1"), odd).is_empty()
+  assert my_bot_ids(models.MemberId(""), people()).is_empty()
+}
+
+#[test]
+fn an_open_ask_for_me_waits_on_me_in_any_state() {
+  let issues = [
+    with_asks("todo", 1, "todo", [ask("m1", "open")]),
+    with_asks("progress", 2, "in-progress", [ask("m1", "open")]),
+  ]
+  assert waiting_ids(issues, []).equals(["todo", "progress"])
+}
+
+#[test]
+fn asks_that_are_closed_or_for_someone_else_do_not_wait_on_me() {
+  let issues = [
+    with_asks("answered", 1, "todo", [ask("m1", "answered")]),
+    with_asks("unanswered", 2, "done", [ask("m1", "unanswered")]),
+    with_asks("other", 3, "todo", [ask("m2", "open")]),
+    with_asks("their-bot", 4, "todo", [ask("b2", "open")]),
+  ]
+  assert waiting_ids(issues, []).is_empty()
+}
+
+#[test]
+fn in_review_waits_on_me_when_i_created_it_am_assigned_or_hold_the_claim() {
+  let issues = [
+    models.Issue { id: "created", number: 1, state_wire: "in-review", creator: "m1", .. },
+    models.Issue { id: "assigned", number: 2, state_wire: "in-review", assignee: "m1", .. },
+    models.Issue { id: "claimed", number: 3, state_wire: "in-review", .. },
+  ]
+  let claims = [models.Claim { issue: "claimed", member: "m1", .. }]
+  assert waiting_ids(issues, claims).equals(["created", "assigned", "claimed"])
+}
+
+#[test]
+fn in_review_waits_on_me_when_my_own_bot_created_it_is_assigned_or_holds_the_claim() {
+  let issues = [
+    models.Issue { id: "created", number: 1, state_wire: "in-review", creator: "b1", .. },
+    models.Issue { id: "assigned", number: 2, state_wire: "in-review", assignee: "b1", .. },
+    models.Issue { id: "claimed", number: 3, state_wire: "in-review", .. },
+  ]
+  let claims = [models.Claim { issue: "claimed", member: "b1", .. }]
+  assert waiting_ids(issues, claims).equals(["created", "assigned", "claimed"])
+}
+
+#[test]
+fn in_review_work_of_someone_elses_bot_or_person_does_not_wait_on_me() {
+  let issues = [
+    models.Issue { id: "bot-created", number: 1, state_wire: "in-review", creator: "b2", .. },
+    models.Issue { id: "bot-assigned", number: 2, state_wire: "in-review", assignee: "b2", .. },
+    models.Issue { id: "bot-claimed", number: 3, state_wire: "in-review", .. },
+    models.Issue { id: "person", number: 4, state_wire: "in-review", creator: "m2", assignee: "m2", .. },
+  ]
+  let claims = [models.Claim { issue: "bot-claimed", member: "b2", .. }]
+  assert waiting_ids(issues, claims).is_empty()
+}
+
+#[test]
+fn my_issues_outside_in_review_do_not_wait_on_me_without_an_ask() {
+  let mut issues: Slice<models.Issue> = []
+  for state in ["backlog", "todo", "in-progress", "done", "cancelled"] {
+    issues = issues.append(models.Issue { id: models.IssueId(state), state_wire: state, creator: "m1", assignee: "b1", .. })
+  }
+  let claims = issues.map(|i| models.Claim { issue: i.id, member: "m1", .. })
+  assert waiting_ids(issues, claims).is_empty()
+}
+
+#[test]
+fn a_claim_on_another_issue_does_not_count() {
+  let issues = [models.Issue { id: "a", state_wire: "in-review", .. }]
+  let claims = [models.Claim { issue: "b", member: "m1", .. }]
+  assert waiting_ids(issues, claims).is_empty()
+}
+
+#[test]
+fn an_issue_matching_several_ways_appears_once() {
+  let mut issue = with_asks("both", 1, "in-review", [ask("m1", "open"), ask("m1", "open")])
+  issue.creator = models.MemberId("m1")
+  issue.assignee = models.MemberId("b1")
+  let claims = [models.Claim { issue: "both", member: "m1", .. }]
+  assert waiting_ids([issue], claims).equals(["both"])
+}
+
+#[test]
+fn no_member_identity_waits_on_nothing() {
+  // A superuser token has no member. An ask for anyone stores for_member "",
+  // which must not read as an ask for an empty "me".
+  let issues = [
+    with_asks("anyone", 1, "todo", [ask("", "open")]),
+    models.Issue { id: "orphan", number: 2, state_wire: "in-review", .. },
+  ]
+  assert waiting_on_me(models.MemberId(""), issues, [], people()).is_empty()
+}
+
+#[test]
+fn waiting_sorts_newest_activity_first_then_number_with_no_activity_last() {
+  let review = |id: string, number: int, last_activity: string| -> models.Issue {
+    models.Issue { id: models.IssueId(id), number, state_wire: "in-review", creator: "m1", last_activity, .. }
+  }
+  let issues = [
+    review("none-9", 9, ""),
+    review("old", 1, "2026-11-01 09:00:00.000Z"),
+    review("new-5", 5, "2026-11-06 09:00:00.123Z"),
+    review("none-2", 2, ""),
+    review("new-3", 3, "2026-11-06 09:00:00.123Z"),
+    review("mid", 4, "2026-11-06 08:59:59.999Z"),
+  ]
+  assert waiting_ids(issues, []).equals(["new-3", "new-5", "mid", "old", "none-2", "none-9"])
+}
