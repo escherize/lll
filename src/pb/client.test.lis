@@ -131,10 +131,10 @@ fn live_token() -> string {
 #[test]
 fn the_identity_probe_is_remembered_once_per_session_server_and_token() {
   let hits = Channel.buffered<string>(64)
-  let mut server = httptest.NewServer(http.HandlerFunc(|w, r| {
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
     if let Some(u) = r.URL { let _ = hits.send(u.Path) }
     let _ = w.Write("{\"id\":\"abc123def456ghi\"}".bytes())
-  }))
+  })))
   defer server.Close()
   let tok = live_token()
   let session = gopb.NewSession(tok)
@@ -276,7 +276,7 @@ fn a_refused_file_token_is_replaced_by_the_one_the_file_holds_now() {
   // file was rewritten. The client re-reads once, on refusal, instead.
   let old = live_token()
   let fresh = "eyJhbGciOiJIUzI1NiJ9.eyJjb2xsZWN0aW9uSWQiOiJwYmNfMzU3MjczOTM0OSIsImV4cCI6NDEwMjQ0NDgwMCwiaWQiOiJ6enoxMjNkZWY0NTZnaGkiLCJyZWZyZXNoYWJsZSI6ZmFsc2UsInR5cGUiOiJhdXRoIn0.sig"
-  let mut server = httptest.NewServer(http.HandlerFunc(|w, r| {
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
     let auth = r.Header.map_or("", |h| h.Get("Authorization"))
     if auth != f"Bearer {fresh}" {
       w.WriteHeader(401)
@@ -284,7 +284,7 @@ fn a_refused_file_token_is_replaced_by_the_one_the_file_holds_now() {
       return
     }
     let _ = w.Write("{\"page\":1,\"perPage\":30,\"totalItems\":1,\"totalPages\":1,\"items\":[{\"id\":\"t1\"}]}".bytes())
-  }))
+  })))
   defer server.Close()
   let assert Ok(root) = os.MkdirTemp("", "lll-reload")
   // Out of this checkout: its committed .lll.toml names the hosted server.
@@ -314,11 +314,11 @@ fn another_servers_token_in_the_file_is_never_sent_here() {
   let old = live_token()
   let other = "eyJhbGciOiJIUzI1NiJ9.eyJjb2xsZWN0aW9uSWQiOiJwYmNfMzU3MjczOTM0OSIsImV4cCI6NDEwMjQ0NDgwMCwiaWQiOiJ6enoxMjNkZWY0NTZnaGkiLCJyZWZyZXNoYWJsZSI6ZmFsc2UsInR5cGUiOiJhdXRoIn0.BBBB"
   let seen = Channel.buffered<string>(64)
-  let mut server = httptest.NewServer(http.HandlerFunc(|w, r| {
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
     let _ = seen.send(r.Header.map_or("", |h| h.Get("Authorization")))
     w.WriteHeader(401)
     let _ = w.Write("{\"data\":{},\"message\":\"The request requires valid record authorization token.\",\"status\":401}".bytes())
-  }))
+  })))
   defer server.Close()
   let assert Ok(root) = os.MkdirTemp("", "lll-reload-b")
   let assert Ok(prev) = os.Getwd()

@@ -11,7 +11,7 @@ fn project_position(text: string, needle: string) -> int {
 
 #[test]
 fn projects_render_in_nonempty_status_groups_without_changing_raw_order() {
-  let mut upstream = httptest.NewServer(http.HandlerFunc(|w, r| {
+  let mut upstream = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
     let Some(u) = r.URL else { panic("missing request URL") }
     if u.Path == "/api/collections/projects/records" {
       let _ = w.Write("{\"items\":[
@@ -26,7 +26,7 @@ fn projects_render_in_nonempty_status_groups_without_changing_raw_order() {
     } else {
       w.WriteHeader(404)
     }
-  }))
+  })))
   defer upstream.Close()
   let ctx = test_client(upstream.URL, "fixture-token", "AAA")
   let Ok(vm) = projects_vm(ctx, models.TeamId("team-a"), "AAA") else { panic("project read failed") }

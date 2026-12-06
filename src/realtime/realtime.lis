@@ -286,7 +286,7 @@ fn connect(
   let mut req = match http.NewRequest(
     "GET",
     base_url + "/api/realtime",
-    bytes.NewReader("".bytes()),
+    Some(bytes.NewReader("".bytes())),
   ) {
     Ok(r) => r,
     Err(e) => return Err(ConnectFailure.Other(pb.failed(f"GET /api/realtime: {e}"))),
@@ -341,7 +341,7 @@ fn connect(
   let mut sub_req = match http.NewRequest(
     "POST",
     base_url + "/api/realtime",
-    bytes.NewReader(payload),
+    Some(bytes.NewReader(payload)),
   ) {
     Ok(r) => r,
     Err(e) => return Err(ConnectFailure.Other(pb.failed(f"POST /api/realtime: {e}"))),
@@ -397,7 +397,7 @@ fn check_token(base_url: string, auth: string) -> Result<(), ConnectFailure> {
   let mut req = match http.NewRequest(
     "GET",
     base_url + "/api/collections/teams/records?perPage=1&fields=id&skipTotal=1",
-    bytes.NewReader("".bytes()),
+    Some(bytes.NewReader("".bytes())),
   ) {
     Ok(r) => r,
     Err(e) => return Err(ConnectFailure.Other(pb.failed(f"token check: {e}"))),

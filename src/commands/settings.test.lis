@@ -37,7 +37,7 @@ fn teams_handler(keys: Slice<string>, seen: Channel<string>) -> http.HandlerFunc
 #[test]
 fn a_command_reads_the_team_and_token_from_the_value_it_is_given() {
   let seen = Channel.buffered<string>(64)
-  let mut server = httptest.NewServer(teams_handler(["ENG"], seen))
+  let mut server = httptest.NewServer(Some(teams_handler(["ENG"], seen)))
   defer server.Close()
   let ctx = test_client(server.URL, "tok-from-value", "ENG")
   let assert Ok(Some(team)) = records.configured_team(ctx)
@@ -52,7 +52,7 @@ fn a_team_flag_is_named_as_the_flag_in_an_unknown_team_refusal() {
   // "(from --team)"; with the same key inherited from LLL_TEAM it says that,
   // whatever any other variable claims.
   let seen = Channel.buffered<string>(64)
-  let mut server = httptest.NewServer(teams_handler([], seen))
+  let mut server = httptest.NewServer(Some(teams_handler([], seen)))
   defer server.Close()
   let base = test_client(server.URL, "tok", "")
   let flagged = base.with_settings(base.settings.with_team("OPS"))
@@ -91,7 +91,7 @@ fn the_team_flag_is_returned_not_applied() {
 #[test]
 fn a_url_override_sends_the_same_token_to_the_named_server() {
   let seen = Channel.buffered<string>(64)
-  let mut server = httptest.NewServer(teams_handler(["ENG"], seen))
+  let mut server = httptest.NewServer(Some(teams_handler(["ENG"], seen)))
   defer server.Close()
   let ctx = test_client("http://127.0.0.1:1", "tok", "ENG").with_url(server.URL)
   let assert Ok(_) = ctx.get("/api/collections/teams/records")

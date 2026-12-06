@@ -5,10 +5,10 @@ import "pb"
 import "serve"
 
 fn http_auth_failure(status: int) -> (pb.CliError, string) {
-  let mut server = httptest.NewServer(http.HandlerFunc(|w, _r| {
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, _r| {
     w.WriteHeader(status)
     let _ = w.Write("previous status: 400 Bad Request; 401 Unauthorized; oldPassword".bytes())
-  }))
+  })))
   defer server.Close()
   let Err(e) = pb.post_anon_to(server.URL, "/400/401/oldPassword", "{}") else { panic("expected failure") };
   (e, server.URL)
@@ -50,10 +50,10 @@ fn login_403_with_a_server_message_repeats_it_verbatim() {
   // A bot member at the password door (LLL-407): the server answers a PB
   // envelope naming the rule, and login_failed repeats it instead of the raw
   // wrapper. A bare 403 keeps the raw detail — the loop test above pins that.
-  let mut server = httptest.NewServer(http.HandlerFunc(|w, _r| {
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, _r| {
     w.WriteHeader(403)
     let _ = w.Write("{\"data\":{},\"message\":\"bot members cannot sign in with a password - they are token-only accounts; use the minted LLL_TOKEN (see 'lll bot')\",\"status\":403}".bytes())
-  }))
+  })))
   defer server.Close()
   let Err(e) = pb.post_anon_to(server.URL, "/api/collections/members/auth-with-password", "{}") else { panic("expected failure") };
   let refused = login_failed(test_client("http://127.0.0.1:1", "", ""), e, "bot-e2e@members.invalid", server.URL, "")
@@ -76,10 +76,10 @@ fn non_auth_validation_and_transport_errors_keep_their_details() {
 /// that field, not the message's wording, is what set-password reads.
 #[test]
 fn an_old_password_refusal_is_read_from_its_field() {
-  let mut server = httptest.NewServer(http.HandlerFunc(|w, _r| {
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, _r| {
     w.WriteHeader(400)
     let _ = w.Write("{\"data\":{\"oldPassword\":{\"code\":\"validation_invalid_old_password\",\"message\":\"Missing or invalid old password.\"}},\"message\":\"Failed to update record.\",\"status\":400}".bytes())
-  }))
+  })))
   defer server.Close()
   let Err(e) = pb.post_anon_to(server.URL, "/api/collections/members/records/m1", "{}") else { panic("expected failure") };
   assert e.has_code(pb.ServerCode.OldPasswordRejected)

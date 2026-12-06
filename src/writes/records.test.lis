@@ -19,11 +19,11 @@ fn keyed_comment() -> models.NewComment {
 #[test]
 fn a_keyed_comment_is_refused_unsent_by_an_older_server() {
   let seen = Channel.buffered<string>(8)
-  let mut server = httptest.NewServer(http.HandlerFunc(|w, r| {
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
     if let Some(u) = r.URL { let _ = seen.send(f"{r.Method} {u.Path}") }
     w.WriteHeader(404)
     let _ = w.Write("{\"status\":404,\"message\":\"The requested resource wasn't found.\",\"data\":{}}".bytes())
-  }))
+  })))
   defer server.Close()
   let Err(e) = create_comment_once(keyed_client(server.URL), keyed_comment(), "k1") else {
     panic("an older server must refuse a keyed comment")
@@ -39,14 +39,14 @@ fn a_keyed_comment_is_refused_unsent_by_an_older_server() {
 #[test]
 fn a_keyed_comment_carries_its_key_to_the_comments_collection() {
   let seen = Channel.buffered<string>(8)
-  let mut server = httptest.NewServer(http.HandlerFunc(|w, r| {
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
     if let Some(u) = r.URL {
       let key = r.Header.map_or("", |h| h.Get("Idempotency-Key"))
       let _ = seen.send(f"{r.Method} {u.Path} key={key}")
     }
     w.Header().Set("Content-Type", "application/json")
     let _ = w.Write("{\"supported\":true,\"id\":\"c1\",\"reused\":true}".bytes())
-  }))
+  })))
   defer server.Close()
   let assert Ok(body) = create_comment_once(keyed_client(server.URL), keyed_comment(), "k1")
   assert body.contains("\"reused\":true")

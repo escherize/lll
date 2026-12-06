@@ -8,9 +8,9 @@ import "records"
 
 #[test]
 fn board_routers_are_independent_and_leave_default_mux_untouched() {
-  let mut upstream_a = httptest.NewServer(http.HandlerFunc(|w, _r| { let _ = w.Write("upstream-a".bytes()) }))
+  let mut upstream_a = httptest.NewServer(Some(http.HandlerFunc(|w, _r| { let _ = w.Write("upstream-a".bytes()) })))
   defer upstream_a.Close()
-  let mut upstream_b = httptest.NewServer(http.HandlerFunc(|w, _r| { let _ = w.Write("upstream-b".bytes()) }))
+  let mut upstream_b = httptest.NewServer(Some(http.HandlerFunc(|w, _r| { let _ = w.Write("upstream-b".bytes()) })))
   defer upstream_b.Close()
   let Ok(router_a) = board_mux(test_client(upstream_a.URL, "", ""), models.Team { key: "AAA", .. }, router_test_hub(), records.Actor { .. }, false, Some(["cap.a"])) else { panic("first router failed") };
   let Ok(router_b) = board_mux(test_client(upstream_b.URL, "", ""), models.Team { key: "BBB", .. }, router_test_hub(), records.Actor { .. }, false, Some(["cap.a"])) else { panic("second router failed") };
@@ -18,7 +18,7 @@ fn board_routers_are_independent_and_leave_default_mux_untouched() {
   defer board_a.Close()
   let mut board_b = httptest.NewServer(router_b)
   defer board_b.Close()
-  let mut default_server = httptest.NewServer(http.DefaultServeMux)
+  let mut default_server = httptest.NewServer(Some(http.DefaultServeMux))
   defer default_server.Close()
 
   assert router_get(board_a.URL + "/api/health") == (200, "upstream-a")
@@ -39,7 +39,7 @@ fn board_routers_are_independent_and_leave_default_mux_untouched() {
 /// older one) must not advertise its own binary's capabilities for it.
 #[test]
 fn a_board_over_an_adopted_api_advertises_no_capabilities() {
-  let mut upstream = httptest.NewServer(http.HandlerFunc(|w, _r| { let _ = w.Write("upstream".bytes()) }))
+  let mut upstream = httptest.NewServer(Some(http.HandlerFunc(|w, _r| { let _ = w.Write("upstream".bytes()) })))
   defer upstream.Close()
   let Ok(router) = board_mux(test_client(upstream.URL, "", ""), models.Team { key: "ADO", .. }, router_test_hub(), records.Actor { .. }, false, None) else { panic("router failed") };
   let mut board = httptest.NewServer(router)
@@ -52,11 +52,11 @@ fn a_board_over_an_adopted_api_advertises_no_capabilities() {
 
 #[test]
 fn administration_ui_requires_explicit_router_opt_in(t: TestContext) {
-  let mut upstream = httptest.NewServer(http.HandlerFunc(|w, r| {
+  let mut upstream = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
     let Some(url) = r.URL else { panic("missing request URL") };
     let text = if strings.HasPrefix(url.Path, "/_/") { "admin-interface" } else { "public-api" }
     let _ = w.Write(text.bytes())
-  }))
+  })))
   defer upstream.Close()
   for enabled in [false, true] {
     check_admin_router(t, upstream.URL, enabled)
@@ -114,7 +114,7 @@ fn origin_status(
   let mut req = httptest.NewRequest(
     method,
     "http://127.0.0.1:8100" + path,
-    strings.NewReader("key=AAA-1&state=done"),
+    Some(strings.NewReader("key=AAA-1&state=done")),
   )
   let mut h = req.Header.unwrap_or(http.Header { .. })
   h.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -127,9 +127,9 @@ fn origin_status(
 
 #[test]
 fn every_non_get_request_must_come_from_the_boards_own_origin() {
-  let mut upstream = httptest.NewServer(http.HandlerFunc(|w, _r| {
+  let mut upstream = httptest.NewServer(Some(http.HandlerFunc(|w, _r| {
     let _ = w.Write("upstream".bytes())
-  }))
+  })))
   defer upstream.Close()
   let Ok(router) = board_mux(
     test_client(upstream.URL, "", ""),

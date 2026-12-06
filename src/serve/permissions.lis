@@ -336,7 +336,7 @@ fn permissions_change(
   view: Viewing,
 ) {
   let mut form = r.Clone(r.Context())
-  form.Body = Some(http.MaxBytesReader(w, form.Body, 8192))
+  if let Some(body) = form.Body { form.Body = Some(http.MaxBytesReader(Some(w), body, 8192)) }
   let mut requested = PermissionFormVM {
     member: form.PostFormValue("member"),
     revision: form.PostFormValue("revision"),

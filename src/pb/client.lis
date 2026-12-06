@@ -787,7 +787,7 @@ pub fn refresh_token(base: string, tok: string) -> Result<string, CliError> {
     return Err(failed("the token names no collection"))
   }
   let what = f"POST {base}/api/collections/{collection}/auth-refresh"
-  let mut req = match http.NewRequest("POST", f"{base}/api/collections/{collection}/auth-refresh", bytes.NewReader([])) {
+  let mut req = match http.NewRequest("POST", f"{base}/api/collections/{collection}/auth-refresh", Some(bytes.NewReader([]))) {
     Ok(r) => r,
     Err(e) => return Err(failed(f"{what}: {e}")),
   }
@@ -983,7 +983,7 @@ fn request_options(
   let mut req = match http.NewRequest(
     method,
     base + path,
-    bytes.NewReader(payload.bytes()),
+    Some(bytes.NewReader(payload.bytes())),
   ) {
     Ok(r) => r,
     Err(e) => return Err(fail(ErrorKind.Network, f"{method} {base}{path}: {e}")),
