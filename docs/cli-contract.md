@@ -400,6 +400,9 @@ comment or claim, in the order the writes were made. Each `--json` event has:
 - `topic` (`issues`, `comments` or `claims`), `action` (`create`, `update` or
   `delete`) and `key`.
 - `author`, `author_name`, `author_kind` and `agent`: who made the write.
+- `reason`: the reason a forced write gave (`--reason`, `?reason=`), such as
+  a delete over an open ask or a forced release; an empty string when it
+  gave none. A text line ends with `(reason: ...)`.
 - `changes`: each changed field as `{"from": ..., "to": ...}`.
 - `record`: the issue, comment or claim. For an update it is the record as it
   is when the event is read, so on replay it is the current record, not the

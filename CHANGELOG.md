@@ -8,6 +8,15 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ### Added
 
+- The audit log keeps a forced write's reason. `audit_events` has a
+  `reason` field, filled from the request's `?reason=` (or a route's
+  `reason`) on every row the write appends. Deleting an issue over an open
+  ask with `lll issue delete KEY --force --reason "why"` (or
+  `DELETE ...?force=true&reason=...`) now leaves the reason on the rows of
+  the ask closing and the delete, where 1.10.0 kept it nowhere. `lll activity`
+  and `lll watch` end such a line with `(reason: ...)`; their `--json`
+  events carry `reason`. `lll project delete --cascade` takes no reason: an
+  open ask still blocks it (LLL-856).
 - Project grants: a member can be granted single projects instead of a whole
   team (`members.projects`, set by a superuser through the records API). A
   project-only member reads the project's issues and their comments, claims,
