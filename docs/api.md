@@ -120,7 +120,9 @@ Deleting an issue that has an open ask answers `409` with the same code
 and the questions in the message, and deletes nothing.
 `DELETE ...?force=true&reason=...` deletes it: each open ask becomes
 `unanswered` in the transaction that deletes the issue. Force without a
-reason is refused. No comment is written, and the reason is not stored. The
+reason is refused. No comment is written, because it would be deleted with
+the issue; the reason is kept on the audit rows of the delete (`reason`), the
+ask closing and the issue's delete among them. The
 project cascade does not take force: an open ask is a blocker
 (`asks.issue`), as a claim is.
 
@@ -169,8 +171,10 @@ Every create, update and delete of an issue, comment, claim, ask or evidence rec
 it: the records API, an `/api/lll` route, the claim-expiry sweep. A row names
 the `collection`, `record` and `action`, the issue (`issue`, `number`,
 `team`, `project`), who asked (`actor` member id, `actor_kind` person, bot,
-superuser or system, `agent`, `origin_host`) and `changes`: each changed
-field as `{"from": ..., "to": ...}`.
+superuser or system, `agent`, `origin_host`), `reason` and `changes`: each
+changed field as `{"from": ..., "to": ...}`. `reason` is the request's
+`?reason=` (or a route's `reason`), trimmed and cut to 2000 characters, on
+every row the write appends; it is empty when the write gave none.
 
 Read rows in order with `sort=seq&filter=seq > N`. `seq` is the cursor: it
 is assigned inside the write's transaction, so a reader that has seen `seq`

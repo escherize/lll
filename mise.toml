@@ -17,7 +17,7 @@ jq = "1.8"
 # the version .github/actions/setup-browser installs, so the bundled Chromium
 # revision it downloads is the one CI uses.
 node = "24"
-"npm:@playwright/cli" = "0.1.13"
+"npm:@playwright/cli" = "0.1.22"
 
 # The binary lis builds, on PATH. With mise activated, `lll` in any shell under
 # the checkout is the freshly built one — no install step, nothing to go stale.

@@ -30,6 +30,9 @@ struct AuditEvent {
   actor_kind: string,
   agent: string,
   origin_host: string,
+  /// The why a forced write gave (`--reason`); "" when it gave none, and
+  /// absent from servers before LLL-856.
+  reason: string,
   changes: Map<string, AuditChange>,
   created: string,
 }
@@ -74,6 +77,9 @@ Usage:
 
 Every write to an issue, comment, claim, ask or evidence entry is recorded by the server with
 who made it (member, agent label, origin host) and the fields it changed.
+A write given a --reason keeps it: the line ends with (reason: ...), and
+--json has it as reason. Deleting an issue over an open ask needs one, so
+the reason outlives the issue.
 Events are read in order after a cursor, so a client keeps one number
 instead of diffing snapshots: pass the cursor printed on stderr (or the
 last --json item's seq) to --since, and nothing is missed or repeated.
@@ -120,7 +126,7 @@ fn activity(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let mut out = output.none()
   for e in events {
     let key = f"{keys.get(e.team).unwrap_or("?")}-{e.number}"
-    out = out.line(f"{e.seq}\t{display.absolute(e.created)}\t{key}\t{event_actor(e, names)}\t{event_summary(e)}")
+    out = out.line(f"{e.seq}\t{display.absolute(e.created)}\t{key}\t{event_actor(e, names)}\t{event_summary(e)}{reason_suffix(e.reason)}")
   }
   Ok(out.notice(f"cursor {cursor}: lll activity --since {cursor}"))
 }
@@ -175,6 +181,12 @@ fn event_summary(e: AuditEvent) -> string {
     ("issues", "delete") => "deleted the issue",
     _ => f"updated {changed_fields(e.changes)}",
   }
+}
+
+/// " (reason: ...)" after a forced write's line, on one line; "" without one.
+fn reason_suffix(reason: string) -> string {
+  let line = strings.Join(strings.Fields(reason), " ")
+  if line == "" { "" } else { f" (reason: {line})" }
 }
 
 fn changed_to(e: AuditEvent, field: string) -> string {

@@ -60,6 +60,7 @@ Rules: list @request.auth.id != \"\" && (@request.auth.scope = \"all\" || @reque
 | origin_host | text |  |  |
 | changes | json |  |  |
 | created | autodate |  | set on create |
+| reason | text |  |  |
 
 ## claims (base)
 

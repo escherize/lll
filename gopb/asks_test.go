@@ -530,6 +530,11 @@ func TestForcedDeleteClosesAsksUnansweredAndIsAudited(t *testing.T) {
 	if issue.kind != "superuser" || issue.agent != "desk" {
 		t.Fatalf("issue delete row: %+v", issue)
 	}
+	// The reason outlives the issue on the rows the forced delete wrote
+	// (LLL-856, owner decision 2026-12-06).
+	if closed.reason != "obsolete" || issue.reason != "obsolete" {
+		t.Fatalf("reason not kept: ask %q, issue %q", closed.reason, issue.reason)
+	}
 }
 
 // An issue whose asks are all closed, answered or unanswered, deletes
