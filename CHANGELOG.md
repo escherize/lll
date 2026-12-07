@@ -8,6 +8,10 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ### Fixed
 
+- CLI help, recovery hints, agent prompts and documentation teach stdin
+  bodies with a quoted heredoc or fixed-format printf, so shell command
+  substitutions and variables in literal Markdown are not expanded before
+  lll receives the text (LLL-883).
 - `lll issue block`, `unblock`, `ref`, `link`, `unlink`, `attach`, `detach`
   and `pr` refused `--agent` with a usage error, so a session that passes
   `--agent` on every write had to leave it off these eight. They now take it:
@@ -18,6 +22,12 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   deleted with it without the issue's team, number or project, so
   `lll activity` did not list them. Those rows now carry the deleted issue's
   team, number and project, and `lll activity` shows them (LLL-857).
+- `lll issue ask` against a server that predates asks reported the issue as
+  not found (exit 3). It now says the server does not support asks and to
+  update it, exits 1, and writes nothing. `issue answer`, `issue ask KEY` and
+  `issue ask KEY --wait` say the same instead of "Missing collection
+  context." A 404 from a server that has asks still reads as not found
+  (LLL-881).
 - `lll watch` no longer exits when a read of the activity log fails
   transiently (the server unreachable, a 5xx or 429, an answer cut short).
   It reads the same page again every second, prints each distinct failure
