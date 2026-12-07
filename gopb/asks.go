@@ -61,7 +61,7 @@ func openAsk(app core.App, issueID, question, forMember string, by releaser) (*c
 		}
 		if forMember != "" {
 			target, err := tx.FindRecordById("members", forMember)
-			visible := err == nil && effectiveAccess(tx, target).sees(issue.GetString("team"))
+			visible := err == nil && effectiveAccess(tx, target).seesIssue(issue.GetString("team"), issue.GetString("project"))
 			if visible && by.memberID != "" {
 				asker, err := tx.FindRecordById("members", by.memberID)
 				visible = err == nil && rosterSees(tx, asker, target)
@@ -290,16 +290,18 @@ func settleOpenAsks(tx core.App, issue *core.Record) error {
 		return askRefusal("open_asks", fmt.Sprintf(
 			"this issue has %s: %s; forcing the move to %s over an open ask needs a reason", what, strings.Join(questions, ", "), state))
 	}
-	descendants := 0
+	// Count only descendants the closer reads (LLL-915): the comment is
+	// readable by everyone who reads the issue, project grantees included.
+	descendants, hiddenDescendants := 0, false
 	if issue.Collection().Fields.GetByName("parent") != nil {
-		if descendants, err = openIssueDescendants(tx, issue.Id); err != nil {
+		if descendants, hiddenDescendants, err = openDescendantsSeen(tx, issue); err != nil {
 			return err
 		}
 	}
 	if err := closeUnanswered(tx, asks, by); err != nil {
 		return err
 	}
-	return recordUnansweredAsks(tx, issue, questions, descendants, by)
+	return recordUnansweredAsks(tx, issue, questions, descendants, hiddenDescendants, by)
 }
 
 // closeUnanswered closes each open ask a force overrode, as by.
@@ -406,7 +408,7 @@ func askExcerpt(question string) string {
 // rules: the forcer is the author, the reason is the forcer's own words so
 // the comment is not marked system, and server_record keeps anyone from
 // editing or deleting it.
-func recordUnansweredAsks(tx core.App, issue *core.Record, questions []string, descendants int, by releaser) error {
+func recordUnansweredAsks(tx core.App, issue *core.Record, questions []string, descendants int, hiddenDescendants bool, by releaser) error {
 	actor := "An administrator"
 	if by.memberID != "" {
 		name := storedName(tx, issue, by.memberID, "A former member")
@@ -422,7 +424,12 @@ func recordUnansweredAsks(tx core.App, issue *core.Record, questions []string, d
 	body := fmt.Sprintf("%s forced this issue to %s with %s unanswered:\n\n- %s", actor, issue.GetString("state"), what, strings.Join(questions, "\n- "))
 	// The same force overrides open descendants; say so, so the comment
 	// names everything it overrode.
-	if descendants > 0 {
+	switch {
+	case descendants > 0 && hiddenDescendants:
+		body += fmt.Sprintf("\n\nThe same force also overrode %d open descendant(s), and others the closer cannot see, left unchanged.", descendants)
+	case hiddenDescendants:
+		body += "\n\nThe same force also overrode open descendants the closer cannot see, left unchanged."
+	case descendants > 0:
 		body += fmt.Sprintf("\n\nThe same force also overrode %d open descendant(s), left unchanged.", descendants)
 	}
 	body += "\n\nReason: " + by.reason

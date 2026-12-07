@@ -150,8 +150,8 @@ func TestPermissionMigrationsRollbackAndRoundTrip(t *testing.T) {
 	}
 	// The permission pair (team_editor_grants, workspace_authority) plus every
 	// later migration, which must revert before the pair can: owner_sees_own_bots,
-	// team_lifecycle_people, asks, evidence and audit_reason.
-	const permissionTail = 7
+	// team_lifecycle_people, asks, evidence, project_grants and audit_reason.
+	const permissionTail = 8
 	blocked := func(message string) {
 		t.Helper()
 		if _, err := runner.Down(permissionTail); err == nil || !strings.Contains(err.Error(), message) {
@@ -173,6 +173,17 @@ func TestPermissionMigrationsRollbackAndRoundTrip(t *testing.T) {
 	if err := app.Delete(event); err != nil {
 		t.Fatal(err)
 	}
+	// A project grant (LLL-547) blocks the downgrade that would drop it.
+	project := core.NewRecord(collection("projects"))
+	project.Set("team", team.Id)
+	project.Set("name", "Granted")
+	project.Set("status", "started")
+	save(project)
+	member.Set("projects", []string{project.Id})
+	save(member)
+	blocked("project grant")
+	member.Set("projects", []string{})
+	save(member)
 	member.Set("editor_teams", []string{team.Id})
 	save(member)
 	// Workspace down runs first; Editor down fails second. PocketBase's native
