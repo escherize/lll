@@ -228,7 +228,10 @@ impl Settings {
     let (cfg, src) = self.loaded?
     let held = withheld_token(cfg, src, self.home_url).is_some() || self.home_login_elsewhere(src)
     if !held && cfg.token != "" { return Ok((cfg, src)) }
-    if let Some(tok) = saved_login_on(self.logins, cfg.url, self.server_board) {
+    // Before the server is asked, the board .lll.toml records stands in
+    // for it; the request path checks the real one before sending (LLL-925).
+    let board = if self.server_board != "" { self.server_board } else { self.dir_board().map_or("", |(b, _)| b) }
+    if let Some(tok) = saved_login_on(self.logins, cfg.url, board) {
       return Ok((
         Config { token: tok, ..cfg },
         Sources { token: Some(Source.HomeFile(self.logins.path)), ..src },
@@ -533,15 +536,23 @@ fn read_logins(env: Env) -> Result<Logins, string> {
 
 /// Pure. The token saved for `url` on `board` (LLL-925): the login keyed
 /// `"url#board"`, else an unmarked one for `url`, whose board is not known
-/// yet. With no board known, only an unmarked login: one marked for a board
-/// is never sent to a server that cannot say it is that board.
+/// yet. With no board known, the only login saved for `url`: a client that
+/// sends to a local url checks the board that answers first.
 pub fn saved_login_on(logins: Logins, url: string, board: string) -> Option<string> {
   if board != "" {
     if let Some(tok) = logins.tokens.get(strings.TrimRight(url, "/") + "#" + board) {
       if tok != "" { return Some(tok) }
     }
   }
-  saved_login(logins, url)
+  if let Some(tok) = saved_login(logins, url) { return Some(tok) }
+  // No board known: the only login saved for this url, whichever board.
+  // Two are ambiguous, and neither is chosen.
+  if board != "" { return None }
+  let mut found: Slice<string> = []
+  for (server, tok) in logins.tokens {
+    if tok != "" && same_url(login_url(server), url) { found = found.append(tok) }
+  }
+  if found.length() == 1 { Some(found[0]) } else { None }
 }
 
 /// Pure. The url part of a logins.toml key, without its `#board`.

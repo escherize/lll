@@ -735,7 +735,11 @@ fn a_login_is_chosen_by_the_board_that_answers() {
   assert saved_login_on(logins, a, "b-apr") == Some("apr-tok")
   // Marked logins go only to a server that says it is their board.
   assert saved_login_on(logins, a, "b-other").is_none()
+  // No board known: two logins for one url are ambiguous; one is not.
   assert saved_login_on(logins, a, "").is_none()
+  let mut one = Map.new<string, string>()
+  one[a + "#b-vis"] = "vis-tok"
+  assert saved_login_on(Logins { path: "/h/lll/logins.toml", tokens: one }, a, "") == Some("vis-tok")
   let mut old = Map.new<string, string>()
   old[a] = "old-tok"
   let legacy = Logins { path: "/h/lll/logins.toml", tokens: old }
