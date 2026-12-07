@@ -11,6 +11,29 @@ the record available across sessions and machines.
 
 ![The lll board showing issues grouped by status](docs/board.png)
 
+## What runs
+
+lll is one small server with two kinds of client. The server is PocketBase
+over SQLite; it serves the API, the web board, live updates and logins. The
+CLI and the web board are its clients and talk to it over HTTP.
+
+It is a server even on your own machine because coordination needs one place
+that decides. A claim is a server transaction, so when several agents reach
+for the same issue at once, one gets it and the others are refused. Each agent
+and each person signs in with their own token, so the record shows who did
+what. The board updates live while agents work. The server is also why lll
+has ports and logins.
+
+- **Local or hosted.** `lll new` or `lll up` runs the server on your machine.
+  A hosted board is the same server on a host your team can reach.
+- **Many projects, one server.** Give each project its own team on one server,
+  not its own board. Each repository points at its team with
+  `lll attach --key KEY`, which writes `.lll.toml` for you to commit.
+- **Moving a board.** Run `lll export DIR` against the old server, then
+  `lll import dir DIR` against the new one. Issues, links, documents and
+  attachments come along; comments do not carry over on import yet.
+  [What export keeps](docs/export-mirror.md).
+
 ## Why lll?
 
 - **Keep the lessons with the work.** Findings are linked to the
