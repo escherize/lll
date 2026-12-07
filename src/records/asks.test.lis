@@ -1,0 +1,32 @@
+import "go:net/http"
+import "go:net/http/httptest"
+
+import "config"
+import "models"
+import "pb"
+
+/// LLL-881: a list answers 404 only when the collection is missing, so the
+/// asks read on a server that predates asks names the fix. `issue answer`,
+/// `issue ask KEY` and `issue ask KEY --wait` all read this first.
+#[test]
+fn listing_asks_on_a_server_without_asks_says_to_update_it() {
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, _r| {
+    w.Header().Set("Content-Type", "application/json")
+    w.WriteHeader(404)
+    let _ = w.Write(
+      "{\"status\":404,\"message\":\"Missing collection context.\",\"data\":{}}".bytes(),
+    )
+  })))
+  defer server.Close()
+  let ctx = pb.Client.new(config.given(
+    config.Config { url: server.URL, token: "t", .. },
+    config.Sources { .. },
+    config.Env { .. },
+  ))
+  let Err(e) = fetch_asks(ctx, models.IssueId("i1")) else {
+    panic("a server without asks must fail the read")
+  }
+  assert e.message ==
+  "server does not support asks; update the server to use them"
+  assert e.kind == pb.ErrorKind.Failed
+}

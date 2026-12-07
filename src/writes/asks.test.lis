@@ -1,0 +1,85 @@
+import "go:net/http"
+import "go:net/http/httptest"
+
+import "config"
+import "models"
+import "pb"
+
+fn ask_client(url: string) -> pb.Client {
+  pb.Client.new(config.given(
+    config.Config { url, token: "t", .. },
+    config.Sources { .. },
+    config.Env { .. },
+  ))
+}
+
+const NOT_FOUND: string = "{\"status\":404,\"message\":\"The requested resource wasn't found.\",\"data\":{}}"
+
+/// A server that records every request, answers 404 to the open-ask route,
+/// and answers the asks collection with `collection_status`.
+fn asks_server(
+  collection_status: int,
+  seen: Channel<string>,
+) -> http.HandlerFunc {
+  http.HandlerFunc(|w, r| {
+    let Some(u) = r.URL else {
+      return
+    }
+    let _ = seen.send(f"{r.Method} {u.Path}")
+    w.Header().Set("Content-Type", "application/json")
+    if u.Path == "/api/collections/asks/records" && collection_status == 200 {
+      let _ = w.Write("{\"items\":[],\"totalPages\":0}".bytes())
+      return
+    }
+    w.WriteHeader(404)
+    let _ = w.Write(NOT_FOUND.bytes())
+  })
+}
+
+/// LLL-881: a server that predates asks has neither the route nor the
+/// collection. The refusal names the fix instead of reading as "the issue
+/// was not found", and nothing is written.
+#[test]
+fn an_ask_is_refused_by_a_server_without_asks() {
+  let seen = Channel.buffered<string>(8)
+  let mut server = httptest.NewServer(Some(asks_server(404, seen)))
+  defer server.Close()
+  let Err(e) = open_ask(
+    ask_client(server.URL),
+    pb.Caller.Process,
+    models.IssueId("i1"),
+    "which?",
+    None,
+    "",
+  ) else {
+    panic("a server without asks must refuse the ask")
+  }
+  assert e.message ==
+  "server does not support asks; update the server before asking; nothing was written"
+  assert e.kind == pb.ErrorKind.Failed
+  assert seen.receive() == Some("POST /api/lll/issues/i1/asks")
+  assert seen.receive() == Some("GET /api/collections/asks/records")
+  seen.close()
+  assert seen.receive() == None
+}
+
+/// A server with asks answers the route 404 only when the issue is gone, so
+/// that 404 passes through as not found.
+#[test]
+fn an_ask_on_a_missing_issue_stays_not_found() {
+  let seen = Channel.buffered<string>(8)
+  let mut server = httptest.NewServer(Some(asks_server(200, seen)))
+  defer server.Close()
+  let Err(e) = open_ask(
+    ask_client(server.URL),
+    pb.Caller.Process,
+    models.IssueId("i1"),
+    "which?",
+    None,
+    "",
+  ) else {
+    panic("a 404 from the route must fail the ask")
+  }
+  assert e.status == 404
+  assert e.message == "The requested resource wasn't found."
+}
