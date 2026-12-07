@@ -123,23 +123,27 @@ struct Writer {
 fn verdict(w: Writer, write: bool, admin: Option<string>, admin_flag: bool) -> Verdict {
   if !w.person || !write { return Verdict.Allow }
   let agent = w.label != "" || !w.interactive
-  if agent {
-    match w.login {
-      config.LoginAgents.Allow => (),
-      config.LoginAgents.Interactive => return Verdict.Refuse(refusal_text(w, true)),
-      config.LoginAgents.Unset => if w.label != "" { return Verdict.Refuse(refusal_text(w, false)) },
-    }
-  }
+  // An admin command is person-only work: a bot cannot invite a person or
+  // rotate a human-owned bot's token, so "use a bot" is the wrong advice.
+  // The admin rule alone governs it: confirmed at a terminal, or by an
+  // explicit --confirm-admin on the command line.
   if let Some(op) = admin {
-    if !admin_flag && agent {
+    if admin_flag { return Verdict.Allow }
+    if agent {
       return Verdict.Refuse(f"'{op}' is an admin command on a person's token, and this run has {agent_reason(w)}. A person confirms it at a terminal; to run it from a script, pass --confirm-admin.")
     }
-    if !admin_flag { return Verdict.Confirm(f"'{op}' is an admin command. Run it as yourself?") }
+    return Verdict.Confirm(f"'{op}' is an admin command. Run it as yourself?")
   }
-  if agent {
-    if w.login == config.LoginAgents.Unset { return Verdict.Warn(warning_text(w.label, w.team)) }
+  if !agent { return Verdict.Allow }
+  match w.login {
+    config.LoginAgents.Allow => Verdict.Allow,
+    config.LoginAgents.Interactive => Verdict.Refuse(refusal_text(w, true)),
+    config.LoginAgents.Unset => if w.label != "" {
+      Verdict.Refuse(refusal_text(w, false))
+    } else {
+      Verdict.Warn(warning_text(w.label, w.team))
+    },
   }
-  Verdict.Allow
 }
 
 fn agent_reason(w: Writer) -> string {

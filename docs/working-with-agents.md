@@ -75,7 +75,9 @@ obtain their own token in one step.
 Admin commands on a person's token (force-releasing a claim, member and token
 management) ask for confirmation at a terminal. A script passes
 `--confirm-admin`; without it, an agent label or a missing terminal refuses
-the command.
+the command. Once confirmed, the command runs on any login and prints no
+bot advice, because a bot cannot invite a person or rotate a human-owned
+bot's token.
 
 The board displays recorded session labels as "via <agent label>" beside the
 member name. These labels are self-asserted, not authenticated identities.

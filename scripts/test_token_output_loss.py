@@ -28,17 +28,14 @@ def call(path, token=None, body=None):
         return response.status, json.loads(response.read())
 
 
-person = json.loads(subprocess.check_output([binary, 'whoami', '--json'], env=env))['kind'] == 'person'
 
 
 def credential(*args):
     result = subprocess.run([binary, *confirm_admin(('bot', *args, '--env'))], env=env, capture_output=True,
                             text=True, stdin=subprocess.DEVNULL, timeout=30)
     assert result.returncode == 0, 'control credential failed'
-    if args[0] == 'rotate' and person:
-        assert 'Warning: this write has no terminal' in result.stderr and 'lll bot create' in result.stderr
-    else:
-        assert not result.stderr, 'control credential carried an unexpected notice'
+    # LLL-910: rotate is a confirmed admin command, so no notice either way.
+    assert not result.stderr, 'control credential carried an unexpected notice'
     exports = dict(shlex.split(line)[1].split('=', 1) for line in result.stdout.splitlines())
     return exports['LLL_TOKEN']
 

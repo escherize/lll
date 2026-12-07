@@ -144,7 +144,10 @@ Admin commands on a person's token ask for confirmation at a terminal
 for another member, `token create`, and `bot rotate|disable|remove`. With an
 agent label or no terminal they are refused (exit 4) unless the command line
 carries `--confirm-admin`. A declined confirmation exits 4 and changes
-nothing.
+nothing. A bot cannot do this work, so the agent-write rules above do not
+apply to it: a confirmed admin command runs on any login, with no
+person-token warning, and the refusal of an unconfirmed one names
+`--confirm-admin`, not a bot.
 
 ## JSON output
 

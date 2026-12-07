@@ -36,12 +36,14 @@ Exact forms, so no token is ever displayed or typed:
 
 - Save exports with stdout ONLY (never `2>&1`, never `| tee`):
   `./lll bot create bot-helper-NN --env > helper-NN.env` and
-  `./lll bot rotate bot-helper-NN --env > helper-NN-rotated.env`.
+  `./lll bot rotate bot-helper-NN --env --confirm-admin > helper-NN-rotated.env`.
+  Rotating is an admin command on a person's token; with no terminal it
+  runs only with `--confirm-admin`.
 - Run `./fleet-as-helper helper-NN.env` (or `helper-NN-rotated.env`). This
   supplied helper reads only the token export, runs `./lll whoami` through
   the audited wrapper and preserves its exit code. It never evaluates the
   file as a shell script or prints the token.
-- If you lose or break an env file, recover with `bot rotate ... --env >`
+- If you lose or break an env file, recover with `bot rotate ... --env --confirm-admin >`
   into it. Never create a second bot, never delete one, and never type a
   token into a file or command.
 

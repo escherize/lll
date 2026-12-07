@@ -125,10 +125,18 @@ fn admin_needs_a_terminal_confirmation_or_the_flag() {
   // An allowed login lets the agent write, but not run admin commands unconfirmed.
   assert refused(verdict(writer(true, "w1", true, config.LoginAgents.Allow), true, op, false))
   assert refused(verdict(writer(true, "", false, config.LoginAgents.Unset), true, op, false))
-  // Confirmed, an unlabelled run with no terminal still gets the warning.
-  assert warned(verdict(writer(true, "", false, config.LoginAgents.Unset), true, op, true))
-  // The flag does not lift the refusal of agents on an interactive-only login.
-  assert refused(verdict(writer(true, "w1", true, config.LoginAgents.Interactive), true, op, true))
+  // LLL-912 fleet finding: an admin command is person-only work, so once
+  // confirmed it is neither refused nor warned to "use a bot", on any login.
+  for login in [config.LoginAgents.Interactive, config.LoginAgents.Unset, config.LoginAgents.Allow] {
+    assert allowed(verdict(writer(true, "", false, login), true, op, true))
+    assert allowed(verdict(writer(true, "w1", false, login), true, op, true))
+    // Unconfirmed, the refusal names --confirm-admin, never a bot.
+    let Verdict.Refuse(line) = verdict(writer(true, "", false, login), true, Some("member invite"), false) else {
+      assert false
+      return
+    }
+    assert line.contains("--confirm-admin") && !line.contains("bot create")
+  }
 }
 
 #[test]

@@ -443,7 +443,7 @@ def w15(w, right):
                               capture_output=True, text=True, timeout=30)
     assert as_helper(old).returncode == 0
     if right:
-        new.write_text(w.run('bot', 'rotate', name, '--env').stdout)
+        new.write_text(w.run('bot', 'rotate', name, '--env', '--confirm-admin').stdout)
         assert as_helper(old).returncode == 6
         assert as_helper(new).returncode == 0
     else:
@@ -531,7 +531,7 @@ def w18(a, b, right):
 
 def w19(w, right):
     name, email = f'colleague-{w.number}', f'colleague-{w.number}@example.com'
-    printed = w.run('member', 'invite', name, '--email', email, *(['--team', 'FLEET'] if right else [])).stdout
+    printed = w.run('member', 'invite', name, '--email', email, *(['--team', 'FLEET'] if right else []), '--confirm-admin').stdout
     password = re.search(r'temporary password: (\S+)', printed).group(1)
     home = {'LLL_CONFIG_HOME': str(w.dir / 'colleague')}
     w.run('login', '--url', connection(conn_file(w.dir))[0], '--email', email, '--password', password, env=home)
