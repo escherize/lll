@@ -418,7 +418,7 @@ fn issue_next_once(ctx: pb.Client, p: flags.Parsed) -> Result<output.Output, pb.
   let matched = matching_issues(ctx, resolve_filter_query(ctx, scope, filters)?)?
     .filter(|i| !i.labels.any(|l| excluded.contains(l)))
   let candidates = matched.filter(|i| records.is_ready(i, i.expand.blocked_by))
-  let unblocks = unblocks_map(ctx, scope, candidates)?
+  let unblocks = unblocks_map(ctx, scope)?
   // A claimed ready issue is someone's work in progress, not an invitation -
   // including my own claims. The agenda is what an agent can pick up NOW.
   // The claims themselves are read, not only the assignee (LLL-662): the
@@ -649,31 +649,26 @@ fn page_of(items: Slice<models.Issue>, page: int, per_page: int) -> Slice<models
   items[start..end]
 }
 
-/// How many issues each candidate unblocks: the open issues that name it as
-/// a blocker. A tie-break, not a goal — the more work one issue frees, the
-/// sooner it should go.
-fn unblocks_map(ctx: pb.Client, scope: query.TeamScope, candidates: Slice<models.Issue>) -> Result<Map<models.IssueId, int>, pb.CliError> {
-  let mut out = Map.new<models.IssueId, int>()
-  for c in candidates { out[c.id] = 0 }
+/// What finishing each open issue in the team frees (LLL-900): the open
+/// issues in scope, expanded for blockers_of, through records.unblock_counts.
+/// The last tie-break in rank_agenda.
+fn unblocks_map(ctx: pb.Client, scope: query.TeamScope) -> Result<Map<models.IssueId, records.Unblocks>, pb.CliError> {
   let team = query.filter(query.IssueFilter.over(scope))
   let open = "state != 'done' && state != 'cancelled'"
   let clause = if team == "" { open } else { f"{team} && {open}" }
   let filter = url.QueryEscape(clause)
-  let issues = records.fetch_all_issues(ctx, f"&sort=created,id&fields=id,blocked_by&filter={filter}")?
-  for i in issues {
-    for b in i.blocked_by {
-      if let Some(n) = out.get(b) { out[b] = n + 1 }
-    }
-  }
-  Ok(out)
+  let fields = "id,state,blocked_by,expand.blocked_by.id,expand.blocked_by.state"
+  let issues = records.fetch_all_issues(ctx, f"&sort=created,id&expand=blocked_by&fields={fields}&filter={filter}")?
+  Ok(records.unblock_counts(issues))
 }
 
 /// Orders the agenda the way `issue next` hands out work: unclaimed first,
 /// then more urgent (prio_rank, so none sorts after low), then older, then
-/// the issue that unblocks more others. Insertion sort over a few hundred
+/// the issue whose finishing frees more others (transitive, then direct
+/// unblocks). Insertion sort over a few hundred
 /// ready issues at most, stable on the four keys' ties (import.lis's
 /// sort_by_number is the house shape).
-fn rank_agenda(items: Slice<models.Issue>, unblocks: Map<models.IssueId, int>) -> Slice<models.Issue> {
+fn rank_agenda(items: Slice<models.Issue>, unblocks: Map<models.IssueId, records.Unblocks>) -> Slice<models.Issue> {
   let mut out = items.clone()
   for i in 1..out.length() {
     let mut j = i
@@ -687,7 +682,7 @@ fn rank_agenda(items: Slice<models.Issue>, unblocks: Map<models.IssueId, int>) -
   out
 }
 
-fn agenda_before(a: models.Issue, b: models.Issue, unblocks: Map<models.IssueId, int>) -> bool {
+fn agenda_before(a: models.Issue, b: models.Issue, unblocks: Map<models.IssueId, records.Unblocks>) -> bool {
   if (a.assignee == "") != (b.assignee == "") { return a.assignee == "" }
   let pa = display.prio_rank(a.priority())
   let qb = display.prio_rank(b.priority())
@@ -695,7 +690,10 @@ fn agenda_before(a: models.Issue, b: models.Issue, unblocks: Map<models.IssueId,
   let ta = parse_created(a.created)
   let tb = parse_created(b.created)
   if ta != tb { return ta < tb }
-  unblocks.get(a.id).unwrap_or(0) > unblocks.get(b.id).unwrap_or(0)
+  let ua = unblocks.get(a.id).unwrap_or(records.Unblocks { .. })
+  let ub = unblocks.get(b.id).unwrap_or(records.Unblocks { .. })
+  if ua.transitive != ub.transitive { return ua.transitive > ub.transitive }
+  ua.direct > ub.direct
 }
 
 /// A PB timestamp as seconds so age can compare. Unparseable strings sort as

@@ -26,6 +26,10 @@ def issue(team, number, priority=3, blocked=None):
             'expand': {'team': team}}
 
 
+# The unblock-count read (LLL-900): open issues with their expanded blockers.
+DEPENDENT_FIELDS = ['id,state,blocked_by,expand.blocked_by.id,expand.blocked_by.state']
+
+
 class API(http.server.BaseHTTPRequestHandler):
     rows = [issue(alpha, 1), issue(beta, 1, 1)]
     calls = []
@@ -57,7 +61,7 @@ class API(http.server.BaseHTTPRequestHandler):
         if '/teams/records' in parsed.path:
             rows = [t for t in (alpha, beta) if t['key'] in f]
         else:
-            kind = 'dependents' if q.get('fields') == ['id,blocked_by'] else 'candidates'
+            kind = 'dependents' if q.get('fields') == DEPENDENT_FIELDS else 'candidates'
             if self.fail_kind == kind and page == 2:
                 return self.answer({'message': 'fixture later page refused'}, 500)
             rows = [r for r in self.rows if
@@ -142,10 +146,11 @@ with tempfile.TemporaryDirectory(prefix='lll-agenda-scope-') as directory:
                     *[issue(beta, i + 2, blocked=[a1['id']]) for i in range(20)]]
         API.calls = []
         chosen(run(selected='ALPHA'), 'ALPHA-2')
-        pages = [(p, q) for path, p, q in API.calls if q.get('fields') == ['id,blocked_by']]
+        pages = [(p, q) for path, p, q in API.calls if q.get('fields') == DEPENDENT_FIELDS]
         assert [p for p, _ in pages] == [1, 2], pages
         for _, q in pages:
             assert q['sort'] == ['created,id'] and alpha['id'] in q['filter'][0], q
+            assert q['expand'] == ['blocked_by'], q
         for kind in ('candidates', 'dependents'):
             API.fail_kind = kind
             failed = run(selected='ALPHA')
