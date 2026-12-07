@@ -83,6 +83,59 @@ func openIssueDescendants(app core.App, id string) (int, error) {
 	return result.Count, err
 }
 
+// openDescendantsSeen splits an issue's open descendants into those the
+// writer reads and a flag for any it does not (LLL-915). A write with no
+// member behind it (a superuser, the server itself) reads them all. Only the
+// visible count is ever reported: a project grantee learns that hidden open
+// descendants exist, never how many.
+func openDescendantsSeen(app core.App, issue *core.Record) (int, bool, error) {
+	by, _ := issue.Get(auditActorKey).(releaser)
+	if by.memberID == "" || issue.Collection().Fields.GetByName("project") == nil {
+		count, err := openIssueDescendants(app, issue.Id)
+		return count, false, err
+	}
+	member, err := app.FindRecordById("members", by.memberID)
+	if err != nil {
+		count, err := openIssueDescendants(app, issue.Id)
+		return count, false, err
+	}
+	var rows []struct {
+		Team    string `db:"team"`
+		Project string `db:"project"`
+	}
+	err = app.DB().NewQuery(`WITH RECURSIVE descendants(id, state, team, project) AS (
+ SELECT id, state, team, project FROM issues WHERE parent = {:id}
+ UNION
+ SELECT issues.id, issues.state, issues.team, issues.project FROM issues JOIN descendants ON issues.parent = descendants.id
+ ) SELECT team, project FROM descendants WHERE state NOT IN ('done', 'cancelled')`).
+		Bind(dbx.Params{"id": issue.Id}).All(&rows)
+	if err != nil {
+		return 0, false, err
+	}
+	access := effectiveAccess(app, member)
+	seen, hidden := 0, false
+	for _, row := range rows {
+		if access.seesIssue(row.Team, row.Project) {
+			seen++
+		} else {
+			hidden = true
+		}
+	}
+	return seen, hidden, nil
+}
+
+// descendantPhrase names open descendants as the writer may know them.
+func descendantPhrase(seen int, hidden bool) string {
+	switch {
+	case seen > 0 && hidden:
+		return fmt.Sprintf("%d open descendant(s) and others you cannot see", seen)
+	case hidden:
+		return "open descendants you cannot see"
+	default:
+		return fmt.Sprintf("%d open descendant(s)", seen)
+	}
+}
+
 func checkIssueTreeClose(app core.App, issue *core.Record) error {
 	state := issue.GetString("state")
 	if state != "done" && state != "cancelled" || issue.GetBool(treeForceCloseKey) {
@@ -97,14 +150,14 @@ func checkIssueTreeClose(app core.App, issue *core.Record) error {
 			return nil
 		}
 	}
-	count, err := openIssueDescendants(app, issue.Id)
+	seen, hidden, err := openDescendantsSeen(app, issue)
 	if err != nil {
 		return err
 	}
-	if count == 0 {
+	if seen == 0 && !hidden {
 		return nil
 	}
-	return withCode(router.NewApiError(http.StatusConflict, fmt.Sprintf("this issue has %d open descendant(s); finish them first or explicitly force the close", count), nil), "open_descendants")
+	return withCode(router.NewApiError(http.StatusConflict, "this issue has "+descendantPhrase(seen, hidden)+"; finish them first or explicitly force the close", nil), "open_descendants")
 }
 
 // The native records and composite assignment routes share the same refusal

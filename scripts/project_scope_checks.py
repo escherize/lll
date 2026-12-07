@@ -441,6 +441,36 @@ def run(api, board, su, binary, workdir, cli_env=None, evidence=None):
         check('allow', 'board live stream delivers the granted issue', 'granted board live' in live, live[-300:])
         check('refuse', 'board live stream carries no other project', not leaked(live), str(leaked(live)))
 
+    # LLL-915 (owner decision 2026-12-07): closing a parent with open
+    # descendants stays refused, but the refusal counts only descendants the
+    # caller reads and says "and others you cannot see" with no number.
+    gp = create('issues', {'team': alpha['id'], 'project': granted['id'], 'title': 'granted parent', 'state': 'todo'})
+    seen_child = create('issues', {'team': alpha['id'], 'project': granted['id'], 'title': 'granted child',
+                                   'state': 'todo', 'parent': gp['id']})
+    for n in range(2):
+        create('issues', {'team': alpha['id'], 'project': other['id'], 'parent': gp['id'],
+                          'title': f'q-child-secret {n}', 'state': 'todo'})
+    def no_hidden_count(text):
+        return '3 open' not in text and '2 open' not in text and not leaked(text)
+    code, out = as_guest(f"/api/collections/issues/records/{gp['id']}", {'state': 'done'}, 'PATCH')
+    text = json.dumps(out)
+    check('refuse', 'closing a parent with hidden open children is refused, counting only the visible one',
+          code == 409 and '1 open descendant(s) and others you cannot see' in text and no_hidden_count(text),
+          f'{code} {text}')
+    code, out = as_guest(f"/api/lll/issues/{gp['id']}/close", {'claim_id': ''})
+    text = json.dumps(out)
+    check('refuse', '/close on a parent with hidden open children gives no hidden count',
+          code == 409 and 'others you cannot see' in text and no_hidden_count(text), f'{code} {text}')
+    su_call(f"/api/collections/issues/records/{seen_child['id']}", {'state': 'done'}, 'PATCH')
+    code, out = as_guest(f"/api/collections/issues/records/{gp['id']}", {'state': 'done'}, 'PATCH')
+    text = json.dumps(out)
+    check('refuse', 'closing a parent whose only open children are hidden is refused without a number',
+          code == 409 and 'open descendants you cannot see' in text and no_hidden_count(text), f'{code} {text}')
+    code, out = call(api, f"/api/collections/issues/records/{gp['id']}", {'state': 'done'}, mate_tok, 'PATCH')
+    text = json.dumps(out)
+    check('control', 'a teammate who reads the children gets the full count', code == 409 and '2 open descendant(s)' in text
+          and 'cannot see' not in text, f'{code} {text}')
+
     # --- the CLI, as the grantee ---
     def lll(*args, token=tok):
         env = dict(cli_env or {}, LLL_URL=api, LLL_TOKEN=token, LLL_TEAM=ka)
