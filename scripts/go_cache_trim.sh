@@ -53,8 +53,11 @@ fi
 size() { du -sh "$1" 2>/dev/null | awk '{print $1}'; }
 
 echo "go-cache-trim: $cache is $(size "$cache"); deleting entries unused for $minutes minutes or more"
-count=$(find "$cache" -type f -mmin +"$minutes" ! -name README ! -name trim.txt | wc -l | tr -d ' ')
-find "$cache" -type f -mmin +"$minutes" ! -name README ! -name trim.txt -exec rm -f {} +
+# README and trim.txt are go's own bookkeeping; testexpire.txt records a
+# `go clean -testcache`, and deleting it would revive expired test results.
+# One find both deletes and counts, so the count matches what went.
+count=$(find "$cache" -type f -mmin +"$minutes" ! -name README ! -name trim.txt ! -name testexpire.txt \
+  -print -exec rm -f {} + | wc -l | tr -d ' ')
 echo "go-cache-trim: deleted $count files; $cache is now $(size "$cache")"
 df -h "$cache" | tail -n 1 | awk '{print "go-cache-trim: " $4 " free on " $NF}'
 if [ "$(uname -s)" = Darwin ]; then

@@ -22,6 +22,7 @@ Environment:
 Exit status: 0 enough space, 1 too little, 2 a setting is not a number.
 """
 
+import math
 import os
 import shutil
 import subprocess
@@ -85,7 +86,7 @@ def parse_gb(name: str, default):
         value = float(raw)
     except ValueError:
         value = -1.0
-    if value < 0:
+    if not math.isfinite(value) or value < 0:
         print(f"disk preflight: {name}={raw!r} is not a number of GB (for example 10)", file=sys.stderr)
         sys.exit(2)
     return value

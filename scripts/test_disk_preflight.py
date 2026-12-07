@@ -64,7 +64,7 @@ class Preflight(unittest.TestCase):
 
     def test_a_bad_setting_is_an_error_not_a_pass(self):
         for name in ("GATE_MIN_FREE_GB", "GATE_FREE_GB"):
-            for bad in ("ten", "-1"):
+            for bad in ("ten", "-1", "nan", "inf"):
                 r = preflight(**{name: bad})
                 self.assertEqual(r.returncode, 2, f"{name}={bad}: {r.stdout}{r.stderr}")
                 self.assertIn(name, r.stderr)
@@ -128,13 +128,14 @@ class Trim(unittest.TestCase):
     def test_deletes_only_entries_unused_for_two_hours(self):
         readme = self.put("README", 600, GO_README)
         trimtxt = self.put("trim.txt", 600, "0")
+        testexpire = self.put("testexpire.txt", 600, "0")
         old = self.put("ab/old-a", 180)
         recent = self.put("ab/recent-a", 90)
         fresh = self.put("cd/fresh-d", 0)
         r = self.trim()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertFalse(old.exists())
-        for kept in (readme, trimtxt, recent, fresh):
+        for kept in (readme, trimtxt, testexpire, recent, fresh):
             self.assertTrue(kept.exists(), kept)
         self.assertTrue((self.cache / "ab").is_dir())
         self.assertIn("deleted 1 files", r.stdout)
