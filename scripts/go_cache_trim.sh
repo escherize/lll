@@ -50,7 +50,7 @@ if [ ! -f "$cache/README" ] || ! grep -qi "go build" "$cache/README"; then
   exit 1
 fi
 
-size() { du -sh "$1" 2>/dev/null | cut -f1; }
+size() { du -sh "$1" 2>/dev/null | awk '{print $1}'; }
 
 echo "go-cache-trim: $cache is $(size "$cache"); deleting entries unused for $minutes minutes or more"
 count=$(find "$cache" -type f -mmin +"$minutes" ! -name README ! -name trim.txt | wc -l | tr -d ' ')
