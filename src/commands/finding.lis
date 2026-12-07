@@ -259,7 +259,7 @@ fn finding_refute_spec() -> Slice<flags.Flag> {
       alias: "--body",
       value: true,
       required: true,
-      hint: "\"why\"",
+      hint: "WHY",
       help: "the why it failed: what a later reader was wrong to trust\n('-b -' reads it from stdin)",
       ..,
     },

@@ -890,7 +890,7 @@ fn comment_mutate_spec(verb: string) -> Slice<flags.Flag> {
       name: "-b",
       alias: "--body",
       value: true,
-      hint: "\"body\"",
+      hint: "BODY",
       help: "the new body ('-b -' reads it from stdin)",
       ..,
     })

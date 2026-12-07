@@ -311,7 +311,7 @@ fn issue_delete_spec() -> Slice<flags.Flag> {
     flags.Flag {
       name: "--reason",
       value: true,
-      hint: "\"why\"",
+      hint: "WHY",
       help: "with --force over an open ask: why ('--reason -' reads stdin); required,\nand not stored: the audit log records the ask closing and the delete",
       ..,
     },
@@ -413,7 +413,7 @@ fn reason_flag(verb: string) -> flags.Flag {
     name: "--reason",
     alias,
     value: true,
-    hint: "\"why\"",
+    hint: "WHY",
     help: "with --force: the reason, recorded in the comment ('--reason -' reads stdin);\n'issue release' also takes it as -b",
     ..,
   }
@@ -451,7 +451,7 @@ fn issue_comment_spec() -> Slice<flags.Flag> {
       name: "-b",
       alias: "--body",
       value: true,
-      hint: "\"body\"",
+      hint: "BODY",
       help: "comment body ('-b -' reads it from stdin)",
       ..,
     },
