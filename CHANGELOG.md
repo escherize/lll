@@ -23,6 +23,16 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   `disable` and `remove`) ask for confirmation at a terminal. With an agent
   label or no terminal they are refused unless given `--confirm-admin`
   (LLL-910).
+- `lll issue next` breaks ties by what finishing an issue actually frees. It
+  used to count every open issue naming the candidate as a blocker, including
+  ones that still wait on another open blocker. It now ranks by transitive
+  unblocks (everything that becomes ready once the issue finishes, and in turn
+  what those free), then direct unblocks (open issues whose only open blocker
+  it is). A hidden or cross-team blocker that is not finished counts as open.
+  The ranking order is otherwise unchanged: unclaimed, priority, age, then
+  unblocks (LLL-900). Idea and reference implementation from
+  [visua-lll](https://github.com/dpsutton/visua-lll) by
+  [dpsutton](https://github.com/dpsutton).
 
 ### Fixed
 
@@ -36,6 +46,12 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   the label is recorded in the audit log for the write in place of
   `LLL_AGENT`, and a malformed label is refused before any request, as on
   the other write verbs (LLL-850).
+- `lll issue ask` against a server that predates asks reported the issue as
+  not found (exit 3). It now says the server does not support asks and to
+  update it, exits 1, and writes nothing. `issue answer`, `issue ask KEY` and
+  `issue ask KEY --wait` say the same instead of "Missing collection
+  context." A 404 from a server that has asks still reads as not found
+  (LLL-881).
 - `lll watch` no longer exits when a read of the activity log fails
   transiently (the server unreachable, a 5xx or 429, an answer cut short).
   It reads the same page again every second, prints each distinct failure

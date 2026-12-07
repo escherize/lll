@@ -26,6 +26,11 @@ struct AnswerRequest {
 
 /// Open an ask on the issue as `caller`. `for_member` is who it is for, None
 /// for anyone. The answer is the ask as stored, without expanded members.
+///
+/// LLL-881: a server that predates asks answers the route 404, and so does a
+/// server with asks when the issue is gone. On a 404 the asks collection
+/// tells them apart: a list there answers 404 only when it is missing, and
+/// then the refusal names the fix. Nothing was written either way.
 pub fn open_ask(
   ctx: pb.Client,
   caller: pb.Caller,
@@ -34,7 +39,7 @@ pub fn open_ask(
   for_member: Option<models.MemberId>,
   agent: string,
 ) -> Result<models.IssueAsk, pb.CliError> {
-  ask_route(
+  let opened = ask_route(
     ctx,
     caller,
     f"/api/lll/issues/{url.PathEscape(issue_id.string())}/asks",
@@ -44,6 +49,25 @@ pub fn open_ask(
       agent,
     },
   )
+  opened.map_err(|e| {
+    if e.status == 404 && !asks_supported(ctx) {
+      pb.failed(
+        "server does not support asks; update the server before asking; nothing was written",
+      )
+    } else {
+      e
+    }
+  })
+}
+
+/// False only when the server answers 404 for the asks collection: a server
+/// that predates asks. Any other answer, failures included, reads as support,
+/// so the caller keeps the error it already has.
+fn asks_supported(ctx: pb.Client) -> bool {
+  match ctx.get("/api/collections/asks/records?perPage=1&fields=id") {
+    Ok(_) => true,
+    Err(e) => e.status != 404,
+  }
 }
 
 /// Answer an open ask as `caller`; the server refuses one already closed
