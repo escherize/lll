@@ -56,9 +56,17 @@ and a fix, then a fresh run.
 1. Bump the version in `lisette.toml` and the literal in
    `src/buildinfo/version.lis`, and merge the bump. The release workflow
    refuses a tag that disagrees with `lisette.toml`.
-2. Write the changelog last: move `[Unreleased]` in `CHANGELOG.md` to the new
-   version. PRs keep landing while you write it, so re-read `git log` against
-   the entry just before you tag.
+2. Write the changelog last. Unreleased entries are files in `changelog.d/`,
+   one per change (see `changelog.d/README.md`); `[Unreleased]` in
+   `CHANGELOG.md` stays empty. Preview with
+   `python3 scripts/changelog.py assemble <version> --dry-run`, then run
+   `python3 scripts/changelog.py assemble <version>`. It writes
+   `## [<version>] - <date>` with the entries grouped by section and deletes
+   the entry files; commit both in the release prep PR. To add a missing
+   entry, add its file to `changelog.d/` before assembling. PRs keep landing
+   while you write it, so re-read `git log` and `changelog.d/` on main against
+   the entry just before you tag; an entry file that merged after the
+   assemble belongs to the next release.
 3. Tag the cut and push the tag: `git tag v<version> <sha> && git push origin v<version>`.
 
 ## 7. Verify the published artifact
