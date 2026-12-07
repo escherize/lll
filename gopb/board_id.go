@@ -1,0 +1,56 @@
+package gopb
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// BoardHeader carries this server's board id on every response (LLL-925).
+// Local boards all default to one address, so a url does not say which
+// board answers; the CLI reads this from /api/health before it sends a token.
+const BoardHeader = "Lll-Board"
+
+// boardID is the data directory's board id, created on first boot and kept
+// in <dataDir>/board_id. It names the database, so it survives restarts and
+// port moves, and a new data directory is a new board.
+func boardID(dataDir string) (string, error) {
+	path := filepath.Join(dataDir, "board_id")
+	if data, err := os.ReadFile(path); err == nil {
+		if id := strings.TrimSpace(string(data)); id != "" {
+			return id, nil
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	raw := make([]byte, 8)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	id := "b-" + hex.EncodeToString(raw)
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(path, []byte(id+"\n"), 0o644); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// ServerBoard is the board id the server at base reports, "" when it
+// reports none (an older server) or does not answer within two seconds.
+// It sends no credential.
+func ServerBoard(base string) string {
+	client := http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Get(strings.TrimRight(base, "/") + "/api/health")
+	if err != nil {
+		return ""
+	}
+	resp.Body.Close()
+	return resp.Header.Get(BoardHeader)
+}

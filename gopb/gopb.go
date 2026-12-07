@@ -60,6 +60,10 @@ func Serve(dataDir, addr, adminEmail, adminPassword, version, allowedOriginsSpec
 	if err != nil {
 		return err
 	}
+	board, err := boardID(dataDir)
+	if err != nil {
+		return fmt.Errorf("reading the board id in %s: %w", dataDir, err)
+	}
 
 	app := pocketbase.NewWithConfig(pocketbase.Config{
 		DefaultDataDir: dataDir,
@@ -200,6 +204,11 @@ func Serve(dataDir, addr, adminEmail, adminPassword, version, allowedOriginsSpec
 		// the same for every collection and record and precedes the lookup.
 		// Only /api/collections/<name>/records... is matched, so password
 		// login, impersonation and /api/health are untouched.
+		// LLL-925: every response names this board, /api/health included.
+		e.Router.BindFunc(func(re *core.RequestEvent) error {
+			re.Response.Header().Set(BoardHeader, board)
+			return re.Next()
+		})
 		e.Router.BindFunc(func(re *core.RequestEvent) error {
 			if re.Auth == nil && recordsPath.MatchString(re.Request.URL.Path) {
 				return re.UnauthorizedError(anonMessage, nil)

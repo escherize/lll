@@ -305,6 +305,7 @@ impl Client {
     method: string, path: string, payload: string, content_type: string,
     stamp: string, key: string, budget: Budget,
   ) -> Result<string, CliError> {
+    self.check_board()?
     let (cfg, src) = self.settings.traced().map_err(failed)?
     let token = self.token()
     if token == "" && (strings.HasPrefix(path, "/api/collections/") || strings.HasPrefix(path, "/api/lll/")) {
@@ -344,6 +345,78 @@ impl Client {
       }
     }
     Ok(body)
+  }
+
+  /// Which board answers, checked once per session before the first
+  /// request (LLL-925). Local boards share addresses, so for a loopback url
+  /// the server's board id is read from /api/health, with no credential:
+  ///
+  /// - a board recorded beside the url (`.lll.toml`) that differs refuses,
+  ///   naming both, before anything is sent;
+  /// - the token sent is the login saved for the board that answered; a
+  ///   file login saved for another board is not sent;
+  /// - a file or login with no board recorded learns this one.
+  ///
+  /// A server that reports no board (an older one) changes nothing.
+  fn check_board(self) -> Result<(), CliError> {
+    let refusal = self.session.BoardCheck(|| self.board_refusal())
+    if refusal != "" { return Err(fail(ErrorKind.Refused, refusal)) }
+    Ok(())
+  }
+
+  /// check_board's one check: "" to go ahead, else why not.
+  fn board_refusal(self) -> string {
+    let Ok((cfg, _)) = self.settings.traced() else { return "" }
+    if !config.is_loopback(cfg.url) { return "" }
+    // Only a file records boards: with the url and the token both from a
+    // flag, the environment or a boot, there is nothing to check or learn.
+    let had = self.token()
+    let from_file = match self.token_source {
+      Some(config.Source.HomeFile(_)) => true,
+      Some(config.Source.RepoFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Env(_)) |
+        Some(config.Source.Default) | None => false,
+    }
+    if self.settings.url_file() == "" && !from_file && (had != "" || self.settings.login_board_for(cfg.url).is_none()) {
+      return ""
+    }
+    let server = gopb.ServerBoard(cfg.url)
+    if server == "" { return "" }
+    match self.settings.dir_board() {
+      Some((want, path)) => {
+        if want != server { return wrong_board(cfg.url, server, want, path, cfg.team) }
+      },
+      None => {
+        let path = self.settings.url_file()
+        if path != "" { let _ = config.set_key(path, "board", server, false) }
+      },
+    }
+    // Only a token a file supplied, or none, is re-chosen: LLL_TOKEN, and a
+    // token a boot handed over, are the caller's choice.
+    if !from_file && had != "" { return "" }
+    let settings = self.settings.with_server_board(server)
+    let Ok((now, src)) = settings.traced() else { return "" }
+    if now.token == "" {
+      let other = if had != "" { Some(settings.home_login_board()) } else { settings.login_board_for(cfg.url) }
+      if let Some(board) = other { return foreign_login(cfg.url, server, board) }
+      return ""
+    }
+    if now.token != had { self.renew_to(now.token) }
+    // Learn the board of the login in use.
+    let logins = settings.logins_path().unwrap_or("")
+    match src.token {
+      Some(config.Source.HomeFile(path)) => {
+        if path == logins {
+          if !settings.has_board_login(cfg.url, server) {
+            let _ = config.mark_login_board(path, cfg.url, server)
+          }
+        } else if settings.home_login_board() == "" {
+          let _ = config.set_key(path, "board", server, true)
+        }
+      },
+      Some(config.Source.RepoFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Env(_)) |
+        Some(config.Source.Default) | None => (),
+    }
+    ""
   }
 
   /// The answer for a token the server did not honour, by verdict: corrupted
@@ -1186,4 +1259,21 @@ fn wrong_port_hint(what: string, status: int, body: string) -> string {
   if !strings.Contains(what, "/api/") { return "" }
   if strings.HasPrefix(strings.TrimSpace(body), "{") { return "" }
   "\nthis host answers but is not serving the API. A current lll serves it at the same address as the board, so this is usually an older deployment - try https://host:8091, and check 'lll config list'"
+}
+
+/// The refusal when the board at `url` is not the one `path` records
+/// (LLL-925). Nothing was sent to it.
+pub fn wrong_board(url: string, server: string, want: string, path: string, team: string) -> string {
+  let team_part = if team == "" { "" } else { f" (team {team})" }
+  f"{url} is serving board {server}, but {path} names board {want}{team_part}
+another local board has this address, so lll sent it nothing
+if this directory's board is running on another port, set url in {path} to that address; otherwise start it ('lll new' or 'lll up' in this directory) and rerun"
+}
+
+/// The refusal when the only saved login for `url` was issued by another
+/// board than the one answering (LLL-925). The token was not sent.
+pub fn foreign_login(url: string, server: string, login_board: string) -> string {
+  let issued = if login_board == "" { "another board" } else { f"board {login_board}" }
+  f"the login saved for {url} was issued by {issued}, but {url} is serving board {server}; lll did not send it
+log in to this board: lll login --url {url}"
 }

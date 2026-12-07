@@ -129,8 +129,24 @@ fn config_set(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
 /// one worth committing.
 pub fn set_repo_key(settings: config.Settings, key: string, value: string) -> Result<string, pb.CliError> {
   let path = settings.repo_path()
+  // LLL-925: a board id names the server at the url beside it; a new url
+  // drops it, and the next command learns the new server's.
+  if key == "url" { drop_key_in(path, "board", false)? }
   set_key_in(path, key, value, false)?
   Ok(path)
+}
+
+/// Remove every `key = ...` line from `path`, if it exists.
+fn drop_key_in(path: string, key: string, private: bool) -> Result<(), pb.CliError> {
+  let Ok(data) = os.ReadFile(path) else { return Ok(()) }
+  let lines = (data as string).split("\n").filter(|l| !assigns(l, key))
+  let out = strings.Join(lines, "\n")
+  if out == data as string { return Ok(()) }
+  if private { return write_home_config(path, out) }
+  if let Err(e) = os.WriteFile(path, out.bytes(), 0o644) {
+    return Err(pb.failed(f"writing {path}: {e}"))
+  }
+  Ok(())
 }
 
 /// Set a machine-level key in ~/.config/lll/lll.toml, creating the directory
@@ -142,6 +158,8 @@ pub fn set_home_key(settings: config.Settings, key: string, value: string) -> Re
   if let Err(e) = os.MkdirAll(dir, 0o755) {
     return Err(pb.failed(f"creating {dir}: {e}"))
   }
+  // LLL-925: the home login's board is learned again for a new url or token.
+  if key == "url" || key == "token" { drop_key_in(path, "board", true)? }
   set_key_in(path, key, value, true)?
   Ok(path)
 }
@@ -194,7 +212,7 @@ fn login_line_for(line: string, server: string) -> bool {
   let parts = strings.SplitN(trimmed, "\"", 3)
   if parts.length() < 3 { return false }
   if !strings.HasPrefix(strings.TrimSpace(parts[2]), "=") { return false }
-  config.same_url(parts[1], server)
+  config.same_url(config.login_url(parts[1]), server)
 }
 
 /// Remove every `key = ...` line from the home config — the inverse of
@@ -228,37 +246,7 @@ pub fn clear_home_key(settings: config.Settings, key: string) -> Result<bool, pb
 /// make the file unparseable, and the whole point of these keys is that they
 /// get edited more than once.
 fn set_key_in(path: string, key: string, value: string, private: bool) -> Result<(), pb.CliError> {
-  let Ok(encoded) = json.Marshal(value) else { return Err(pb.failed("could not encode config value")) }
-  let line = f"{key} = {encoded as string}"
-  let mut text = ""
-  if os.Stat(path).is_ok() {
-    let Ok(data) = os.ReadFile(path) else {
-      return Err(pb.failed(f"reading {path}"))
-    }
-    text = data as string
-  }
-
-  let mut lines: Slice<string> = []
-  let mut replaced = false
-  for l in text.split("\n") {
-    if !replaced && assigns(l, key) {
-      lines = lines.append(line)
-      replaced = true
-    } else {
-      lines = lines.append(l)
-    }
-  }
-  let mut out = strings.Join(lines, "\n")
-  if !replaced {
-    if out != "" && !strings.HasSuffix(out, "\n") { out += "\n" }
-    out += line + "\n"
-  }
-  if private {
-    write_home_config(path, out)?
-  } else if let Err(e) = os.WriteFile(path, out.bytes(), 0o644) {
-    return Err(pb.failed(f"writing {path}: {e}"))
-  }
-  Ok(())
+  config.set_key(path, key, value, private).map_err(pb.failed)
 }
 
 /// Replace the machine config with a private (0600) temp file renamed into
@@ -272,30 +260,7 @@ fn set_key_in(path: string, key: string, value: string, private: bool) -> Result
 /// the link's resolved file, so the link survives and its target gets the
 /// new contents. A path that does not exist yet resolves to itself.
 fn write_home_config(link: string, out: string) -> Result<(), pb.CliError> {
-  let path = filepath.EvalSymlinks(link).unwrap_or(link)
-  let file = match os.CreateTemp(filepath.Dir(path), ".lll.toml.*") {
-    Ok(file) => file,
-    Err(e) => return Err(pb.failed(f"creating a temp file beside {path}: {e}")),
-  }
-  let tmp = file.Name()
-  // After a successful rename there is nothing at tmp, so this only cleans
-  // up a failed write.
-  defer { let _ = os.Remove(tmp) }
-  defer file.Close()
-  if let Err(e) = file.Chmod(0o600) {
-    return Err(pb.failed(f"restricting permissions on {tmp}: {e}"))
-  }
-  match file.WriteString(out) {
-    Partial.Ok(_) => (),
-    Partial.Err(e) | Partial.Both(_, e) => return Err(pb.failed(f"writing {tmp}: {e}")),
-  }
-  if let Err(e) = file.Close() {
-    return Err(pb.failed(f"closing {tmp}: {e}"))
-  }
-  if let Err(e) = os.Rename(tmp, path) {
-    return Err(pb.failed(f"replacing {path}: {e}"))
-  }
-  Ok(())
+  config.write_private(link, out).map_err(pb.failed)
 }
 
 /// `lll config list` — every effective value and where it came from, after
@@ -413,9 +378,7 @@ fn origin_line(source: Option<config.Source>, key: string, value: string) -> str
 /// True for an uncommented `key = ...` line. The commented keys the template
 /// ships with must be left alone, or setting one would silently uncomment it.
 fn assigns(line: string, key: string) -> bool {
-  let trimmed = strings.TrimSpace(line)
-  if !strings.HasPrefix(trimmed, key) { return false }
-  strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(trimmed, key)), "=")
+  config.assigns(line, key)
 }
 
 /// `lll config init`. `_args` is unread: dispatch already parsed it (TASK-307).

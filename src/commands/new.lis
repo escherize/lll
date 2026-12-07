@@ -182,8 +182,8 @@ fn new_board(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
 }
 
 /// Point the CLI in this directory at the board (LLL-726): .lll.toml names
-/// its url and board url, and its member token goes to logins.toml beside
-/// the home config, keyed by that url. The home config's login, whichever
+/// its url, board url and board id, and its member token goes to logins.toml
+/// beside the home config, keyed by that url and board id. The home config's login, whichever
 /// server it is for, is not touched, so other directories keep it. Returns
 /// the banner line.
 fn log_directory_in(
@@ -191,10 +191,17 @@ fn log_directory_in(
   url: string,
   board_url: string,
   token: string,
+  board: string,
 ) -> Result<string, pb.CliError> {
   let repo = set_repo_key(settings, "url", url)?
   let _ = set_repo_key(settings, "web_url", board_url)?
-  let logins = save_login(settings, url, token)?
+  // LLL-925: the board id beside the url, and on the login, so another
+  // board at this address later is refused rather than written to.
+  let server = if board == "" { url } else {
+    let _ = set_repo_key(settings, "board", board)?
+    url + "#" + board
+  }
+  let logins = save_login(settings, server, token)?
   Ok(f"cli    logged in here: url in {repo}, token in {logins}")
 }
 

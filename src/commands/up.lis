@@ -271,6 +271,15 @@ check what is configured with 'lll config list'"),
     }
     api_line = f"api    {db_url}"
     admin_ok = true
+    // LLL-925: an API that moved off the configured port is said loudly,
+    // with the fix: commands configured for that port reach whatever
+    // answers there, which may be another board.
+    if share_bind == "" && !scratch && is_loopback(cfg.url) {
+      if let Some(warning) = moved_warning(cfg.url, db_url, src.url, named.is_some()) {
+        let _ = fmt.Fprintln(os.Stderr, warning)
+        fmt.Println(warning)
+      }
+    }
   }
   // TASK-181: PocketBase's collection rules refuse unauthenticated requests
   // now, so the boot's seeding (team, member) and the board's own writes
@@ -460,7 +469,7 @@ password in its own data directory's .lll-admin.json."),
   }
   if named.is_some() {
     let cli_url = if share_bind != "" { board_url } else { db_url }
-    fmt.Println(log_directory_in(ctx.settings, cli_url, board_url, ctx.token())?)
+    fmt.Println(log_directory_in(ctx.settings, cli_url, board_url, ctx.token(), gopb.ServerBoard(db_url))?)
   }
   // LLL-680: web_url is saved only into a home config whose url names this
   // board's server, or no server. A boot run beside another server's login (a
@@ -527,6 +536,24 @@ password in its own data directory's .lll-admin.json."),
     None => ([], []),
   }
   streamed(serve.run_server(ctx, chosen, also, refresh, p.given("--admin-ui"), capabilities, shared.append(agent...)))
+}
+
+/// Pure. The warning for an API that started on another port than the
+/// configured url's (LLL-925), or None when it did not move. A named board
+/// rewrites its .lll.toml itself; any other boot names the line to change.
+fn moved_warning(configured: string, db_url: string, source: Option<config.Source>, named: bool) -> Option<string> {
+  let want = port_of(configured, 8090)
+  if port_of(db_url, want) == want { return None }
+  let head = f"WARNING port {want} is taken by another server, so this board's API is on {db_url}, not {configured}"
+  if named {
+    return Some(f"{head}\nWARNING .lll.toml here is updated to {db_url}; .lll.toml files elsewhere that name {configured} reach the other server")
+  }
+  let fix = match source {
+    Some(config.Source.RepoFile(path)) | Some(config.Source.HomeFile(path)) => f"set url = \"{db_url}\" in {path}",
+    Some(config.Source.Env(name)) => f"set {name}={db_url}",
+    Some(config.Source.Flag(_)) | Some(config.Source.Default) | None => f"put url = \"{db_url}\" in this directory's .lll.toml",
+  }
+  Some(f"{head}\nWARNING commands configured for {configured} reach the other server; to reach this board, {fix}")
 }
 
 /// Wait for readiness with a wall-clock ceiling, not a fixed number of probes

@@ -22,6 +22,8 @@ type sessionState struct {
 	token        string
 	probed       string
 	subscription string
+	boardOnce    sync.Once
+	boardRefusal string
 }
 
 // NewSession starts a session holding token ("" for none).
@@ -76,3 +78,12 @@ func (h Session) LockProbe() { h.s.probeMu.Lock() }
 
 // UnlockProbe releases LockProbe.
 func (h Session) UnlockProbe() { h.s.probeMu.Unlock() }
+
+// BoardCheck runs check once per session and returns its answer every
+// time: "" when requests may go ahead, else the refusal (LLL-925). Requests
+// that arrive while it runs wait for it, so none sends a token before the
+// board that answers is known, and a refusal a caller ignored still stands.
+func (h Session) BoardCheck(check func() string) string {
+	h.s.boardOnce.Do(func() { h.s.boardRefusal = check() })
+	return h.s.boardRefusal
+}
