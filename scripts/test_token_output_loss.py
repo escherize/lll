@@ -32,7 +32,7 @@ person = json.loads(subprocess.check_output([binary, 'whoami', '--json'], env=en
 
 
 def credential(*args):
-    result = subprocess.run([binary, 'bot', *args, '--env'], env=env, capture_output=True,
+    result = subprocess.run([binary, *confirm_admin(('bot', *args, '--env'))], env=env, capture_output=True,
                             text=True, stdin=subprocess.DEVNULL, timeout=30)
     assert result.returncode == 0, 'control credential failed'
     if args[0] == 'rotate' and person:
