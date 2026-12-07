@@ -10,17 +10,26 @@ import "query"
 
 const ASK_EXPAND = "asker,for_member,answered_by"
 
-/// Every ask on the issue, oldest first, closed ones included.
+/// Every ask on the issue, oldest first, closed ones included. A list
+/// answers 404 only when the collection is missing: a server that predates
+/// asks (LLL-881).
 pub fn fetch_asks(
   ctx: pb.Client,
   issue_id: models.IssueId,
 ) -> Result<Slice<models.IssueAsk>, pb.CliError> {
   let filter = url.QueryEscape(f"issue={query.quote(issue_id.string())}")
-  fetch_all_records(
+  let listed: Result<Slice<models.IssueAsk>, pb.CliError> = fetch_all_records(
     ctx,
     f"/api/collections/asks/records?filter={filter}&sort=created,@rowid&expand={ASK_EXPAND}",
     "asks",
   )
+  listed.map_err(|e| {
+    if e.status == 404 {
+      pb.failed("server does not support asks; update the server to use them")
+    } else {
+      e
+    }
+  })
 }
 
 /// One ask by id, as it is now.
