@@ -84,7 +84,9 @@ with tempfile.TemporaryDirectory(prefix='lll-shared-reopen-') as temporary:
     login_path.write_text(json.dumps(own_url)+' = '+json.dumps(foreign)+'\n')
     refused('reused URL with foreign credential')
     # A stale private cache must not mask a valid, endpoint-bound home login.
-    own_token = tomllib.loads(logins.decode())[own_url.rstrip('/')]
+    # LLL-925: a login is keyed "url#board" once the board is known.
+    own_token = next(tok for key, tok in tomllib.loads(logins.decode()).items()
+                     if key.split('#', 1)[0] == own_url.rstrip('/'))
     bound_home = 'url = '+json.dumps(own_url)+'\nteam = "REOPEN"\ntoken = '+json.dumps(own_token)+'\n'
     config.write_text(bound_home)
     p = boot('home-proof')
