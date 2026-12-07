@@ -1,0 +1,55 @@
+import "go:regexp"
+import "go:strings"
+
+import "flags"
+import "pb"
+import "records"
+
+/// The command table includes mixed read/write verbs. Only their write forms
+/// need the advisory; parsing and help have already finished.
+fn board_write(noun: string, call: flags.Call) -> bool {
+  if let flags.Access.Read = call.command.access { return false }
+  if !talks_to_server(noun) { return false }
+  let p = call.parsed
+  match (noun, call.command.name) {
+    ("bot", "create") => false,
+    ("issue", "next") => p.given("--claim"),
+    ("issue", "comment") | ("issue", "ask") => p.given("-b") || p.nth(1) != "",
+    ("issue", "evidence") => p.given("--command"),
+    ("member", "permissions") => !p.given("--preview") && (p.given("--role") || p.given("--workspace-role")),
+    ("member", "access") => !p.given("--preview") && ["--role", "--workspace-role", "--team", "--all-teams", "--no-teams", "--add-team", "--remove-team", "--read-only", "--read-write"].any(|flag| p.given(flag)),
+    ("project", "delete") => !p.given("--dry-run"),
+    ("api", _) => !p.given("--schema") && ["POST", "PUT", "PATCH", "DELETE"].contains(strings.ToUpper(p.nth(0))),
+    _ => true,
+  }
+}
+
+/// The label is self-asserted, and is never interpolated into a shell command
+/// unless it has the same safe shape accepted by the server.
+fn warning_text(label: string, team: string) -> string {
+  let safe_label = if regexp.MustCompile(r"^[A-Za-z0-9._-]{1,64}$").MatchString(label) { label } else { "worker" }
+  let key = records.normalize_team_key(team)
+  let (key, hint) = if records.team_key_problem(key).is_none() { (key, "") } else { ("KEY", " (replace KEY with your team key)") }
+  f"Warning: this agent or non-interactive write uses a person's token. These writes will be refused in the next minor release. Create and load a bot token instead: eval \"$(lll bot create bot-{safe_label} --team {key} --env)\"{hint}"
+}
+
+/// Advisory only: an unavailable identity lookup must not refuse a write.
+/// Confirm the token's member kind with the server, not its JWT claims or name.
+pub fn person_token_warning(ctx: pb.Client, noun: string, call: flags.Call, interactive: bool) -> Option<string> {
+  if !board_write(noun, call) { return None }
+  let label = if call.command.spec.any(|flag| flag.name == "--agent") && call.parsed.given("--agent") { call.parsed.one("--agent") } else { ctx.settings.env.agent }
+  if interactive && label == "" { return None }
+  let token = ctx.token()
+  let Some(collection) = pb.token_collection(token) else { return None }
+  let Some(id) = pb.token_subject(token) else { return None }
+  let mut member = WhoamiIdentity { .. }
+  if pb.fetch(ctx, f"/api/collections/{collection}/records/{id}", "member kind", &member).is_err() { return None }
+  if member.collection != "members" || member.kind != "person" { return None }
+  let configured = ctx.settings.config().map_or("", |c| c.team)
+  // An explicit issue key selects its own team, even from another team's
+  // checkout. A title on create or the team-wide next verb is not a key.
+  let team = if noun == "issue" && !["create", "next"].contains(call.command.name) {
+    records.split_issue_key(deslug(call.parsed.first())).map_or(configured, |(key, _)| key)
+  } else { configured }
+  Some(warning_text(label, team))
+}

@@ -33,12 +33,31 @@ backfill are `lll doc view projects-name-outcomes-not-waves` and
 `lll doc view historical-wave-project-audit`. Agents sharing one member token
 share its claims: finding `shared-member-claims-do-not-isolate-sessions`.
 
-## The gate
+## The gate and verification: two commands
 
 ```sh
 mise run gate > gate.log 2>&1; echo "GATE_EXIT=$?" >> gate.log   # build + unit tests + full e2e
-grep GATE_EXIT gate.log
+mise run verify -- target/verify/LLL-123/verify.py              # your check against a scratch board
 ```
+
+Run both as they are, from your own shell. Do not prefix them with
+`env -u LLL_*`, a PATH edit or PLAYWRIGHT_* variables; the tasks handle each
+(LLL-909):
+
+- **Your identity does not leak in.** Every task that boots lll starts with
+  `. scripts/task_env.sh`, which clears every inherited `LLL_*` (an agent's
+  LLL_TOKEN, LLL_AGENT, LLL_CONFIG_HOME) and XDG_CONFIG_HOME.
+- **The toolchain is mise's.** `mise install` provisions lis, go, jq, node and
+  playwright-cli from `mise.toml`. `~/.cargo/bin` is not needed.
+- **No Google Chrome is fine.** When Chrome is absent and PLAYWRIGHT_MCP_CONFIG
+  is unset, `task_env.sh` selects `scripts/browser-ci.json` (bundled Chromium)
+  and prints one line saying so. If playwright-cli reports a missing browser,
+  run the install command it names (`playwright-cli install-browser chromium`).
+  CI sets both variables itself in `.github/actions/setup-browser`.
+
+`mise run verify` is described in `lll-verify`: it boots a scratch board,
+runs your script against it, stops it, deletes its own temp directory and
+prints the evidence paths.
 
 `mise run test` is the unit half. The gate does not run `mise run seed`,
 `mise run scratch` or the release workflow; that is how seed was broken for
@@ -66,21 +85,12 @@ here, and none of it ships. In this repo:
 
 ## Running a board by hand
 
-Do not hand-roll isolation when others may be running a server too:
-
-```sh
-mise run scratch              # free ports, a temp --pb-dir, safe in parallel
-mise run scratch -- --no-open # extra flags pass straight through to lll up
-```
-
-It picks both ports by BINDING them (a liveness probe cannot tell a free port
-from a stranger's server), and runs on loopback with a fresh database, home
-and working directory. Inherited `LLL_*` settings are cleared except an
-explicit `LLL_TEAM`; the default team is SCRAT. The banner prints the board
-login URL, the isolated config path and administrator credentials once:
-`admin@local.invalid` / a generated password. A hosted login token does not
-authenticate against the scratch database. The temporary directory is kept
-after shutdown; the banner shows the `rm -rf` to run when finished.
+For verification use `mise run verify`; it does everything below and cleans
+up. To look at a board interactively, `mise run scratch` boots one on free
+ports with a fresh database, home and config, and prints the board login URL
+and administrator credentials once (`admin@local.invalid` / a generated
+password). A hosted login token does not authenticate against it. It keeps its
+temp directory after shutdown and prints the `rm -rf` for it.
 
 `mise run dev` is the OTHER thing: it builds, then hardcodes port 8100 and
 `pb/pb_data`, so it is the shared local board and two of them collide. Board at

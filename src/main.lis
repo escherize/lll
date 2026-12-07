@@ -1,4 +1,5 @@
 import "go:fmt"
+import "go:golang.org/x/term"
 import "go:github.com/escherize/lll/docs"
 import "go:os"
 import "go:os/signal"
@@ -36,11 +37,11 @@ fn main() {
   let call = match parsed {
     Ok(flags.Invocation.Run(call)) => call,
     Ok(flags.Invocation.Help(topic)) => {
-      render(output.none(), Ok(help(topic, env)), None, json_errors)
+      render(output.none(), Ok(help(topic, env)), None, None, json_errors)
       return
     },
     Err(e) => {
-      render(output.none(), Err(e), None, json_errors)
+      render(output.none(), Err(e), None, None, json_errors)
       return
     },
   }
@@ -56,8 +57,9 @@ fn main() {
   }
   let ctx = pb.Client.new(settings)
   let skew = commands.version_skew_check(ctx, noun)
+  let warning = commands.person_token_warning(ctx, noun, call, term.IsTerminal(os.Stdin.Fd() as int))
   let result = flags.run_call(ctx, call)
-  render(renewal, result, skew.receive().unwrap_or(None), json_errors)
+  render(renewal, result, skew.receive().unwrap_or(None), warning, json_errors)
 }
 
 /// A help page: the top page and the contract need what only main has.
@@ -84,12 +86,14 @@ fn render(
   before: output.Output,
   result: Result<output.Output, pb.CliError>,
   skew: Option<string>,
+  warning: Option<string>,
   json_errors: bool,
 ) {
   // Let output errors reach the renderer's one-time-token recovery hint.
   // Do this after the handler: spawned commands and the running server
   // keep their normal signal behavior.
   signal.Ignore(syscall.SIGPIPE)
+  if let Some(line) = warning { let _ = fmt.Fprintln(os.Stderr, line) }
   let out = match result {
     Ok(out) => out,
     Err(err) => err.output(),

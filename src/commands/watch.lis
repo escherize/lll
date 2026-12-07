@@ -165,6 +165,8 @@ Status lines go to stderr, never stdout, in text and --json mode alike:
   realtime: lll server stream lost; reconnecting
   realtime: reconnect failed: <error>
   realtime: reconnected to the lll server (subscriptions accepted)
+  watch: reading the activity log failed: <error>; retrying
+  watch: activity log read again
 
 'watch: ready' prints once, after the server accepts the subscription, and
 'watch: cursor' follows it with the position the stream starts from.
@@ -172,6 +174,11 @@ With --ready it reads 'watch: ready (agenda subscription accepted)'. After a
 lost stream, watch retries every second and prints each distinct failure once.
 On reconnecting it reads the log from the last event it printed, so nothing
 written during the outage is lost.
+Reading the log retries the same way: when the server cannot be reached,
+fails (5xx), answers 429, or stalls or cuts an answer short, watch reads the
+page again every second, prints each distinct failure once, and says when a read
+succeeds again. No event is printed twice. Any other refusal ends the watch
+with its error and exit code.
 The server sends a keepalive every 30 seconds and keeps a stream open for up
 to a day, so a quiet watch stays connected; a lost/reconnected pair means the
 server restarted, the network dropped, or the stream sent nothing for 90
@@ -179,7 +186,8 @@ seconds after its first keepalive.
 
 Every connect and reconnect checks the token with one read. When the server
 rejects it (rotated, revoked or expired), the stream could carry no events, so
-watch prints one line naming the fix and exits 1:
+watch prints one line naming the fix and exits 6, the code for a token
+the server does not accept:
 
   realtime: the server rejected this token (401 Unauthorized): ...
 

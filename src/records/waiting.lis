@@ -1,0 +1,60 @@
+import "models"
+
+// Waiting on me (LLL-895): the issues that need the reader's attention. Idea
+// and reference implementation from visua-lll (Derived.swift waitingForMe,
+// myBotIDs) by dpsutton. Pure: the caller supplies the issues (read with
+// asks_expand), the claims and the members.
+
+/// The bots `me` owns: members of kind bot whose owner is `me`. A bot that
+/// another bot created carries its creator's owner (LLL-709), so it counts.
+/// Empty when `me` is empty.
+pub fn my_bot_ids(me: models.MemberId, members: Slice<models.Member>) -> Slice<models.MemberId> {
+  if me.is_empty() { return [] }
+  members.filter(|m| m.is_bot() && m.owner == me).map(|m| m.id)
+}
+
+/// The issues waiting on `me`, newest last activity first, ties by number,
+/// issues with no activity date last. An issue waits on `me` when it has an
+/// open ask for `me`, or it is in review and `me` or a bot `me` owns is its
+/// creator, its assignee or the holder of its claim. An ask for anyone
+/// (no `for_member`) does not count. Empty when `me` is empty: a superuser
+/// token has no member identity.
+pub fn waiting_on_me(
+  me: models.MemberId,
+  issues: Slice<models.Issue>,
+  claims: Slice<models.Claim>,
+  members: Slice<models.Member>,
+) -> Slice<models.Issue> {
+  if me.is_empty() { return [] }
+  let mine = my_bot_ids(me, members).append(me)
+  let waiting = issues.filter(|issue| {
+    if issue.open_asks().any(|a| a.for_member == me) { return true }
+    if issue.state() != Some(models.IssueState.InReview) { return false }
+    mine.contains(issue.creator) ||
+    mine.contains(issue.assignee) ||
+    claims.any(|c| c.issue == issue.id && mine.contains(c.member))
+  })
+  sort_by_activity(waiting)
+}
+
+/// Newest `last_activity` first, then lower number; "" sorts last. The
+/// server writes every date in one fixed-width form, so the strings order
+/// as the times do. Insertion sort keeps equal issues in input order.
+fn sort_by_activity(issues: Slice<models.Issue>) -> Slice<models.Issue> {
+  let mut out = issues.clone()
+  for i in 1..out.length() {
+    let mut j = i
+    while j > 0 && comes_before(out[j], out[j - 1]) {
+      let tmp = out[j - 1]
+      out[j - 1] = out[j]
+      out[j] = tmp
+      j -= 1
+    }
+  }
+  out
+}
+
+fn comes_before(a: models.Issue, b: models.Issue) -> bool {
+  if a.last_activity != b.last_activity { return a.last_activity > b.last_activity }
+  a.number < b.number
+}

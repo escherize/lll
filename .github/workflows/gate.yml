@@ -57,10 +57,6 @@ jobs:
 
       # lis ships as a GitHub release, not a mise plugin (see mise.toml).
       # Pinned to 0.13.2, the version mise.toml says lll is verified against.
-      - name: Install lis 0.13.2
-        run: |
-          curl -LsSf https://github.com/ivov/lisette/releases/download/lisette-v0.13.2/lisette-installer.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - uses: ./.github/actions/setup-browser
 
@@ -84,10 +80,6 @@ jobs:
         run: mise trust
       - name: Install tools
         run: mise install
-      - name: Install lis 0.13.2
-        run: |
-          curl -LsSf https://github.com/ivov/lisette/releases/download/lisette-v0.13.2/lisette-installer.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Build and unit tests
         run: "mise run build ::: test"
 
@@ -106,10 +98,6 @@ jobs:
         run: mise trust
       - name: Install tools
         run: mise install
-      - name: Install lis 0.13.2
-        run: |
-          curl -LsSf https://github.com/ivov/lisette/releases/download/lisette-v0.13.2/lisette-installer.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Prepare portable deployment context
         run: |

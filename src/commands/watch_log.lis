@@ -157,26 +157,78 @@ fn watch_log(ctx: pb.Client, criteria: query.IssueFilter, after: Option<string>,
 }
 
 /// Print every matching event after `at`; the seq of the last row read, and
-/// the roster as last fetched.
+/// the roster as last fetched. A page that fails transiently (see
+/// transient) is read again every second until it succeeds (LLL-885),
+/// printing each distinct failure once: a page's lines are all computed
+/// before any is printed, so a retry never repeats an event and the cursor
+/// moves only past printed pages. Any other failure ends the watch.
 fn drain_log(ctx: pb.Client, watch: LogWatch, at: int, names: Map<string, string>) -> Result<(int, Map<string, string>), pb.CliError> {
   let mut from = at
   let mut known = names
+  let mut last_err = ""
   loop {
-    let mut clauses = [f"seq > {from}"]
-    if watch.team_clause != "" { clauses = clauses.append(watch.team_clause) }
-    if !watch.with_activity { clauses = clauses.append("collection = 'issues'") }
-    let filter = url.QueryEscape(strings.Join(clauses, " && "))
-    let mut page = AuditPage { .. }
-    pb.fetch(ctx, f"/api/collections/audit_events/records?filter={filter}&sort=seq&perPage={log_page_size()}&skipTotal=1", "activity", &page)?
-    let Some(last) = page.items.get(page.items.length() - 1) else { return Ok((from, known)) }
-    // A member this roster has not met: it joined since, or it is hidden.
-    if page.items.any(|e| e.actor.string() != "" && known.get(e.actor.string()).is_none()) {
-      known = roster_names(ctx)?
+    match log_page(ctx, watch, from, known) {
+      Ok(page) => {
+        if last_err != "" {
+          fmt.Fprintln(os.Stderr, "watch: activity log read again")
+          last_err = ""
+        }
+        for line in page.lines { fmt.Println(line) }
+        from = page.last
+        known = page.names
+        if !page.more { return Ok((from, known)) }
+      },
+      Err(e) => {
+        if !transient(e) { return Err(e) }
+        if e.message != last_err {
+          fmt.Fprintln(os.Stderr, f"watch: reading the activity log failed: {e.message}; retrying")
+          last_err = e.message
+        }
+        time.Sleep(time.Second)
+      },
     }
-    for line in log_lines(ctx, watch, page.items, known)? { fmt.Println(line) }
-    from = last.seq
-    if page.items.length() < log_page_size() { return Ok((from, known)) }
   }
+}
+
+/// Whether reading the same page again can succeed: the server could not be
+/// reached, its answer could not be read, it failed (5xx) or something that
+/// is not the API answered, or it asked the reader to slow down (429). A
+/// rejected token (exit 6) or a refused request (exit 1) is not.
+fn transient(e: pb.CliError) -> bool {
+  match e.kind {
+    pb.ErrorKind.Network | pb.ErrorKind.Server => true,
+    _ => e.status == 429,
+  }
+}
+
+/// One page of the log after `from`, ready to print. `last` is the seq of
+/// the page's last row (`from` when the page is empty); `more` says the page
+/// was full, so another may follow.
+struct LogPage {
+  lines: Slice<string>,
+  last: int,
+  names: Map<string, string>,
+  more: bool,
+}
+
+/// Read the page after `from` and compute its lines, printing nothing.
+fn log_page(ctx: pb.Client, watch: LogWatch, from: int, names: Map<string, string>) -> Result<LogPage, pb.CliError> {
+  let mut clauses = [f"seq > {from}"]
+  if watch.team_clause != "" { clauses = clauses.append(watch.team_clause) }
+  if !watch.with_activity { clauses = clauses.append("collection = 'issues'") }
+  let filter = url.QueryEscape(strings.Join(clauses, " && "))
+  let mut page = AuditPage { .. }
+  pb.fetch(ctx, f"/api/collections/audit_events/records?filter={filter}&sort=seq&perPage={log_page_size()}&skipTotal=1", "activity", &page)?
+  let Some(last) = page.items.get(page.items.length() - 1) else {
+    return Ok(LogPage { lines: [], last: from, names, more: false })
+  }
+  // A member this roster has not met: it joined since, or it is hidden.
+  let mut known = names
+  if page.items.any(|e| e.actor.string() != "" && known.get(e.actor.string()).is_none()) {
+    known = roster_names(ctx)?
+  }
+  let lines = log_lines(ctx, watch, page.items, known)?
+  Ok(LogPage { lines, last: last.seq, names: known, more: page.items.length() >= log_page_size() })
 }
 
 /// One line per event of `events` the watch's filters keep.

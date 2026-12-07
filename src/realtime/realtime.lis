@@ -127,8 +127,8 @@ pub enum DeadToken {
   /// the process cannot renew; a token fixed in a config file is picked up
   /// on the next attempt.
   Retry,
-  /// Print one line naming the cause and the fix, then exit 1 (`lll watch`,
-  /// LLL-617): a watch cannot mint a token, and retrying a dead one forever
+  /// Print one line naming the cause and the fix, then exit 6, the auth
+  /// exit code (`lll watch`, LLL-617, LLL-886): a watch cannot mint a token, and retrying a dead one forever
   /// looks the same as a quiet board.
   Exit,
 }

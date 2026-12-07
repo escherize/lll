@@ -1879,6 +1879,9 @@ input:focus, textarea:focus, select:focus {
 
 /* Claim state belongs to the hold, independently of assignment. */
 .card-claim { margin-left: 8px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* A labelled hold needs the full card width: the footer truncates names
+   beside the age and avatar, hiding the very session label we need to show. */
+.card-claim-labelled { display: block; margin: 4px 0 0; white-space: normal; overflow-wrap: anywhere; }
 .card-ask { margin-left: 8px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 .issue-asks { margin: 16px 0 8px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 8px; }
 .issue-asks h2 { display: flex; align-items: baseline; gap: 8px; font-size: 14px; margin: 0 0 8px; }

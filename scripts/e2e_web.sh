@@ -1076,8 +1076,8 @@ if command -v playwright-cli >/dev/null 2>&1; then
   }
   # The gate: the browser logs in through the banner's handoff URL once —
   # the 303 sets the cookie — and every later navigation rides it.
-  playwright-cli -s="$BROWSER_SESSION" open "$WEB/?board_token=$BOARD_TOKEN" >/dev/null 2>&1 \
-    || fail "playwright: opening board"
+  open_out=$(playwright-cli -s="$BROWSER_SESSION" open "$WEB/?board_token=$BOARD_TOKEN" 2>&1) \
+    || fail "playwright: opening board: ${open_out//$BOARD_TOKEN/[redacted]}"
   tab_titles=$(playwright-cli -s="$BROWSER_SESSION" run-code "async page => {
     for (const [path, title] of [
       ['/', 'lll - ENG board'],
@@ -2261,8 +2261,8 @@ for page in "/" "/issue/ENG-1" "/settings/identity" "/issues" "/search" "/projec
 done
 
 if command -v playwright-cli >/dev/null 2>&1; then
-  playwright-cli -s="$BROWSER_SESSION" open "$WEB/search?board_token=$BOARD_TOKEN" >/dev/null 2>&1 \
-    || fail "playwright: open search for team accent verification"
+  open_out=$(playwright-cli -s="$BROWSER_SESSION" open "$WEB/search?board_token=$BOARD_TOKEN" 2>&1) \
+    || fail "playwright: open search for team accent verification: ${open_out//$BOARD_TOKEN/[redacted]}"
   accent_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "async page => {
     for (const path of ['/search', '/issues', '/settings', '/projects']) {
       await page.goto('$WEB' + path);

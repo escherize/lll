@@ -6,7 +6,7 @@ and docs/claim-transactions.md give to questions scripts used to guess.
 2. What text mode prints for a label-only update ('KEY changed').
 3. Who may rotate a bot's token, and which tokens a rotation strands.
 4. The exact status lines 'lll watch' prints, and that they go to stderr.
-5. LLL-617: a watch whose token is rotated out exits 1 at the next reconnect,
+5. LLL-617: a watch whose token is rotated out exits 6 at the next reconnect,
    naming the fix, instead of reconnecting into a stream that carries nothing.
 
 Run by e2e.sh with the built binary, the server URL, the suite's member token
@@ -455,7 +455,7 @@ for text in observed + [
     'With --activity, the stream also carries comment and claim events for matching',
     'makes no write and emits nothing.',
     'Every connect and reconnect checks the token with one read.',
-    'watch prints one line naming the fix and exits 1:',
+    'watch prints one line naming the fix and exits 6, the code for a token\nthe server does not accept:',
     dead_line.split(': it was')[0] + ': ...',
     'A token that is revoked\nor expires while the stream is up makes the server close the stream',
 ]:

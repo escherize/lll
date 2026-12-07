@@ -1,0 +1,43 @@
+import "flags"
+
+#[test]
+fn warning_only_targets_board_write_forms() {
+  for args in [
+    ["lll", "issue", "comment", "T-1"],
+    ["lll", "issue", "next"],
+    ["lll", "issue", "evidence", "T-1"],
+    ["lll", "issue", "view", "T-1"],
+    ["lll", "api", "GET", "/api/health"],
+    ["lll", "bot", "create", "bot-worker", "--env", "--team", "T"],
+    ["lll", "bot", "bot-worker", "--env"],
+  ] {
+    let assert Ok(flags.Invocation.Run(call)) = flags.parse_command_line(nouns(), args)
+    assert !board_write(args[1], call)
+  }
+  for args in [
+    ["lll", "issue", "comment", "T-1", "-b", "hello"],
+    ["lll", "issue", "comment", "edit", "T-1", "1", "-b", "hello"],
+    ["lll", "issue", "next", "--claim"],
+    ["lll", "api", "PATCH", "/api/collections/issues/records/id"],
+    ["lll", "bot", "rotate", "bot-worker"],
+  ] {
+    let assert Ok(flags.Invocation.Run(call)) = flags.parse_command_line(nouns(), args)
+    assert board_write(args[1], call)
+  }
+}
+
+#[test]
+fn warning_names_a_safe_one_step_bot_setup() {
+  let line = warning_text("worker-1", "DEMO")
+  assert line.contains("lll bot create bot-worker-1 --team DEMO --env")
+  assert line.contains("next minor release")
+  assert warning_text("", "DEMO").contains("bot-worker --team DEMO --env")
+  assert !warning_text("bad;label", "DEMO").contains("bad;label")
+}
+
+#[test]
+fn write_without_agent_flag_still_checks_for_warning() {
+  let assert Ok(flags.Invocation.Run(call)) = flags.parse_command_line(nouns(), ["lll", "team", "create", "--key", "T", "-n", "Test"])
+  assert board_write("team", call)
+  assert person_token_warning(test_client("http://127.0.0.1:1", "", "T"), "team", call, false).is_none()
+}
