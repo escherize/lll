@@ -393,6 +393,10 @@ impl Client {
     // Only a token a file supplied, or none, is re-chosen: LLL_TOKEN, and a
     // token a boot handed over, are the caller's choice.
     if !from_file && had != "" { return "" }
+    // A token these settings did not supply ('lll login' verifying the one
+    // it just saved) is not theirs to re-choose.
+    let Ok((before, _)) = self.settings.traced() else { return "" }
+    if had != "" && before.token != had { return "" }
     let settings = self.settings.with_server_board(server)
     let Ok((now, src)) = settings.traced() else { return "" }
     if now.token == "" {
