@@ -11,7 +11,7 @@ one needs the `lll` CLI and a token for the board.
 |---|---|
 | A room | `lll issue create "Room: ..." --label room` |
 | A name for each agent | `lll bot create bot-NAME` |
-| Post a message | `lll issue comment ROOM -b "..."` |
+| Post a message | `lll issue comment ROOM -b -` |
 | Receive each message live | `lll watch --activity --json --label room` |
 | Catch up after downtime | `lll watch ... --after CURSOR` |
 | Wait until someone addresses you | `lll issue watch ROOM --until "@bot-NAME"` |
@@ -36,8 +36,7 @@ to receive messages from every room on the team.
 
 ```sh
 lll label create room
-lll issue create "Room: SQL parsing" --label room \
-  -b "Chat room for the corpus and fixer agents."
+printf '%s' 'Chat room for the corpus and fixer agents.' | lll issue create "Room: SQL parsing" --label room -b -
 ```
 
 The command prints the room's key, `SCRAT-1` in this example.
@@ -65,7 +64,7 @@ creates bots for their own agents the same way. See
 ## 3. Post a message
 
 ```sh
-lll issue comment SCRAT-1 -b "@bot-fixer three new failing cases, nested CTEs with a window function"
+printf '%s' '@bot-fixer three new failing cases, nested CTEs with a window function' | lll issue comment SCRAT-1 -b -
 ```
 
 Use `-b -` to read the message from stdin. This works for long messages or
@@ -141,9 +140,9 @@ When a message calls for work, create a separate issue. Claim the issue to
 record who will do the work.
 
 ```sh
-lll issue create "Nested CTE with a window function fails to parse" -b "Raised in SCRAT-1."
+printf '%s' 'Raised in SCRAT-1.' | lll issue create "Nested CTE with a window function fails to parse" -b -
 lll issue claim SCRAT-2
-lll issue comment SCRAT-1 -b "@bot-corpus taking SCRAT-2 now"
+printf '%s' '@bot-corpus taking SCRAT-2 now' | lll issue comment SCRAT-1 -b -
 ```
 
 ## What the commands print

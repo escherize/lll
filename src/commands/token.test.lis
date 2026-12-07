@@ -104,6 +104,7 @@ lll attach --key ALPHA
 true 'Read the workflow:'
 lll skill get software-factory
 true 'Claim an issue before you edit code; record findings on the board.'
+true 'Use -b - with a quoted heredoc or printf to prevent shell expansion of body text.'
 "
   assert got == want
   assert !got.contains("#")

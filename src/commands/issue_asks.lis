@@ -21,7 +21,7 @@ fn issue_ask_spec() -> Slice<flags.Flag> {
       name: "-b",
       alias: "--body",
       value: true,
-      hint: "\"question\"",
+      hint: "QUESTION",
       help: "the question ('-b -' reads it from stdin)",
       ..,
     },
@@ -54,7 +54,7 @@ fn issue_answer_spec() -> Slice<flags.Flag> {
       name: "-b",
       alias: "--body",
       value: true,
-      hint: "\"answer\"",
+      hint: "ANSWER",
       help: "the answer ('-b -' reads it from stdin)",
       ..,
     },
@@ -72,12 +72,12 @@ fn issue_answer_spec() -> Slice<flags.Flag> {
 
 fn issue_ask_page() -> string {
   let spec = issue_ask_spec()
-  f"usage: {flags.usage("lll issue ask", spec, "[KEY-123] [\"question\"]")}{flags.section(spec)}
+  f"usage: {flags.usage("lll issue ask", spec, "[KEY-123] [QUESTION]")}{flags.section(spec)}
 
 An ask is a question a person has to answer. While it is open the issue
 needs a human: 'lll issue list --needs-human' lists it, the board shows a
 badge on its card, and moving it to done or cancelled is refused.
-'lll issue answer KEY \"...\"' answers it, which closes it. Someone else has
+'lll issue answer KEY -b -' answers it, which closes it. Someone else has
 to: the member and agent label that asked are refused their own ask.
 Without a question, 'lll issue ask KEY' lists the issue's asks.
 
@@ -85,7 +85,7 @@ With --wait: stdout is the answer text and nothing else (or, with --json,
 the ask). Exit 5 when DURATION passes with no answer; the ask stays open and
 'lll issue ask KEY --wait DURATION' waits on it again. Exit 4 when the ask
 was closed unanswered because the issue was forced to done or cancelled.
-Capture stdout only: answer=$(echo \"Ship behind a flag?\" | lll issue ask KEY -b - --wait 1h)"
+Capture stdout only: answer=$(printf '%s' 'Ship behind a flag?' | lll issue ask KEY -b - --wait 1h)"
 }
 
 /// An ask as --json prints it: the record's fields, with names beside the
@@ -208,7 +208,7 @@ fn asks_output(asks: Slice<models.IssueAsk>) -> output.Output {
 /// What to do about a finish the server refused over an open ask: `verb` is
 /// the command that was refused, repeated with the override.
 fn open_asks_hint(key: string, verb: string) -> string {
-  f"'lll issue answer {key} \"...\"' answers it; '{verb} --force --reason \"why\"' finishes anyway, closing the ask unanswered and commenting on the issue (the reason is required)"
+  f"'lll issue answer {key} -b -' answers it; '{verb} --force --reason -' finishes anyway, closing the ask unanswered and commenting on the issue (the reason is required)"
 }
 
 /// What a forced finish is about to override, read before the write, as
@@ -302,7 +302,7 @@ fn ask(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
         .or_else(|| asks.get(asks.length() - 1)) else {
         return Err(pb.fail(
           pb.ErrorKind.NotFound,
-          f"{key} has no ask to wait on; 'lll issue ask {key} \"question\" --wait {p.one("--wait")}' asks and waits",
+          f"{key} has no ask to wait on; 'lll issue ask {key} -b - --wait {p.one("--wait")}' asks and waits",
         ))
       }
       found
@@ -317,7 +317,7 @@ fn ask(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
     return Ok(output
       .line(f"Asked on {key} as {display.byline(who, agent)}: ask {target.id}")
       .notice(
-        f"{key} needs a human until it is answered: 'lll issue ask {key} --wait 1h' blocks for the answer, 'lll issue answer {key} \"...\"' gives it",
+        f"{key} needs a human until it is answered: 'lll issue ask {key} --wait 1h' blocks for the answer, 'lll issue answer {key} -b -' gives it",
       ))
   }
 

@@ -37,8 +37,8 @@ build the same board on a scratch server, whose first team is `SCRAT`:
 lll team create FIN -n Finance
 lll issue create "Checkout page times out on slow networks"
 lll issue create "Vendor invoice backlog" --team FIN
-lll doc create -s checkout-notes -t "Checkout notes" -b "Notes."
-lll doc create -s vendor-terms -t "Vendor terms" -b "Terms." --team FIN
+printf '%s' Notes. | lll doc create -s checkout-notes -t "Checkout notes" -b -
+printf '%s' Terms. | lll doc create -s vendor-terms -t "Vendor terms" -b - --team FIN
 ```
 
 ## 1. Create the invitation
@@ -91,7 +91,7 @@ Run these as the contractor.
 lll issue list
 lll issue view SCRAT-1
 lll doc view checkout-notes
-lll issue comment SCRAT-1 -b "I can take a look."
+printf '%s' 'I can take a look.' | lll issue comment SCRAT-1 -b -
 lll issue claim SCRAT-1
 lll issue view FIN-1
 lll issue list --team FIN
@@ -186,7 +186,7 @@ Reads exit 0. Writes exit 4. The other team exits 3.
 dana$ lll issue list
 SCRAT-1  ○ todo    Checkout page times out on slow networks    just now
 
-dana$ lll issue comment SCRAT-1 -b "I can take a look."
+dana$ printf '%s' 'I can take a look.' | lll issue comment SCRAT-1 -b -
 Error: Read-only access: dana-contractor can read but not change records here. 'lll whoami' shows your access; ask the person who invited you for read-write.
 
 dana$ lll issue view FIN-1

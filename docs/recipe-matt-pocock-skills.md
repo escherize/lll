@@ -106,7 +106,9 @@ tickets.
 - **Claim**: `lll issue claim KEY`, the session's first write.
 - **Resolve**: `lll issue comment KEY -b -` with the answer, then
   `lll issue close KEY`, then append a context pointer to the map's
-  Decisions-so-far with `lll issue update MAP --description-append "..."`.
+  Decisions-so-far with `lll issue update MAP --description-append
+  'decision and issue key'`. The append flag takes an argument, not stdin;
+  use a single-quoted literal or a quoted variable containing prepared text.
 ````
 
 ## 3. Publish tickets and work them

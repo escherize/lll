@@ -8,11 +8,18 @@ pub struct Blockers {
   /// hidden from a team-scoped member. Counted as open, because nothing
   /// proves them finished, and their state is not this reader's to learn.
   pub hidden: int,
+  /// The ids behind `hidden`, in `blocked_by` order.
+  pub hidden_ids: Slice<models.IssueId>,
 }
 
 impl Blockers {
   pub fn any(self) -> bool {
     !self.open.is_empty() || self.hidden > 0
+  }
+
+  /// Every blocker that still holds the issue back, visible or hidden.
+  pub fn open_ids(self) -> Slice<models.IssueId> {
+    self.open.map(|b| b.id).append(self.hidden_ids...)
   }
 }
 
@@ -24,18 +31,18 @@ impl Blockers {
 /// the caller has, freshest first: the expand, or watch's snapshot.
 pub fn blockers_of(issue: models.Issue, seen: Slice<models.Issue>) -> Blockers {
   let mut open: Slice<models.Issue> = []
-  let mut hidden = 0
+  let mut hidden_ids: Slice<models.IssueId> = []
   for id in issue.blocked_by {
     match seen.find(|s| s.id == id) {
       Some(b) => {
         if !b.state().map_or(false, |s| s.is_terminal()) { open = open.append(b) }
       },
       None => {
-        hidden += 1
+        hidden_ids = hidden_ids.append(id)
       },
     }
   }
-  Blockers { open, hidden }
+  Blockers { open, hidden: hidden_ids.length(), hidden_ids }
 }
 
 /// Ready: open (IssueState.is_open: todo or backlog), in a team that is not
@@ -46,4 +53,71 @@ pub fn is_ready(issue: models.Issue, seen: Slice<models.Issue>) -> bool {
   issue.state().map_or(false, |s| s.is_open()) &&
   !issue.expand.team.archived &&
   !blockers_of(issue, seen).any()
+}
+
+/// What finishing one issue frees (LLL-900). Idea and reference
+/// implementation from visua-lll by dpsutton; the rule is re-implemented here.
+pub struct Unblocks {
+  /// Unfinished issues whose only open blocker is this one.
+  pub direct: int,
+  /// Every unfinished issue that becomes free once this one finishes, then
+  /// the ones those free, and so on: `direct` and the whole cascade after it.
+  pub transitive: int,
+}
+
+/// Unblock counts for every unfinished issue in `issues`, keyed by id.
+/// `issues` is every issue in scope that is not done or cancelled, each with
+/// its `blocked_by` ids and its expanded blockers; finished ones are skipped.
+/// A blocker counts as open by blockers_of: a hidden blocker, or one in another
+/// team that is not finished, holds its dependent back, and nothing in scope
+/// can finish it, so the cascade stops there. A dependent counts whatever its
+/// own unfinished state (backlog to in-review): finishing the blocker frees it.
+/// A cycle terminates: each issue joins the cascade at most once.
+pub fn unblock_counts(issues: Slice<models.Issue>) -> Map<models.IssueId, Unblocks> {
+  let live = issues.filter(|i| !i.state().map_or(false, |s| s.is_terminal()))
+  // Each unfinished issue's open blockers, and the reverse: who waits on whom.
+  let mut waits_on = Map.new<models.IssueId, Slice<models.IssueId>>()
+  let mut waiting = Map.new<models.IssueId, Slice<models.IssueId>>()
+  for i in live {
+    let mut ids: Slice<models.IssueId> = []
+    for b in blockers_of(i, i.expand.blocked_by).open_ids() {
+      if ids.contains(b) { continue }
+      ids = ids.append(b)
+      waiting[b] = waiting.get(b).unwrap_or([]).append(i.id)
+    }
+    waits_on[i.id] = ids
+  }
+  let mut out = Map.new<models.IssueId, Unblocks>()
+  for i in live {
+    // An issue that names itself as a blocker is not freed by finishing.
+    let direct = waiting.get(i.id).unwrap_or([])
+      .filter(|d| d != i.id && waits_on.get(d).unwrap_or([]).length() == 1)
+      .length()
+    out[i.id] = Unblocks { direct, transitive: cascade(i.id, waits_on, waiting) }
+  }
+  out
+}
+
+/// How many issues become free, directly or in turn, once `root` finishes.
+fn cascade(
+  root: models.IssueId,
+  waits_on: Map<models.IssueId, Slice<models.IssueId>>,
+  waiting: Map<models.IssueId, Slice<models.IssueId>>,
+) -> int {
+  let mut finished = Map.new<models.IssueId, bool>()
+  finished[root] = true
+  let mut queue = [root]
+  let mut freed = 0
+  while !queue.is_empty() {
+    let next = queue[0]
+    queue = queue[1..]
+    for d in waiting.get(next).unwrap_or([]) {
+      if finished.get(d).is_some() { continue }
+      if !waits_on.get(d).unwrap_or([]).all(|b| finished.get(b).is_some()) { continue }
+      finished[d] = true
+      freed += 1
+      queue = queue.append(d)
+    }
+  }
+  freed
 }
