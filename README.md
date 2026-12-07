@@ -34,6 +34,19 @@ has ports and logins.
   attachments come along; comments do not carry over on import yet.
   [What export keeps](docs/export-mirror.md).
 
+Why not have the CLI write the SQLite file directly? For one person on one
+machine, that would work: SQLite transactions can decide claims fairly, and
+the CLI could check permissions itself. But rules inside a client bind only
+the clients that choose to follow them. An old binary, a script, `sqlite3` or
+an agent can skip them, and a token means something only when a separate
+process checks it. The server is the one place every client has to go
+through: the CLI, the board, webhooks and the API, from any version, machine
+or sandbox. A local server runs as the same OS user as your agents, so a
+determined agent can still open the database file; on your own machine the
+server stops mistakes and old clients, not a deliberate bypass. Hosted, or run
+as another user or in a container, it is a real boundary. lll uses one design
+so that a board behaves the same locally and hosted.
+
 ## Why lll?
 
 - **Keep the lessons with the work.** Findings are linked to the
