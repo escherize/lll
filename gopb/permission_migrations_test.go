@@ -150,8 +150,8 @@ func TestPermissionMigrationsRollbackAndRoundTrip(t *testing.T) {
 	}
 	// The permission pair (team_editor_grants, workspace_authority) plus every
 	// later migration, which must revert before the pair can: owner_sees_own_bots,
-	// team_lifecycle_people, asks and evidence.
-	const permissionTail = 6
+	// team_lifecycle_people, asks, evidence and audit_reason.
+	const permissionTail = 7
 	blocked := func(message string) {
 		t.Helper()
 		if _, err := runner.Down(permissionTail); err == nil || !strings.Contains(err.Error(), message) {

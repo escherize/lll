@@ -2,8 +2,10 @@ package gopb
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -20,6 +22,7 @@ func auditFixture(t *testing.T) (core.App, string, string, string) {
 		&core.TextField{Name: "team"}, &core.TextField{Name: "issue"}, &core.NumberField{Name: "number"}, &core.TextField{Name: "project"},
 		&core.TextField{Name: "actor"}, &core.TextField{Name: "actor_kind"},
 		&core.TextField{Name: "agent"}, &core.TextField{Name: "origin_host"},
+		&core.TextField{Name: "reason", Max: 2000},
 		&core.JSONField{Name: "changes", MaxSize: 4 << 20},
 	)
 	events.Indexes = []string{"CREATE UNIQUE INDEX idx_audit_test_seq ON audit_events (seq)"}
@@ -33,7 +36,7 @@ func auditFixture(t *testing.T) (core.App, string, string, string) {
 type auditRow struct {
 	seq                                    int
 	collection, action, actor, kind, agent string
-	origin                                 string
+	origin, reason                         string
 	changes                                map[string]fieldChange
 }
 
@@ -46,7 +49,8 @@ func auditRows(t *testing.T, app core.App) []auditRow {
 	var rows []auditRow
 	for _, r := range records {
 		row := auditRow{seq: r.GetInt("seq"), collection: r.GetString("collection"), action: r.GetString("action"),
-			actor: r.GetString("actor"), kind: r.GetString("actor_kind"), agent: r.GetString("agent"), origin: r.GetString("origin_host")}
+			actor: r.GetString("actor"), kind: r.GetString("actor_kind"), agent: r.GetString("agent"), origin: r.GetString("origin_host"),
+			reason: r.GetString("reason")}
 		if err := json.Unmarshal([]byte(r.GetString("changes")), &row.changes); err != nil {
 			t.Fatal(err)
 		}
@@ -93,6 +97,36 @@ func TestAuditRecordsClaimLifecycleWithActor(t *testing.T) {
 	}
 	if c := rows[3].changes["member"]; c.From != alpha || c.To != nil {
 		t.Fatalf("deleted claim keeps its holder: %+v", rows[3].changes)
+	}
+	// The forced release's reason is on each row it wrote (LLL-856); the
+	// holder's own writes gave none.
+	for i, r := range rows {
+		want := ""
+		if i >= 3 {
+			want = "dead"
+		}
+		if r.reason != want {
+			t.Fatalf("row %d reason %q, want %q", i, r.reason, want)
+		}
+	}
+}
+
+// A reason longer than the field is cut to it, not refused: a route takes
+// more in its body, and the row must never fail the write it describes.
+func TestAuditReasonIsCutToTheField(t *testing.T) {
+	app, issueID, alpha, beta := auditFixture(t)
+	held, err := acquireClaim(app, issueID, alpha, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("é", 2500)
+	if _, err := releaseClaim(app, issueID, held.ClaimID, releaser{memberID: beta, force: true, reason: long}); err != nil {
+		t.Fatalf("a long reason failed the release: %v", err)
+	}
+	rows := auditRows(t, app)
+	last := rows[len(rows)-1]
+	if utf8.RuneCountInString(last.reason) != 2000 {
+		t.Fatalf("reason kept %d characters", utf8.RuneCountInString(last.reason))
 	}
 }
 

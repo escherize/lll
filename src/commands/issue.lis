@@ -312,7 +312,7 @@ fn issue_delete_spec() -> Slice<flags.Flag> {
       name: "--reason",
       value: true,
       hint: "\"why\"",
-      help: "with --force over an open ask: why ('--reason -' reads stdin); required,\nand not stored: the audit log records the ask closing and the delete",
+      help: "with --force over an open ask: why ('--reason -' reads stdin); required;\nthe audit log keeps it on the rows of the ask closing and the delete",
       ..,
     },
     agent_flag(),

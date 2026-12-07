@@ -48,14 +48,21 @@ func originHost(r *http.Request) string {
 	return host
 }
 
-// forcedReason is a PATCH's ?reason=, trimmed and capped: it is prose for a
-// comment, never refused.
+// forcedReason is a write's ?reason=, trimmed and capped: it is prose for a
+// comment and the audit row, never refused.
 func forcedReason(r *http.Request) string {
-	reason := []rune(strings.TrimSpace(r.URL.Query().Get("reason")))
-	if len(reason) > 2000 {
-		reason = reason[:2000]
+	return auditReason(r.URL.Query().Get("reason"))
+}
+
+// auditReason is a reason as the audit row stores it: trimmed and cut to the
+// field's 2000 characters (1795300856_audit_reason.js). A route takes a
+// longer one in its body; cutting it keeps the row from failing the write.
+func auditReason(reason string) string {
+	runes := []rune(strings.TrimSpace(reason))
+	if len(runes) > 2000 {
+		runes = runes[:2000]
 	}
-	return string(reason)
+	return string(runes)
 }
 
 // routeActor is who an /api/lll route's write is for; a superuser names no
@@ -230,6 +237,9 @@ func writeAuditEvent(tx core.App, r *core.Record, action string, changes map[str
 	if stamped {
 		row.Set("agent", by.agent)
 		row.Set("origin_host", by.origin)
+		// The why of the write, when it gave one: a forced delete over an
+		// open ask must (LLL-856), and its comment would go with the issue.
+		row.Set("reason", auditReason(by.reason))
 	}
 
 	var next int
