@@ -74,8 +74,9 @@ class FakeMise:
 def global_shadows(root: Path) -> Path:
     """A directory holding the stale copies seen on a real machine."""
     directory = root / "global-bin"
-    fake_tool(directory, "playwright-cli", "0.1.22")
-    fake_tool(directory, "lis", "0.12.0")
+    # Versions no pin will ever name, so a shadow that wins is always visible.
+    fake_tool(directory, "playwright-cli", "0.0.1")
+    fake_tool(directory, "lis", "0.0.2")
     return directory
 
 

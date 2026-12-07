@@ -9,10 +9,10 @@
 # mise's own PATH does not guarantee the pin wins. Entries from a `_.path`
 # (a global ~/bin, say) come before every tool, and node's bin directory holds
 # whatever `npm install -g` put there: on one machine node 24's global
-# playwright-cli 0.1.22 shadowed the pinned 0.1.13 under `mise exec`, while
+# playwright-cli 0.1.22 shadowed a 0.1.13 pin under `mise exec`, while
 # `mise ls` reported 0.1.13. A stale lis in ~/.cargo/bin did the same once.
 #
-# Each entry is "<mise tool> <binary>". The prefix is built in this order, so
+# Each entry is "<mise tool>=<binary>". The prefix is built in this order, so
 # playwright-cli's own directory precedes node's.
 
 if ! command -v mise >/dev/null 2>&1; then

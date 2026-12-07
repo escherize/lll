@@ -39,7 +39,7 @@ _.path = ["{{config_root}}/target/.lisette/bin"]
 # scripts/tool_pins.sh, which puts the [tools] pins above ahead of any global
 # copy on PATH, stops when a resolved version differs from its pin, and prints
 # the versions. mise's own PATH order does not guarantee that: node's global
-# npm bin held a playwright-cli 0.1.22 that shadowed the 0.1.13 pin.
+# npm bin once held a playwright-cli 0.1.22 that shadowed a 0.1.13 pin.
 #
 # Note: not named `up` — `mise run up` collides with mise's own `mise up`.
 
