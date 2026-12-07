@@ -1074,11 +1074,31 @@ if command -v playwright-cli >/dev/null 2>&1; then
   page_until() { # js needle -> the last result seen, after up to 10s of polling
     python3 "$REPO_ROOT"/scripts/browser_poll.py "$BROWSER_SESSION" "$1" "$2"
   }
+  # A captured playwright-cli call that names its step (LLL-917). Prints the
+  # output for the caller's assertions. A non-zero exit fails here, with the
+  # step's name and what playwright-cli said: a bare
+  # `x=$(playwright-cli ... run-code ...)` that exits non-zero (0.1.22 does,
+  # on a thrown error) trips errexit inside the substitution, so the suite
+  # used to stop before the assertion after it could say which step died.
+  # fail() leaves its marker file, so the EXIT trap stays quiet even though
+  # this runs inside $(...). The echoed source after "### Ran Playwright code"
+  # is cut: it is the script, not evidence of what it did.
+  pw_step() { # step-name playwright-cli-args... -> output
+    local _step=$1 _out _rc=0
+    shift
+    _out=$(playwright-cli -s="$BROWSER_SESSION" "$@" 2>&1) || _rc=$?
+    if [ "$_rc" -ne 0 ]; then
+      _out=$(printf '%s\n' "${_out//$BOARD_TOKEN/[redacted]}" | sed '/^### Ran Playwright code/,$d' | tail -60)
+      fail "$_step: playwright-cli $1 exited $_rc
+$_out"
+    fi
+    printf '%s\n' "$_out"
+  }
   # The gate: the browser logs in through the banner's handoff URL once —
   # the 303 sets the cookie — and every later navigation rides it.
   open_out=$(playwright-cli -s="$BROWSER_SESSION" open "$WEB/?board_token=$BOARD_TOKEN" 2>&1) \
     || fail "playwright: opening board: ${open_out//$BOARD_TOKEN/[redacted]}"
-  tab_titles=$(playwright-cli -s="$BROWSER_SESSION" run-code "async page => {
+  tab_titles=$(pw_step "browser: page titles" run-code "async page => {
     for (const [path, title] of [
       ['/', 'lll - ENG board'],
       ['/?assignee=e2e', 'lll - ENG my issues'],
@@ -1096,27 +1116,27 @@ if command -v playwright-cli >/dev/null 2>&1; then
     await page.evaluate(() => localStorage.clear());
     await page.goto('$WEB/');
     return 'tab titles verified';
-  }" 2>/dev/null) || fail "playwright: page titles"
+  }")
   assert_contains "$tab_titles" 'tab titles verified' "page tabs identify the app and their team"
   # LLL-424: ENG-1 carries an area-matched finding (above) and a comment, so
   # its page is the one that renders both .thread sections. The overlap this
   # guards against was invisible to every markup assertion the suite has.
   "$LIN" issue comment ENG-1 -b "A comment, so the page renders both threads." >/dev/null
-  thread_layout=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_thread_layout.js)" 2>&1)
+  thread_layout=$(pw_step "browser: thread layout (browser_thread_layout.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_thread_layout.js)")
   assert_contains "$thread_layout" 'thread sections stack without overlapping' \
     "browser: related findings and comments do not overlap"
   playwright-cli -s="$BROWSER_SESSION" goto "$WEB/" >/dev/null 2>&1 \
     || fail "playwright: return to board after thread layout check"
-  title_sort=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_issue_sort.js)" 2>&1)
+  title_sort=$(pw_step "browser: title sorting (browser_issue_sort.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_issue_sort.js)")
   assert_contains "$title_sort" 'title header sorting verified' "browser: title sorting in both directions"
   playwright-cli -s="$BROWSER_SESSION" goto "$WEB/" >/dev/null 2>&1 || fail "playwright: return to board after title sort"
   # LLL-383: the unhide round trip. The ?hide= assertions above all passed
   # while the rail's own "Show X column" button could not show the last hidden
   # one - the saved view restored the hide before the page settled.
-  hidden_cols=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_hidden_columns.js)" 2>&1)
+  hidden_cols=$(pw_step "browser: hidden column round trip (browser_hidden_columns.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_hidden_columns.js)")
   assert_contains "$hidden_cols" 'hidden column round trip verified' "browser: a hidden column can be shown again"
   # Shared navigation must remain reachable on a phone, including keyboard close.
-  mobile_nav=$(playwright-cli -s="$BROWSER_SESSION" run-code 'async page => {
+  mobile_nav=$(pw_step "browser: phone navigation" run-code 'async page => {
     await page.setViewportSize({width:390,height:844});
     const toggle = page.getByRole("button", {name:"Navigation",exact:true});
     if (await page.locator("meta[name=viewport]").getAttribute("content") !== "width=device-width, initial-scale=1") throw new Error("missing device viewport");
@@ -1138,11 +1158,11 @@ if command -v playwright-cli >/dev/null 2>&1; then
     // Navigation and responsive styles must settle before asserting desktop state.
     await toggle.waitFor({state:"hidden"});
     return "phone navigation passed";
-  }' 2>&1)
+  }')
   assert_contains "$mobile_nav" 'phone navigation passed' "browser: phone navigation"
   # The probe marks the live rail node: a morph that replaced or re-rendered
   # the rail would take the attribute with it (task-81).
-  before=$(playwright-cli -s="$BROWSER_SESSION" eval \
+  before=$(pw_step "browser: probing the rail before the SSE morph" eval \
     "() => { document.getElementById('rail').dataset.probe = 'kept'; return document.querySelectorAll('.card').length }" \
     | sed -n '/### Result/{n;p;}')
   "$LIN" issue create -t "Born while browser open" >/dev/null
@@ -1201,7 +1221,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   step3=$(seq_probe)
   assert_contains "$step3" '"chips":0' \
     "task-109 step 3: a bare arrival restores no filter — the saved view is hide-only"
-  restored=$(playwright-cli -s="$BROWSER_SESSION" eval "() => location.pathname + location.search" \
+  restored=$(pw_step "browser: task-109 step 3 location" eval "() => location.pathname + location.search" \
     | sed -n '/### Result/{n;p;}' | tr -d '\\')
   assert_contains "$restored" "/t/ENG/" \
     "task-109 step 3: the bare arrival stays bare — no localStorage redirect"
@@ -1215,12 +1235,12 @@ if command -v playwright-cli >/dev/null 2>&1; then
   seq_goto "$WEB/"
   step3b=$(seq_probe)
   assert_contains "$step3b" '"chips":0' "the restored hide carries no chips"
-  hides=$(playwright-cli -s="$BROWSER_SESSION" eval \
+  hides=$(pw_step "browser: restored hide lane and hidden rail" eval \
     "() => getComputedStyle(document.getElementById('col-done')).display === 'none' && getComputedStyle(document.getElementById('hidden-rail')).display !== 'none'" \
     | sed -n '/### Result/{n;p;}' | tr -d '\\')
   assert_contains "$hides" "true" \
     "the restored view hides its lane and shows the hidden rail"
-  restored_hide=$(playwright-cli -s="$BROWSER_SESSION" eval "() => location.pathname + location.search" \
+  restored_hide=$(pw_step "browser: hide restore location" eval "() => location.pathname + location.search" \
     | sed -n '/### Result/{n;p;}' | tr -d '\\')
   assert_contains "$restored_hide" "/t/ENG/" \
     "the hide restore does not rewrite the URL"
@@ -1238,7 +1258,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
     "() => { const b = [...document.querySelectorAll('.flt-menu button')].find(x => x.textContent.trim() === 'Label'); if (b) b.click(); return !!b }" >/dev/null 2>&1 \
     || fail "playwright: opening the Label options"
   sleep 0.3
-  opt_style=$(playwright-cli -s="$BROWSER_SESSION" eval \
+  opt_style=$(pw_step "browser: filter option row style" eval \
     "() => { const m = [...document.querySelectorAll('.flt-menu')].find(x => x.offsetParent !== null); const a = m && m.querySelector('.flt-opt'); if (!a) return 'NO_OPTION'; const cs = getComputedStyle(a); return JSON.stringify({deco: cs.textDecorationLine, display: cs.display, color: cs.color}) }" \
     | sed -n '/### Result/{n;p;}' | tr -d '\\')
   assert_not_contains "$opt_style" "NO_OPTION" "the Label dimension lists its options"
@@ -1249,7 +1269,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   # LLL-455: with enough labels the list ran past the bottom of the viewport
   # with no way to reach the last one. The options scroll inside .flt-opts and
   # the menu must stay on screen. Assert geometry, not the declaration.
-  menu_fit=$(playwright-cli -s="$BROWSER_SESSION" eval \
+  menu_fit=$(pw_step "browser: filter menu fit" eval \
     "() => { const m = [...document.querySelectorAll('.flt-menu')].find(x => x.offsetParent !== null); const o = m.querySelector('.flt-opts'); const cs = getComputedStyle(o); return JSON.stringify({fits: m.getBoundingClientRect().bottom <= window.innerHeight, contained: cs.overscrollBehaviorY, scrolls: cs.overflowY}) }" \
     | sed -n '/### Result/{n;p;}' | tr -d '\\')
   assert_contains "$menu_fit" '"fits":true' "the filter menu stays inside the viewport"
@@ -1259,12 +1279,12 @@ if command -v playwright-cli >/dev/null 2>&1; then
   # Type-to-filter. The fixture's Label dimension is short, so the search box
   # may be absent here; when it is present it must narrow the list. Both
   # outcomes are asserted rather than skipped silently.
-  flt_search=$(playwright-cli -s="$BROWSER_SESSION" eval \
+  flt_search=$(pw_step "browser: filter menu search box" eval \
     "() => { const m = [...document.querySelectorAll('.flt-menu')].find(x => x.offsetParent !== null); const i = m.querySelector('.flt-search input'); const n = m.querySelectorAll('.flt-opt').length; if (!i) return JSON.stringify({box: false, opts: n}); const first = m.querySelector('.flt-opt').dataset.n; i.focus(); i.value = first; i.dispatchEvent(new Event('input', {bubbles: true})); return JSON.stringify({box: true, opts: n, typed: first}) }" \
     | sed -n '/### Result/{n;p;}' | tr -d '\\')
   if printf '%s' "$flt_search" | grep -q '"box":true'; then
     sleep 0.4
-    narrowed=$(playwright-cli -s="$BROWSER_SESSION" eval \
+    narrowed=$(pw_step "browser: typing a label name into the filter search" eval \
       "() => [...[...document.querySelectorAll('.flt-menu')].find(x => x.offsetParent !== null).querySelectorAll('.flt-opt')].filter(a => a.offsetParent !== null).length" \
       | sed -n '/### Result/{n;p;}' | tr -d '\\')
     [ "$narrowed" -ge 1 ] || fail "typing a label name hid every option: $narrowed"
@@ -1276,7 +1296,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   fi
 
   # Escape belongs to every chooser, including short dimensions without a search box.
-  filter_escape=$(playwright-cli -s="$BROWSER_SESSION" run-code "async page => {
+  filter_escape=$(pw_step "browser: filter Escape dismissal" run-code "async page => {
     await page.keyboard.press('Escape');
     const trigger = page.getByRole('button', {name: 'Filter', exact: true});
     await trigger.click();
@@ -1291,7 +1311,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.activeElement?.classList.contains('flt-plus'));
     return 'filter Escape and keyboard reopening passed';
-  }") || fail "playwright: filter Escape dismissal"
+  }")
   assert_contains "$filter_escape" 'filter Escape and keyboard reopening passed' "all filter menus dismiss from keyboard"
 
   # The chip IS the undo: clicking it toggles its value out of the URL.
@@ -1373,7 +1393,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   assert_contains "$cleared" '"field":""' "browser: the X empties the field"
   assert_contains "$cleared" '"rows":0' "browser: the X clears the results"
   assert_contains "$cleared" "Searches every issue in the team" "browser: the X returns the empty state"
-  search_ordering=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_search.js)" 2>&1)
+  search_ordering=$(pw_step "browser: search ordering (browser_search.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_search.js)")
   assert_contains "$search_ordering" 'search ordering and titles verified' "browser: search cancellation and live titles"
   # --- task-94: the save-view affordance in a real browser -----------------
   # Reveal the form, name the view, submit: the rail gains the view without
@@ -1423,7 +1443,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   sleep 0.4
   playwright-cli -s="$BROWSER_SESSION" click "#ni-more" >/dev/null 2>&1 \
     || fail "playwright: enabling Create more"
-  scoped=$(playwright-cli -s="$BROWSER_SESSION" eval \
+  scoped=$(pw_step "browser: Create more assignee select" eval \
     "() => { const s = document.querySelector('#ni-form select[name=assignee]'); if (s.options.length > 1) s.selectedIndex = 1; s.dispatchEvent(new Event('change', {bubbles: true})); return s.value }" \
     | sed -n '/### Result/{n;p;}' | tr -d '\\' | tr -d '"')
   playwright-cli -s="$BROWSER_SESSION" fill "#ni-title" "Create more one" >/dev/null 2>&1 \
@@ -1475,7 +1495,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   assert_contains "$rejected" '"focused":true' "task-159: a failed create returns focus to the title"
   assert_contains "$rejected" '"desc":"Repro details stay here — unsaved"' "failed create keeps the typed description"
   playwright-cli -s="$BROWSER_SESSION" run-code "async page => { await page.screenshot({path: '/tmp/lll-131-create.png'}); }" >/dev/null 2>&1
-  create_failure=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_create_failure.js)" 2>&1)
+  create_failure=$(pw_step "browser: create failure (browser_create_failure.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_create_failure.js)")
   assert_contains "$create_failure" 'create error readable inside dialog; keyboard retry and fresh-open clearing passed' "browser: create failure stays accessible inside dialog"
   assert_cli_lacks "task-159: a failed Create-more submit wrote a record" "Create more doomed" \
     "$LIN" issue list
@@ -1503,7 +1523,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   playwright-cli -s="$BROWSER_SESSION" resize 1280 800 >/dev/null 2>&1
   # LLL-131: submit a real browser state change that the server rejects.
   state_before=$("$LIN" issue view "$key206" --json | jq -r '.state')
-  state_failure=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_state_failure.js)" 2>&1)
+  state_failure=$(pw_step "browser: state failure (browser_state_failure.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_state_failure.js)")
   assert_contains "$state_failure" 'state failure shown in browser and stored state unchanged' "browser: failed state action shows server flash and preserves persisted state"
   printf '%s\n' "$state_failure" > /tmp/lll-131-state-result.log
   [ "$("$LIN" issue view "$key206" --json | jq -r '.state')" = "$state_before" ] \
@@ -1522,15 +1542,15 @@ if command -v playwright-cli >/dev/null 2>&1; then
   key519=$(printf '%s' "$out" | sed -n 's/^Created \([A-Z][A-Z0-9]*-[0-9]*\):.*/\1/p')
   [ -n "$key519" ] || fail "LLL-519: could not create the race issue: $out"
   seq_goto "$WEB/issue/$key519"
-  frozen=$(playwright-cli -s="$BROWSER_SESSION" run-code "async page => {
+  frozen=$(pw_step "browser: LLL-519 freezing the race page" run-code "async page => {
     await page.route(u => u.pathname === '/events', r => r.abort());
     await page.goto(page.url(), {waitUntil: 'domcontentloaded'});
     await page.locator('#labels-form .lab-add').waitFor();
     return 'race page frozen';
-  }" 2>&1)
+  }")
   assert_contains "$frozen" 'race page frozen' "LLL-519: issue page loaded without live updates"
   "$LIN" issue update "$key519" --add-label race-b >/dev/null
-  race=$(playwright-cli -s="$BROWSER_SESSION" run-code "async page => {
+  race=$(pw_step "browser: LLL-519 race toggle" run-code "async page => {
     try {
       const form = page.locator('#labels-form');
       if (await form.locator('input:checked').count() !== 0) throw new Error('page was not stale: race-b already rendered');
@@ -1543,7 +1563,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
     } finally {
       await page.unrouteAll();
     }
-  }" 2>&1)
+  }")
   assert_contains "$race" 'race toggle posted' "LLL-519: the board toggled race-a on the stale page"
   labels519=$("$LIN" issue view "$key519" --json | jq -r '[.expand.labels[]?.name] | sort | join(",")')
   [ "$labels519" = "race-a,race-b" ] \
@@ -1555,7 +1575,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   "$LIN" team create --key ASGN -n "Assignment browser" >/dev/null
   "$LIN" issue create --team ASGN -t "Claimed assignment browser" >/dev/null
   "$LIN" issue claim ASGN-1 >/dev/null
-  assignment_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_assignment.js)" 2>&1)
+  assignment_browser=$(pw_step "browser: assignment (browser_assignment.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_assignment.js)")
   assert_not_contains "$assignment_browser" "### Error" "assignment browser errors"
   assert_contains "$assignment_browser" "Assignment browser passed:" "assignment browser result"
   "$LIN" issue view ASGN-1 --json | python3 -c 'import json,sys; row=json.load(sys.stdin); assert row["claim"] is None and row["assignee"] == ""'
@@ -1571,7 +1591,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   printf 'url = "%s"\ntoken = "%s"\nagents = "allow"\n' "$LLL_URL" "$LLL_TOKEN" > "$ASK_HOME/lll/lll.toml"
   chmod 600 "$ASK_HOME/lll/lll.toml"
   env -u LLL_TOKEN LLL_CONFIG_HOME="$ASK_HOME" "$LIN" issue ask ASKB-1 "Ship behind a flag?" --agent wt-a >/dev/null
-  asks_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_asks.js)" 2>&1)
+  asks_browser=$(pw_step "browser: asks (browser_asks.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_asks.js)")
   assert_not_contains "$asks_browser" "### Error" "asks browser errors"
   assert_contains "$asks_browser" "Asks browser passed" "asks browser result"
   "$LIN" issue view ASKB-1 --json | python3 -c 'import json,sys; row=json.load(sys.stdin); assert row["needs_human"] is False and row["open_asks"] == [] and row["state"] == "in-review", row'
@@ -1585,7 +1605,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   done
   seq_goto "$WEB/settings/labels"
   "$LIN" member create --confirm-admin -n "A long agent member name that needs to stay inside a narrow settings form" >/dev/null
-  drafts_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_settings_drafts.js)" 2>&1)
+  drafts_browser=$(pw_step "browser: settings drafts (browser_settings_drafts.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_settings_drafts.js)")
   assert_contains "$drafts_browser" 'settings drafts survive reordered label and project saves' "browser: settings row drafts survive saves and reordering"
   for prefix in "Z saved" "Unsaved"; do
     suffix=A
@@ -1599,7 +1619,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   LAYOUT_KEY=$(printf '%s' "$LAYOUT_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
   seq_goto "$WEB/t/ENG/issues"
   python3 "$REPO_ROOT/scripts/browser_saved_view_dialogs.py" "$BROWSER_SESSION" "$WEB/t/ENG/"
-  saved_views_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_saved_views.js)" 2>&1)
+  saved_views_browser=$(pw_step "browser: saved views (browser_saved_views.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_saved_views.js)")
   assert_not_contains "$saved_views_browser" "### Error" "saved views browser errors"
   assert_contains "$saved_views_browser" 'saved view deletion and project layouts browser passed' "browser: saved view deletion and project layouts"
   "$LIN" issue delete "$LAYOUT_KEY" --yes >/dev/null
@@ -1613,7 +1633,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   "$LIN" project create --team PGP -n "Grouping Other team" --status started >/dev/null
   "$LIN" team create --key PG0 -n "Grouping empty team" >/dev/null
   seq_goto "$WEB/t/ENG/projects"
-  project_groups_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_project_groups.js)" 2>&1)
+  project_groups_browser=$(pw_step "browser: project grouping (browser_project_groups.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_project_groups.js)")
   assert_not_contains "$project_groups_browser" "### Error" "project grouping browser errors"
   assert_contains "$project_groups_browser" 'project grouping passed:' "browser: project grouping and remembered collapse state"
   for name in Alpha Beta Started Paused Completed Cancelled; do
@@ -1629,7 +1649,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   DELETE_PROBE=$("$LIN" issue create -t "Deletion browser issue" --project "Deletion browser project" --assignee "Deletion browser member" --json)
   DELETE_KEY=$(printf '%s' "$DELETE_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
   seq_goto "$WEB/settings/projects"
-  deletion_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_settings_delete.js)" 2>&1)
+  deletion_browser=$(pw_step "browser: settings deletion (browser_settings_delete.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_settings_delete.js)")
   assert_contains "$deletion_browser" 'settings deletion browser passed' "browser: settings deletion review and cancellation"
   "$LIN" issue view "$DELETE_KEY" --json | jq -e '.project == "" and .assignee == ""' >/dev/null \
     || fail "browser deletion should preserve issue and clear project and assignee"
@@ -1640,7 +1660,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   CMDK_KEY=$(printf '%s' "$CMDK_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
   cmdk_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__KEY__|$CMDK_KEY|" -e "s|__QUERY__|Palette landing|" \
     "$REPO_ROOT"/scripts/browser_cmdk.js)
-  cmdk_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "$cmdk_js" 2>&1)
+  cmdk_browser=$(pw_step "browser: cmd+K palette" run-code "$cmdk_js")
   assert_contains "$cmdk_browser" 'cmdk palette browser passed' "browser: the cmd+K palette opens, filters, searches and lands"
   "$LIN" issue delete "$CMDK_KEY" --yes >/dev/null
 
@@ -1649,13 +1669,13 @@ if command -v playwright-cli >/dev/null 2>&1; then
   COPY_KEY=$(printf '%s' "$COPY_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
   copy_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__TEAM__|$LLL_TEAM|" -e "s|__KEY__|$COPY_KEY|" \
     "$REPO_ROOT"/scripts/browser_agent_copy.js)
-  copy_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "$copy_js" 2>&1)
+  copy_browser=$(pw_step "browser: Copy agent instructions" run-code "$copy_js")
   assert_contains "$copy_browser" 'agent copy browser passed' "browser: Copy agent instructions copies the scoped text"
   "$LIN" issue delete "$COPY_KEY" --yes >/dev/null
 
   # LLL-531/532: '?' sheet, '/' search and g-chords, including the keys that must not act.
   shortcuts_js=$(sed -e "s|__WEB__|$WEB|" "$REPO_ROOT"/scripts/browser_shortcuts.js)
-  shortcuts_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "$shortcuts_js" 2>&1)
+  shortcuts_browser=$(pw_step "browser: keyboard shortcuts sheet" run-code "$shortcuts_js")
   assert_contains "$shortcuts_browser" 'keyboard shortcuts browser passed' "browser: ? sheet, / search and g-chords, never while typing"
 
   # LLL-94: title and state changes refresh favorites on both realtime pages.
@@ -1665,7 +1685,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   fav_js="() => { const a = document.querySelector('#rail-favorites a[href=\"/issue/$FAV_KEY\"]'); return JSON.stringify({title: a?.querySelector('.rg-title')?.textContent || '', state: a?.querySelector('use')?.getAttribute('href') || '', rail: document.getElementById('rail').dataset.probe, navs: performance.getEntriesByType('navigation').length}); }"
   for fav_page in "$WEB/" "$WEB/issue/$FAV_KEY"; do
     if [ "$fav_page" = "$WEB/" ]; then fav_kind=board; fav_state=done; else fav_kind=issue; fav_state=in-progress; fi
-    fav_ready=$(playwright-cli -s="$BROWSER_SESSION" run-code "async page => { const ready = page.waitForResponse(r => r.url().startsWith('$WEB/events?page=$fav_kind')); await page.goto('$fav_page'); await ready; await page.locator('#rail-favorites a[href=\"/issue/$FAV_KEY\"]').waitFor(); await page.locator('#rail').evaluate(el => el.dataset.probe = 'favorite-rail-kept'); return 'favorite stream ready'; }" 2>&1)
+    fav_ready=$(pw_step "browser: favorite stream registration" run-code "async page => { const ready = page.waitForResponse(r => r.url().startsWith('$WEB/events?page=$fav_kind')); await page.goto('$fav_page'); await ready; await page.locator('#rail-favorites a[href=\"/issue/$FAV_KEY\"]').waitFor(); await page.locator('#rail').evaluate(el => el.dataset.probe = 'favorite-rail-kept'); return 'favorite stream ready'; }")
     assert_contains "$fav_ready" 'favorite stream ready' "browser: favorite stream registered"
     "$LIN" issue update "$FAV_KEY" --title "Favorite live $fav_state" --state "$fav_state" >/dev/null
     fav_live=$(page_until "$fav_js" "#st-$fav_state")
@@ -2268,7 +2288,7 @@ done
 if command -v playwright-cli >/dev/null 2>&1; then
   open_out=$(playwright-cli -s="$BROWSER_SESSION" open "$WEB/search?board_token=$BOARD_TOKEN" 2>&1) \
     || fail "playwright: open search for team accent verification: ${open_out//$BOARD_TOKEN/[redacted]}"
-  accent_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "async page => {
+  accent_browser=$(pw_step "browser: team accent/favicon" run-code "async page => {
     for (const path of ['/search', '/issues', '/settings', '/projects']) {
       await page.goto('$WEB' + path);
       const head = await page.evaluate(() => ({
@@ -2281,10 +2301,10 @@ if command -v playwright-cli >/dev/null 2>&1; then
       await page.screenshot({path: '/tmp/lll-123' + path.replace('/', '-') + '.png'});
     }
     return 'team accent verified';
-  }" 2>/dev/null) || fail "playwright: team accent/favicon verification"
+  }")
   assert_contains "$accent_browser" 'team accent verified' "search and issues apply the team accent in the browser"
   # LLL-643: the docs index, reached from the rail, filtered, at both widths.
-  docs_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_docs_index.js)" 2>&1)
+  docs_browser=$(pw_step "browser: docs index (browser_docs_index.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_docs_index.js)")
   assert_contains "$docs_browser" 'docs index verified' "browser: the docs index filters and fits a phone"
   playwright-cli -s="$BROWSER_SESSION" close >/dev/null 2>&1 || true
 fi

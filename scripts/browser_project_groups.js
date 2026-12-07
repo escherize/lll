@@ -136,15 +136,25 @@ async page => {
       await expectNotice(blocked, method);
     } finally { await blocked.close(); }
   }
-  const native = await page.context().browser().newContext({javaScriptEnabled: false});
+  // No JavaScript, in a tab of this same context. A second browser context
+  // must not be used: playwright-cli launches Chromium with a persistent
+  // context, and on macOS closing another context that held a page makes the
+  // whole browser exit, so every later step fails with "Target page, context
+  // or browser has been closed" (LLL-917). Scripts are disabled per tab
+  // through CDP before the first navigation instead. The tab shares this
+  // context's storage, so a saved "closed" preference proves scripts are off:
+  // projects.js would restore it, and the server renders every group open.
+  await page.evaluate(key => localStorage.setItem(key + '.planned', 'closed'), key);
+  const noScript = await page.context().newPage();
   try {
-    await native.addCookies(await page.context().cookies());
-    const noScript = await native.newPage();
+    const cdp = await page.context().newCDPSession(noScript);
+    await cdp.send('Emulation.setScriptExecutionDisabled', {value: true});
     await noScript.goto(path);
+    if (!(await group('planned', noScript).evaluate(el => el.open))) throw new Error('no-JavaScript tab ran projects.js: the saved closed preference was restored');
     await group('planned', noScript).getByText('Grouping Alpha', {exact: true}).waitFor();
     await group('planned', noScript).locator('summary').click();
     if (await group('planned', noScript).getByText('Grouping Alpha', {exact: true}).isVisible()) throw new Error('groups require JavaScript to collapse');
-  } finally { await native.close(); }
+  } finally { await noScript.close(); }
   await page.goto(base + '/t/PG0/projects');
   await page.getByText('No projects yet.', {exact: false}).waitFor();
   if (await page.locator('.pj-group').count()) throw new Error('empty team has empty status groups');
