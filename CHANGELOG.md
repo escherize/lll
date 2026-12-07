@@ -6,6 +6,8 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-07
+
 ### Added
 
 - The audit log keeps a forced write's reason. `audit_events` has a
@@ -30,6 +32,11 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   with open descendants is still refused, but the message counts only the
   descendants the caller reads and adds "and others you cannot see", with no
   number, when hidden ones exist (LLL-915).
+- The board names the session behind a write. A recorded agent label shows
+  as "via <label>" beside the member's name on comments, claim details,
+  board cards, asks and audit history; a labelled claim uses the card's full
+  width so the label is not clipped. Labels are self-asserted, not
+  authenticated identities (LLL-882).
 
 ### Changed
 
@@ -43,6 +50,16 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   unblocks (LLL-900). Idea and reference implementation from
   [visua-lll](https://github.com/dpsutton/visua-lll) by
   [dpsutton](https://github.com/dpsutton).
+- A board write that uses a person's token with an agent label (`--agent` or
+  `LLL_AGENT`), or without a terminal on stdin, prints a warning on stderr:
+  such writes will be refused in the next minor release, and the warning
+  names the one-step fix, `eval "$(lll bot create bot-<label> --team KEY
+  --env)"`. It prints with `--json`, `--env` and `--json-errors` too, and
+  changes neither stdout nor the exit code. `lll bot create` is exempt, so a
+  worker can provision its own token without a terminal.
+  docs/working-with-agents.md says a bot token limits only what an agent can
+  do on lll: with `--auto`, a worker still runs shell commands with the
+  launching person's access (LLL-882).
 
 ### Fixed
 
