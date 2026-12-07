@@ -23,8 +23,11 @@ import "writes"
 /// (`lll doc view issue-text-and-state-live-in-lll`) rejected that trade.
 /// The mirror stays a projection; this command rebuilds a team FROM one.
 ///
-/// Comments and members are not imported. Nothing here can forge another
-/// member's authorship, so `KEY-N.comments.md` is export-only.
+/// Members are not imported. Comments are (LLL-926), but nothing here can
+/// forge another member's authorship: each `KEY-N.comments.md` comment is
+/// posted by the importing member, in its original order, and its body opens
+/// with one line crediting the original author, time and board. Claims, asks
+/// and activity history are not in the mirror and do not come back.
 fn import_dir(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let ctx = input.ctx
   let p = input.parsed
@@ -39,6 +42,7 @@ fn import_dir(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   // rebuilt for someone to clean up by hand.
   let parsed = read_mirror(dir)?
   let parsed_docs = read_mirror_docs(dir)?
+  let (comments_of, legacy_comments) = read_mirror_comments(dir, parsed)?
   if parsed.is_empty() {
     return Err(pb.failed(f"no issue files in {filepath.Join(dir, "issues")}; is this a directory 'lll export' wrote?"))
   }
@@ -262,6 +266,23 @@ To import somewhere harmless instead: lll attach --key NEWKEY in another directo
     }
   }
 
+  // Last, once every issue exists. A --replace deleted the old issues and
+  // their comments with them, so a re-run never duplicates a comment.
+  let mut restored_comments = 0
+  for front_and_body in by_number(parsed) {
+    let (front, _) = front_and_body
+    let Some(file) = comments_of.get(front.key) else { continue }
+    let (meta, comments) = file
+    let Some(issue_id) = id_of.get(front.key) else { continue }
+    for c in comments {
+      let new_comment = models.NewComment { issue: issue_id, author: creator, agent: "", body: mirror.imported_body(meta.source, c) }
+      if let Err(e) = writes.create_comment(ctx, pb.Caller.Process, new_comment) {
+        return Err(e.with_message(partial(dir, f"commenting on {front.key}: {e.message}", deleted, created)))
+      }
+      restored_comments += 1
+    }
+  }
+
   let mut note = ""
   if deleted > 0 { note = f" (replaced {deleted})" }
   let mut blobs = ""
@@ -270,10 +291,16 @@ To import somewhere harmless instead: lll attach --key NEWKEY in another directo
   if restored_docs > 0 { docs_note = f", {restored_docs} docs" }
   if linked_blocks > 0 { docs_note = f"{docs_note}, {linked_blocks} dependency links" }
   if linked_parents > 0 { docs_note = f"{docs_note}, {linked_parents} parent links" }
+  if restored_comments > 0 { docs_note = f"{docs_note}, {restored_comments} comments" }
   let mut out = output.line(f"Imported {created} issues{blobs}{docs_note} into {team.key}{note}")
   if !unassigned.is_empty() {
     out = out.line(
       f"Left unassigned, no such member here: {strings.Join(unassigned, ", ")}",
+    )
+  }
+  if !legacy_comments.is_empty() {
+    out = out.line(
+      f"Comments not imported, written by an older lll export with no comment boundaries: {strings.Join(legacy_comments, ", ")}; export the source board again to bring them",
     )
   }
   if !renumbered.is_empty() {
@@ -347,7 +374,7 @@ fn validate_mirror_parents(parsed: Slice<(mirror.Front, string)>) -> Result<bool
 
 /// Every `issues/*.md` in the mirror, parsed, in ascending file order so the
 /// created records land in a deterministic sequence. `*.comments.md` is
-/// skipped: comments are export-only.
+/// read separately, by read_mirror_comments.
 fn read_mirror(dir: string) -> Result<Slice<(mirror.Front, string)>, pb.CliError> {
   let issues_dir = filepath.Join(dir, "issues")
   // os.ReadDir reports a partial listing alongside its error; a mirror read
@@ -378,6 +405,35 @@ fn read_mirror(dir: string) -> Result<Slice<(mirror.Front, string)>, pb.CliError
     }
   }
   Ok(out)
+}
+
+/// Every `issues/KEY-N.comments.md`, parsed, by issue key, read before
+/// anything is written so a broken one changes nothing. The second value
+/// names the files an older export wrote, which carry no boundaries to
+/// split on and are skipped rather than guessed at.
+fn read_mirror_comments(
+  dir: string,
+  parsed: Slice<(mirror.Front, string)>,
+) -> Result<(Map<string, (mirror.CommentsFront, Slice<mirror.MirrorComment>)>, Slice<string>), pb.CliError> {
+  let mut out = Map.new<string, (mirror.CommentsFront, Slice<mirror.MirrorComment>)>()
+  let mut legacy: Slice<string> = []
+  for front_and_body in by_number(parsed) {
+    let (front, _) = front_and_body
+    let path = filepath.Join(dir, "issues", f"{front.key}.comments.md")
+    let data = match os.ReadFile(path) {
+      Ok(data) => data,
+      Err(e) => {
+        if os.IsNotExist(e) { continue }
+        return Err(pb.failed(f"reading {path}: {e}"))
+      },
+    }
+    match mirror.parse_comments(data as string) {
+      Ok(Some(file)) => out[front.key] = file,
+      Ok(None) => legacy = legacy.append(front.key),
+      Err(e) => return Err(e.with_message(f"{path}: {e.message}; nothing was changed")),
+    }
+  }
+  Ok((out, legacy))
 }
 
 /// Every `docs/*.md` in the mirror, parsed. Absent or empty is fine — a

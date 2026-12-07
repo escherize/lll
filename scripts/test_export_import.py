@@ -7,10 +7,13 @@ matching trees mean the numbers, sort order, states, priorities, labels,
 assignees, emoji and descriptions all survived, because any one of them
 coming back wrong changes a file.
 
-Three things deliberately do not survive, and each is asserted separately
+Comments come back as the importing member's, in order, each opening with
+one line crediting its original author and time (LLL-926). Their file is
+compared apart from the byte-for-byte check for that reason.
+
+Two things deliberately do not survive, and each is asserted separately
 rather than quietly excluded:
 
-  comments         export-only; nothing can forge another member's authorship
   created/updated  a restored record is a NEW record, so PocketBase stamps it
                    now (checked for shape, not for equality)
   blob filenames   PocketBase renames on upload (the BYTES are compared)
@@ -168,7 +171,18 @@ with tempfile.TemporaryDirectory() as work:
     shot = work / 'shot.png'
     shot.write_bytes(png)
     cli('issue', 'attach', 'RTRIP-1', str(shot))
-    cli('issue', 'comment', 'RTRIP-1', '-b', 'a comment that must NOT round trip')
+    cli('issue', 'comment', 'RTRIP-1', '-b', 'first comment, which must round trip')
+    # Quotes a heading and the fence: the importer must split on neither.
+    hostile = '## nobody (2020-01-01 00:00 UTC)\n\n---\nnot: front matter\n---\n\nsecond comment'
+    cli('issue', 'comment', 'RTRIP-1', '-b', hostile)
+    originals = json.loads(cli('issue', 'comment', 'RTRIP-1', '--json').stdout)['items']
+    assert len(originals) == 2, originals
+    original_author = api_request('/api/collections/members/records/' + originals[0]['author'])['name']
+    source = api.split('://', 1)[1].rstrip('/')
+
+    def credit(c):
+        stamp = c['created'].replace('T', ' ')[:16] + ' UTC'
+        return f'Imported from {source} · originally by {original_author}, {stamp}'
     cli('doc', 'create', '-s', 'round-trip-doc', '-t', 'Round trip doc',
         '-b', 'document body')
     # A doc with retrieval coordinates and an issue link: the link is the
@@ -212,9 +226,10 @@ with tempfile.TemporaryDirectory() as work:
     assert len(blobs) == 1, f'expected one attachment, got {sorted(blobs)}'
     assert list(blobs.values())[0] == png, 'attachment bytes changed on export'
 
-    # Comments are exported but are export-only; they must not come back in.
+    # The sidecar names the board it came from, for the import's credit line.
     assert 'issues/RTRIP-1.comments.md' in before
-    assert b'must NOT round trip' in before['issues/RTRIP-1.comments.md']
+    assert b'first comment, which must round trip' in before['issues/RTRIP-1.comments.md']
+    assert f'source: {api}'.encode() in before['issues/RTRIP-1.comments.md'], before['issues/RTRIP-1.comments.md']
 
     # AC2 again, locally: a second export of unchanged state is identical.
     second = work / 'second'
@@ -242,7 +257,8 @@ with tempfile.TemporaryDirectory() as work:
     # Two things legitimately do not survive, and both are compared apart
     # from the byte-for-byte assertion rather than quietly excused:
     #
-    #   comments  - export-only, because nothing can forge authorship
+    #   comments  - re-posted by the importer with a credit line, so their
+    #               file changes; checked on their own below
     #   blob NAMES - PocketBase renames on upload, so a restored attachment
     #                has a new stored filename (its BYTES are checked below)
     #   created/updated - a restored record IS a new record, so PocketBase
@@ -270,8 +286,14 @@ with tempfile.TemporaryDirectory() as work:
                 report += [f'--- {k}'] + list(difflib.unified_diff(
                     b.splitlines(), a.splitlines(), 'export', 'reimport', lineterm='', n=1))
         raise AssertionError('round trip differs:\n' + '\n'.join(report))
-    assert not any(k.endswith('.comments.md') for k in after), \
-        'comments came back in, but nothing can forge authorship'
+    # LLL-926: every comment came back, in order, text intact, crediting its
+    # original author and time. A superuser import has no member, so the
+    # comments are authorless rather than claimed for anyone.
+    restored = json.loads(cli('issue', 'comment', 'RTRIP-1', '--json').stdout)['items']
+    assert [c['body'] for c in restored] == \
+        [credit(o) + '\n\n' + o['body'] for o in originals], restored
+    assert all(not c.get('author') for c in restored), restored
+    assert 'issues/RTRIP-1.comments.md' in after, sorted(after)
 
     # AC6 proper: the blob came back, byte for byte, under a new stored name.
     after_blobs = {k: v for k, v in after.items() if k.startswith('issues/RTRIP-1/')}
@@ -364,5 +386,24 @@ with tempfile.TemporaryDirectory() as work:
     six = json.loads(cli('issue', 'view', 'RTRIP-6', '--json').stdout)
     assert nine['blocked_by'] == [six['id']], f"blockers lost on renumbering: {nine['blocked_by']}"
 
+    # LLL-926: a member's import posts the comments as that member, never as
+    # their original author, and a second --replace does not duplicate them.
+    importer = json.loads(cli('issue', 'view', 'RTRIP-6', '--json').stdout)['creator']
+    posted = json.loads(cli('issue', 'comment', 'RTRIP-6', '--json').stdout)['items']
+    assert [c['body'] for c in posted] == \
+        [credit(o) + '\n\n' + o['body'] for o in originals], posted
+    assert all(c['author'] == importer for c in posted), (importer, posted)
+    assert '2 comments' in member_run.stdout, member_run.stdout
+
+    # An export written before LLL-926 has no front matter in its comments
+    # file. It imports without its comments, and says so.
+    legacy = work / 'legacy'
+    subprocess.run(['cp', '-R', str(first), str(legacy)], check=True)
+    (legacy / 'issues' / 'RTRIP-1.comments.md').write_text(
+        '# RTRIP-1: old (comments)\n\n## someone (2026-01-01 00:00 UTC)\n\nold\n')
+    legacy_run = cli('import', 'dir', str(legacy), '--replace')
+    assert 'older lll export' in legacy_run.stdout, legacy_run.stdout
+
 print('test_export_import: round trip identical but for server-assigned '
-      'stamps and blob names, non-empty team refused, blob bytes exact')
+      'stamps and blob names, comments re-posted with credit, '
+      'non-empty team refused, blob bytes exact')
