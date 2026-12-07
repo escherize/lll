@@ -52,7 +52,7 @@ class CIParts(unittest.TestCase):
     def test_full_gate_still_runs_everything(self):
         mise = (ROOT / "mise.toml").read_text()
         self.assertIn('depends = ["build", "test", "e2e"]', mise)
-        self.assertIn('LLL_CONFIG_HOME; bash scripts/e2e.sh"', mise)
+        self.assertIn('. scripts/task_env.sh; bash scripts/e2e.sh"', mise)
 
 
 if __name__ == "__main__":

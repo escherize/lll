@@ -13,6 +13,11 @@
 "github:ivov/lisette" = { version = "0.13.2", version_prefix = "lisette-v" }
 go = "1.27"   # PocketBase v0.40.1 and gopb both declare go 1.27
 jq = "1.8"
+# The browser suites drive playwright-cli, a node program (LLL-909). Pinned to
+# the version .github/actions/setup-browser installs, so the bundled Chromium
+# revision it downloads is the one CI uses.
+node = "24"
+"npm:@playwright/cli" = "0.1.13"
 
 # The binary lis builds, on PATH. With mise activated, `lll` in any shell under
 # the checkout is the freshly built one — no install step, nothing to go stale.
@@ -23,11 +28,12 @@ _.path = ["{{config_root}}/target/.lisette/bin"]
 # and repository scripts resolve their inputs consistently. The server embeds
 # its migrations, templates and static assets and can run outside the checkout.
 #
-# LLL-619: every task that boots lll starts by unsetting XDG_CONFIG_HOME and
-# LLL_CONFIG_HOME. config.lis reads them before HOME, so a developer shell that
-# exports XDG_CONFIG_HOME sent a test's config writes (`lll up` saves web_url)
-# to the real ~/.config/lll/lll.toml however carefully the test isolated HOME.
-# mise's task env can set a variable but not remove one, hence the shell line.
+# LLL-619, LLL-909: every task that boots lll or a browser starts with
+# `. scripts/task_env.sh`. It clears every inherited LLL_* and XDG_CONFIG_HOME
+# (an agent's shell exports LLL_TOKEN, LLL_AGENT and LLL_CONFIG_HOME, and env
+# outranks every config file), and points playwright-cli at the bundled
+# Chromium when Google Chrome is not installed. mise's task env can set a
+# variable but not remove one, hence the shell line.
 #
 # Note: not named `up` — `mise run up` collides with mise's own `mise up`.
 
@@ -53,7 +59,20 @@ description = "A throwaway board on free ports and a temp data dir - safe to run
 depends = ["build"]
 dir = "{{config_root}}"
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
-run = "unset XDG_CONFIG_HOME LLL_CONFIG_HOME; bash scripts/scratch.sh"
+run = ". scripts/task_env.sh; bash scripts/scratch.sh"
+
+# LLL-909: the one command for a verification run. Boots a scratch board, runs
+# the doctor, runs the script from the scratch directory with no inherited
+# LLL_* and LLL_CONFIG_HOME naming the scratch config, then stops the board and
+# deletes only its own lll-scratch-* directory. Evidence lands in
+# target/verify/<KEY>/ and the paths are printed. See scripts/verify.py.
+#   mise run verify -- target/verify/LLL-123/verify.py
+[tasks.verify]
+description = "Boot a scratch board, run one verification script against it, stop it and clean up"
+depends = ["build"]
+dir = "{{config_root}}"
+env = { LC_ALL = "C", PYTHONUTF8 = "1" }
+run = ". scripts/task_env.sh; python3 scripts/verify.py"
 
 # Read-only. Answers "is this instance worth driving?" before a verification
 # run commits to it, because evidence captured from a stale or wedged board is
@@ -87,12 +106,11 @@ dir = "{{config_root}}"
 # read the process environment (scripts/test_no_ambient_env.py holds that);
 # the clearing stays as belt and braces, the same bargain e2e_begin makes.
 run = """
-unset XDG_CONFIG_HOME LLL_CONFIG_HOME
+. scripts/task_env.sh
 command -v lis >/dev/null || { echo "lis not found. Install it:" >&2; echo "  mise install   (mise.toml pins lis)" >&2; exit 1; }
 python3 scripts/protect_archive.py --check
 python3 scripts/sync_skills.py --check
-env -u LLL_ME -u LLL_TOKEN -u LLL_URL -u LLL_TEAM -u LLL_SORT -u LLL_WEB_URL \
-    -u LLL_BOARD_TOKEN -u LLL_BIND -u LLL_WORK_HOST -u LLL_AGENT lis test
+lis test
 go -C web test ./...
 go -C gopb test ./...
 go -C skills test ./...
@@ -120,6 +138,7 @@ python3 -m unittest discover -s scripts -p 'test_command_table.py'
 python3 -m unittest discover -s scripts -p 'test_migration_names.py'
 python3 -m unittest discover -s scripts -p 'test_local_http.py'
 python3 -m unittest discover -s scripts -p 'test_ci_parts.py'
+python3 -m unittest discover -s scripts -p 'test_verify.py'
 python3 scripts/check_assets.py
 """
 
@@ -128,7 +147,7 @@ description = "Full end-to-end suite (CLI, web board, lll up)"
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
 depends = ["build"]
 dir = "{{config_root}}"
-run = "unset XDG_CONFIG_HOME LLL_CONFIG_HOME; bash scripts/e2e.sh"
+run = ". scripts/task_env.sh; bash scripts/e2e.sh"
 
 # LLL-805: `e2e` in the four parts CI runs on separate runners. Together they
 # run exactly what `e2e` runs; scripts/test_ci_parts.py holds that.
@@ -137,28 +156,28 @@ description = "e2e, only the part that drives the shared board"
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
 depends = ["build"]
 dir = "{{config_root}}"
-run = "unset XDG_CONFIG_HOME LLL_CONFIG_HOME; E2E_PART=core bash scripts/e2e.sh"
+run = ". scripts/task_env.sh; E2E_PART=core bash scripts/e2e.sh"
 
 [tasks.e2e-standalone]
 description = "e2e, the suites that take only the binary (E2E_SHARD=I/N picks a share)"
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
 depends = ["build"]
 dir = "{{config_root}}"
-run = "unset XDG_CONFIG_HOME LLL_CONFIG_HOME; bash scripts/e2e_standalone.sh"
+run = ". scripts/task_env.sh; bash scripts/e2e_standalone.sh"
 
 [tasks.e2e-web]
 description = "e2e, the web board suite"
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
 depends = ["build"]
 dir = "{{config_root}}"
-run = "unset XDG_CONFIG_HOME LLL_CONFIG_HOME; bash scripts/e2e_web.sh"
+run = ". scripts/task_env.sh; bash scripts/e2e_web.sh"
 
 [tasks.e2e-up]
 description = "e2e, the lll up runner suite"
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
 depends = ["build"]
 dir = "{{config_root}}"
-run = "unset XDG_CONFIG_HOME LLL_CONFIG_HOME; bash scripts/e2e_up.sh"
+run = ". scripts/task_env.sh; bash scripts/e2e_up.sh"
 
 # The agent-dx fleet's twenty cases against real scratch boards: for each, a
 # scripted correct worker must pass the judge and a scripted wrong worker must
@@ -170,7 +189,7 @@ description = "Agent-dx fleet: seed and judge every case with scripted workers"
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
 depends = ["build"]
 dir = "{{config_root}}"
-run = "unset XDG_CONFIG_HOME LLL_CONFIG_HOME; python3 scripts/test_agent_dx_fleet.py --cases target/.lisette/bin/lll"
+run = ". scripts/task_env.sh; python3 scripts/test_agent_dx_fleet.py --cases target/.lisette/bin/lll"
 
 # TASK-79: a board with data on it, for looking at. Boots its own throwaway
 # server on free ports under .lll-demo/ and leaves it running, so `mise run dev`
@@ -183,7 +202,7 @@ run = "unset XDG_CONFIG_HOME LLL_CONFIG_HOME; python3 scripts/test_agent_dx_flee
 description = "Boot a throwaway board seeded with demo issues, projects and labels"
 depends = ["build"]
 dir = "{{config_root}}"
-run = "unset XDG_CONFIG_HOME LLL_CONFIG_HOME; bash scripts/seed.sh"
+run = ". scripts/task_env.sh; bash scripts/seed.sh"
 
 [tasks.gate]
 description = "Everything a change must pass before it lands"
@@ -212,4 +231,4 @@ description = "Regenerate the `lll api --schema` reference and the rules snapsho
 depends = ["build"]
 dir = "{{config_root}}"
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
-run = "unset XDG_CONFIG_HOME LLL_CONFIG_HOME; python3 scripts/gen_api_schema.py"
+run = ". scripts/task_env.sh; python3 scripts/gen_api_schema.py"
