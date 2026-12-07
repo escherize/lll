@@ -432,8 +432,10 @@ prints the question. Answer it first. `--force --reason -` (reason on stdin) on
 unanswered and leaves a comment with the reason, so do that only when the
 question no longer matters. `--force` without `--reason` is refused there,
 and the output names what the force overrode. Deleting an issue with an open
-ask is refused the same way; `lll issue delete KEY-12 --force --reason -`
-closes the ask unanswered and deletes the issue. Keep working on other issues while you wait; an
+ask is refused the same way; `lll issue delete KEY-12 --force --reason 'no longer needed'`
+closes the ask unanswered and deletes the issue after confirmation. A literal
+reason leaves stdin free for confirmation; the delete reason is not stored.
+Keep working on other issues while you wait; an
 ask does not hold the claim open any longer than the claim's own expiry.
 
 ## Always document friction and feature requests

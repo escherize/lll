@@ -21,7 +21,7 @@ fn value_or_stdin(val: string, flag: string) -> Result<string, pb.CliError> {
   if let Ok(info) = os.Stdin.Stat() {
     if info.Mode() & os.ModeCharDevice != 0 {
       return Err(pb.failed(
-        f"{flag} - reads the body from stdin, but nothing is piped in (try: echo \"text\" | lll issue ... {flag} -)",
+        f"{flag} - reads the body from stdin, but nothing is piped in (try: printf '%s' 'text' | lll issue ... {flag} -)",
       ))
     }
   }
@@ -312,7 +312,7 @@ fn issue_delete_spec() -> Slice<flags.Flag> {
       name: "--reason",
       value: true,
       hint: "WHY",
-      help: "with --force over an open ask: why ('--reason -' reads stdin); required,\nand not stored: the audit log records the ask closing and the delete",
+      help: "with --force over an open ask: why; required and not stored: the audit log\nrecords the ask closing and the delete. Use a single-quoted reason to leave\nstdin for confirmation; --reason - reads stdin and requires --yes to confirm",
       ..,
     },
     agent_flag(),

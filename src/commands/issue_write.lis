@@ -175,7 +175,7 @@ fn update(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   // naming --reason instead.
   let force = p.given("--force")
   if force && assignee_name == "none" && p.given("-b") && !p.given("--reason") {
-    return Err(flags.usage_error("-b is the new description, as on create; the reason for a forced clear is --reason -"))
+    return Err(flags.usage_error("-b is the new description, as on create; use --reason for a forced clear; only one of -b - and --reason - can read stdin"))
   }
   let mut whole: Option<string> = None
   if p.given("-b") { whole = Some(value_or_stdin(p.one("-b"), "-b")?) }
@@ -577,7 +577,7 @@ fn delete_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError>
   let p = input.parsed
   let id = p.first()
   // Deleting by inferred branch is too dangerous; the ID must be explicit.
-  if id == "" { return Err(flags.usage_error("usage: lll issue delete KEY-123 [--yes] [--force [--reason -]]")) }
+  if id == "" { return Err(flags.usage_error("usage: lll issue delete KEY-123 [--yes] [--force [--reason 'no longer needed']]")) }
   let reason = strings.TrimSpace(forced_reason(p, p.given("--force"), "deleting an issue that has an open ask")?)
 
   let issue = records.fetch_issue(ctx, id)?
@@ -604,7 +604,7 @@ fn delete_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError>
   if !asks.is_empty() && reason == "" {
     let questions = strings.Join(asks.map(|a| f"\"{a.question}\""), ", ")
     let unless = if p.given("--force") { "forcing the delete over an open ask needs a reason; " } else { "" }
-    return Err(pb.fail(pb.ErrorKind.Refused, f"{label} has {asks.length()} open ask(s): {questions}; {unless}'lll issue answer {label} -b -' answers it; 'lll issue delete {label} --force --reason -' deletes it anyway, closing the ask unanswered"))
+    return Err(pb.fail(pb.ErrorKind.Refused, f"{label} has {asks.length()} open ask(s): {questions}; {unless}'lll issue answer {label} -b -' answers it; lll issue delete {label} --force --reason 'no longer needed' deletes it anyway, closing the ask unanswered"))
   }
   if !p.given("--yes") && !confirmed(f"delete {label}?") {
     // D6: --force never skips the confirmation. A script that used it to

@@ -126,11 +126,9 @@ are allowed during the wait; `--state in-review` succeeded with the ask open.
 
 ## What the commands print
 
-The transcript commands use the current stdin form for bodies; the output
-is from the recorded run.
-
-The scratch board ran lll 1.9.0, built from main, on 2026-11-30. `bot$` marks
-the agent's shell and `$` the person's.
+On 2026-11-30 the scratch board ran lll 1.9.0, built from main. The examples
+pair its recorded output with stdin-based body commands. `bot$` marks the
+agent's shell and `$` the person's.
 
 The step 2 wait timed out. The message went to stderr and `answer` was empty.
 

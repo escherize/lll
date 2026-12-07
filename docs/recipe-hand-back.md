@@ -172,12 +172,10 @@ lists the closed issue.
 
 ## What the commands print
 
-The transcript commands use the current stdin form for bodies; the output
-is from the recorded run.
-
-The scratch board ran lll built from main at 94ef763 (reports 1.9.0) on
-2026-11-30. The prompt names the actor: `importer$` and `second$` are the
-bots, and `$` is the person. Every command shown exited 0.
+On 2026-11-30 the scratch board ran lll built from main at 94ef763 (reports
+1.9.0). The examples pair its recorded output with stdin-based body commands.
+The prompt names the actor: `importer$` and `second$` are the bots, and `$` is
+the person. Every command shown exited 0.
 
 Steps 2 and 3:
 
