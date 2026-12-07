@@ -258,16 +258,18 @@ assert '[y/N]' in out, out
 assert f'Deleted {gone}' in out and 'Forced past 1 open ask(s)' in out and '"Keep the old API?"' in out, out
 assert refused(3, 'issue', 'view', gone).stdout == ''
 # The audit log outlives the issue: the question as it was asked, the ask
-# closed unanswered by whoever forced the delete, and the delete.
+# closed unanswered by whoever forced the delete, the ask deleted with its
+# issue (listed since LLL-857), and the delete.
 events = json.loads(run('activity', '--json', '--since', str(asked_from), '--limit', '500'))['items']
 # Every ask row, and the delete; the claim and release above wrote others.
 events = [e for e in events if e['issue'] == gone_id
           and (e['collection'] == 'asks' or (e['collection'], e['action']) == ('issues', 'delete'))]
 trail = [(e['collection'], e['action']) for e in events]
-assert trail == [('asks', 'create'), ('asks', 'update'), ('issues', 'delete')], trail
+assert trail == [('asks', 'create'), ('asks', 'update'), ('asks', 'delete'), ('issues', 'delete')], trail
 assert events[0]['changes']['question']['to'] == 'Keep the old API?' and events[1]['record'] == events[0]['record'], events[:2]
 assert events[1]['changes']['status'] == {'from': 'open', 'to': 'unanswered'} and events[1]['agent'] == 'desk', events[1]
-assert events[2]['changes']['title']['from'] == 'Asked, then deleted' and events[2]['agent'] == 'desk', events[2]
+assert events[2]['changes']['question']['from'] == 'Keep the old API?', events[2]
+assert events[3]['changes']['title']['from'] == 'Asked, then deleted' and events[3]['agent'] == 'desk', events[3]
 # An issue whose asks are all closed deletes as it always did.
 settled = create('Asked and answered, then deleted')
 run('issue', 'ask', settled, 'Keep this one?', '--agent', 'wt-a')

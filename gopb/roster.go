@@ -57,7 +57,24 @@ func rosterSees(app core.App, viewer, m *core.Record) bool {
 	if m.GetString("scope") == "all" && m.GetString("kind") != botKind {
 		return true
 	}
-	return slices.ContainsFunc(m.GetStringSlice("teams"), acc.sees)
+	if slices.ContainsFunc(m.GetStringSlice("teams"), acc.sees) {
+		return true
+	}
+	// Project grants (LLL-547, the same rule in
+	// 1795300000_project_grants.js): m reads a project the caller reads
+	// through its project grant, or m holds a project grant in a team the
+	// caller reads.
+	for _, p := range acc.projects {
+		if slices.Contains(m.GetStringSlice("teams"), p.team) || slices.Contains(m.GetStringSlice("projects"), p.id) {
+			return true
+		}
+	}
+	for _, p := range ownAccess(m).resolve(app).projects {
+		if acc.sees(p.team) {
+			return true
+		}
+	}
+	return false
 }
 
 // onTeamRoster reports whether every member who sees team teamID may see m:
@@ -117,6 +134,17 @@ func registerRosterScope(app core.App) {
 			ids := e.Record.GetStringSlice(field)
 			e.Record.Set(field, slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !acc.sees(id) }))
 		}
+		// A visible member's project grants name only projects the
+		// caller reads (LLL-547).
+		if granted := ownAccess(e.Record).resolve(e.App).projects; len(granted) > 0 {
+			kept := []string{}
+			for _, p := range granted {
+				if acc.seesProject(p.id, p.team) {
+					kept = append(kept, p.id)
+				}
+			}
+			e.Record.Set("projects", kept)
+		}
 		return e.Next()
 	})
 
@@ -136,7 +164,7 @@ func registerRosterScope(app core.App) {
 	// cached record.
 	app.OnRecordAfterUpdateSuccess("members").BindFunc(func(e *core.RecordEvent) error {
 		before := e.Record.Original()
-		for _, field := range []string{"scope", "teams", "owner", "mode", "editor_teams"} {
+		for _, field := range []string{"scope", "teams", "owner", "mode", "editor_teams", "projects"} {
 			if !slices.Equal(e.Record.GetStringSlice(field), before.GetStringSlice(field)) {
 				dropRefusedSubscriptions(e.App, e.Record.Id)
 				break
@@ -481,7 +509,7 @@ func pathCrossesRoster(app core.App, base *core.Collection, path string) bool {
 	props := strings.Split(path, ".")
 	current := base
 	if base.Name == "members" {
-		if first, _, _ := strings.Cut(props[0], ":"); first == core.FieldNameEmail || (first == "teams" || first == "editor_teams") {
+		if first, _, _ := strings.Cut(props[0], ":"); first == core.FieldNameEmail || (first == "teams" || first == "editor_teams" || first == "projects") {
 			return true
 		}
 	}

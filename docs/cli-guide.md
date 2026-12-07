@@ -73,9 +73,11 @@ forced past: open asks, open descendants, or both.
 Deleting an issue with an open ask is refused the same way.
 `lll issue delete APP-1 --force --reason 'no longer needed'` deletes it anyway and closes
 the ask unanswered first, so the audit log (`lll activity`) keeps the ask
-closing and the delete. The reason is required and not stored: a comment
-would be deleted with the issue. Use a single-quoted literal so stdin stays
-available for the delete confirmation; reserve `--reason -` for `--yes`.
+closing and the delete. The reason is required, and the audit log keeps it
+on those rows, since a comment would be deleted with the issue:
+`lll activity` ends their lines with `(reason: ...)`. Use a single-quoted
+literal so stdin stays available for the delete confirmation; reserve
+`--reason -` for `--yes`.
 
 ## Record what you ran
 

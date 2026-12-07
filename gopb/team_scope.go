@@ -28,7 +28,7 @@ func effectiveAccess(app core.App, auth *core.Record) access {
 	if auth.IsSuperuser() {
 		return access{all: true, rw: true}
 	}
-	own := ownAccess(auth)
+	own := ownAccess(auth).resolve(app)
 	ownerID := auth.GetString("owner")
 	if ownerID == "" {
 		return own
@@ -37,7 +37,7 @@ func effectiveAccess(app core.App, auth *core.Record) access {
 	if err != nil {
 		return access{}
 	}
-	return own.within(ownAccess(owner))
+	return own.within(ownAccess(owner).resolve(app))
 }
 
 // issueWritable answers 404 for an issue outside the caller's teams, the same
@@ -50,10 +50,10 @@ func issueWritable(re *core.RequestEvent, issueID string) error {
 		return nil
 	}
 	acc := effectiveAccess(re.App, re.Auth)
-	if !acc.sees(issue.GetString("team")) {
+	if !acc.seesIssue(issue.GetString("team"), issue.GetString("project")) {
 		return re.NotFoundError("", nil)
 	}
-	if !acc.writes(issue.GetString("team")) {
+	if !acc.writesIssue(issue.GetString("team"), issue.GetString("project")) {
 		return re.ForbiddenError(readOnlyRefusal(re.Auth), nil)
 	}
 	return archivedRefusal(re.App, re.Auth, issue.GetString("team"))
@@ -111,7 +111,7 @@ func registerMemberScopeDefault(app core.App) {
 		def := access{all: true, rw: true}
 		if e.Record.GetString("kind") == botKind && e.Record.GetString("owner") != "" {
 			if owner, err := e.App.FindRecordById("members", e.Record.GetString("owner")); err == nil {
-				def = ownAccess(owner)
+				def = ownAccess(owner).resolve(e.App)
 			}
 		}
 		// A bot another bot created (LLL-709) starts with its creator's
@@ -121,6 +121,9 @@ func registerMemberScopeDefault(app core.App) {
 		}
 		if e.Record.GetString("scope") == "" {
 			e.Record.Set("editor_teams", def.editors)
+			if e.Record.Collection().Fields.GetByName("projects") != nil {
+				e.Record.Set("projects", def.projectIDs())
+			}
 			if def.all {
 				e.Record.Set("scope", "all")
 			} else {
@@ -170,7 +173,7 @@ func registerMemberScopeDefault(app core.App) {
 		if before.GetString("owner") != "" && e.Record.GetString("owner") == "" {
 			kept := access{}
 			if old, err := e.App.FindRecordById("members", before.GetString("owner")); err == nil {
-				kept = ownAccess(e.Record).within(ownAccess(old))
+				kept = ownAccess(e.Record).resolve(e.App).within(ownAccess(old).resolve(e.App))
 			}
 			setAccess(e.Record, kept)
 		}
@@ -183,7 +186,7 @@ func registerMemberScopeDefault(app core.App) {
 		if before.GetString("created_by") != "" && e.Record.GetString("created_by") == "" {
 			e.Record.RefreshTokenKey()
 		}
-		for _, field := range []string{"kind", "owner", "created_by", "scope", "teams", "mode", "editor_teams", "workspace_role"} {
+		for _, field := range []string{"kind", "owner", "created_by", "scope", "teams", "mode", "editor_teams", "projects", "workspace_role"} {
 			if !slices.Equal(e.Record.GetStringSlice(field), before.GetStringSlice(field)) {
 				if err := checkOwner(e.App, e.Record); err != nil {
 					return err
@@ -200,7 +203,7 @@ func registerMemberScopeDefault(app core.App) {
 
 // guardedMemberFields are the member columns a save must not roll back:
 // who owns and created the member, what it may do, and its token key.
-var guardedMemberFields = []string{"kind", "owner", "created_by", "scope", "teams", "mode", "editor_teams", "workspace_role", core.FieldNameTokenKey}
+var guardedMemberFields = []string{"kind", "owner", "created_by", "scope", "teams", "mode", "editor_teams", "projects", "workspace_role", core.FieldNameTokenKey}
 
 // keepCommitted returns the member as stored now and keeps, on m, every
 // committed value the save did not itself change (LLL-709 review F5,
@@ -261,12 +264,12 @@ func narrowCreated(app core.App, m *core.Record) error {
 	// owner, which checkOwner would refuse.
 	limit := effectiveAccess(app, m)
 	for _, bot := range created {
-		own := ownAccess(bot)
+		own := ownAccess(bot).resolve(app)
 		kept := own.within(limit)
 		// And within the bot's own owner, which m may no longer share: a
 		// narrowing save must never be one checkOwner refuses.
 		if owner, err := app.FindRecordById("members", bot.GetString("owner")); err == nil {
-			kept = kept.within(ownAccess(owner))
+			kept = kept.within(ownAccess(owner).resolve(app))
 		} else if bot.GetString("owner") != "" {
 			// The owner is being deleted: PocketBase clears this bot's
 			// owner with its own save, which leaves it nothing (above)
@@ -308,10 +311,13 @@ func detachStaleCreator(app core.App, m, before *core.Record) {
 	}
 }
 
-// setAccess writes a to m's scope, teams and mode.
+// setAccess writes a to m's scope, teams, project grants and mode.
 func setAccess(m *core.Record, a access) {
 	if m.Collection().Fields.GetByName("editor_teams") != nil {
 		m.Set("editor_teams", a.editors)
+	}
+	if m.Collection().Fields.GetByName("projects") != nil {
+		m.Set("projects", a.projectIDs())
 	}
 
 	m.Set("teams", []string{})
@@ -399,7 +405,7 @@ func checkOwner(app core.App, m *core.Record) error {
 		return router.NewBadRequestError("an owner is one hop: "+owner.GetString("name")+
 			" has an owner itself, so it cannot own "+name+". Give "+name+" that member's owner instead", nil)
 	}
-	if !accessCovers(owner, m) && !preservesBoundedNarrowing(app, m) {
+	if !accessCovers(app, owner, m) && !preservesBoundedNarrowing(app, m) {
 		// A stable code (LLL-675): `lll member access` relays this refusal
 		// as it is, and decides so on the code, not on the wording.
 		return withCode(router.NewBadRequestError(
@@ -440,7 +446,7 @@ func checkCreator(app core.App, m *core.Record) error {
 		return router.NewBadRequestError("a bot that "+by+" creates is owned by the creating bot's owner, "+
 			human+". Give "+name+" the owner "+human+" ('lll bot create' does this)", nil)
 	}
-	if !effectiveAccess(app, creator).covers(ownAccess(m)) && !preservesBoundedNarrowing(app, m) {
+	if !effectiveAccess(app, creator).covers(ownAccess(m).resolve(app)) && !preservesBoundedNarrowing(app, m) {
 		return withCode(router.NewBadRequestError(
 			"a bot never exceeds the bot that created it: "+name+" would have wider access than "+by+
 				". Give it only teams and a mode "+by+" has", nil), "bot_exceeds_owner")
@@ -450,8 +456,8 @@ func checkCreator(app core.App, m *core.Record) error {
 
 // accessCovers reports whether member a holds at least b's access: every team
 // b sees, and write if b writes.
-func accessCovers(a, b *core.Record) bool {
-	return ownAccess(a).covers(ownAccess(b))
+func accessCovers(app core.App, a, b *core.Record) bool {
+	return ownAccess(a).resolve(app).covers(ownAccess(b).resolve(app))
 }
 
 // Relations a scoped member could point across teams, by collection: field ->
@@ -474,7 +480,19 @@ func refsInScope(app core.App, auth *core.Record, collection string, ids []strin
 		if err != nil {
 			continue
 		}
-		if !acc.sees(target.GetString("team")) {
+		// A project grant (LLL-547) reaches its own project and issues,
+		// and its team's labels; nothing else of the team.
+		team := target.GetString("team")
+		visible := acc.sees(team)
+		switch collection {
+		case "issues":
+			visible = acc.seesIssue(team, target.GetString("project"))
+		case "projects":
+			visible = acc.seesProject(target.Id, team)
+		case "labels":
+			visible = acc.readsTeam(team)
+		}
+		if !visible {
 			return router.NewBadRequestError("Failed to find all relation records with the provided ids.", nil)
 		}
 	}
@@ -666,7 +684,30 @@ func registerAccessRoute(routes *router.Router[*core.RequestEvent]) {
 					role = "editor"
 				}
 				teams = append(teams, team{ID: t.Id, Key: t.GetString("key"), Role: role})
+			} else if acc.readsTeam(t.Id) {
+				// Only through project grants (LLL-547): the board opens
+				// the team, and the rules show the granted projects alone.
+				teams = append(teams, team{ID: t.Id, Key: t.GetString("key"), Role: "project"})
 			}
+		}
+		type project struct {
+			ID      string `json:"id"`
+			Name    string `json:"name"`
+			Team    string `json:"team"`
+			TeamKey string `json:"team_key"`
+			Role    string `json:"role"`
+		}
+		projects := []project{}
+		for _, p := range acc.projects {
+			record, err := re.App.FindRecordById("projects", p.id)
+			if err != nil || acc.sees(p.team) {
+				continue
+			}
+			role := "viewer"
+			if acc.writesIssue(p.team, p.id) {
+				role = "editor"
+			}
+			projects = append(projects, project{ID: p.id, Name: record.GetString("name"), Team: p.team, TeamKey: teamKey(re.App, p.team), Role: role})
 		}
 		return re.JSON(http.StatusOK, map[string]any{
 			"permissions_version":    2,
@@ -677,6 +718,7 @@ func registerAccessRoute(routes *router.Router[*core.RequestEvent]) {
 			"rw":                     acc.rw,
 			"all":                    acc.all,
 			"teams":                  teams,
+			"projects":               projects,
 		})
 	})
 }
@@ -698,5 +740,5 @@ func preservesBoundedNarrowing(app core.App, m *core.Record) bool {
 			return false
 		}
 	}
-	return ownAccess(stored).covers(ownAccess(m))
+	return ownAccess(stored).resolve(app).covers(ownAccess(m).resolve(app))
 }

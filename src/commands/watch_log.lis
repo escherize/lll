@@ -43,6 +43,7 @@ struct WatchEvent {
   author_name: string,
   author_kind: string,
   agent: string,
+  reason: string,
   changes: Map<string, AuditChange>,
   record: json.RawMessage,
 }
@@ -331,6 +332,7 @@ fn log_line(watch: LogWatch, e: AuditEvent, current: Option<json.RawMessage>, na
       author_name: name,
       author_kind: kind,
       agent: e.agent,
+      reason: e.reason,
       changes: e.changes,
       record,
     }
@@ -381,7 +383,7 @@ fn log_line(watch: LogWatch, e: AuditEvent, current: Option<json.RawMessage>, na
       f"{stamp} {key} {what} {action} by {shown}"
     },
   }
-  Ok(line)
+  Ok(line + reason_suffix(e.reason))
 }
 
 /// The record as the event's row describes it, for a record that cannot be

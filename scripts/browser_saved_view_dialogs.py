@@ -1,6 +1,6 @@
 """Exercise native confirmations through the pinned CLI's dialog commands.
 
-A run-code callback may suspend at a modal in CLI 0.1.13. Handle the modal
+A run-code callback may suspend at a modal in the pinned CLI. Handle the modal
 between invocations so subsequent assertions actually execute.
 """
 import json

@@ -131,6 +131,9 @@ With --json each line is one event:
                superuser, and the session label. On a forced release the
                author is the releaser, not the holder. A member this reader
                may not see is named 'hidden member' with an empty kind.
+  reason       why, when the write was forced with --reason (a forced
+               delete over an open ask, a forced release); else empty.
+               A text line ends with (reason: ...)
   changes      each changed field as {\"from\": ..., \"to\": ...}
   record       the issue, comment or claim. For an update this is the record
                as it is when read, which on replay is its current state, not

@@ -149,8 +149,11 @@ with tempfile.TemporaryDirectory(prefix='lll-watch-resume-') as directory:
         cli('issue', 'release', gone['key'], '--agent', 'worker')
         cli('issue', 'update', gone['key'], '--state', 'in-progress')
         cli('issue', 'delete', gone['key'], '--yes')
+        # The comment is deleted with its issue, and its row carries the
+        # issue's key (LLL-857).
         lifetime = [('issues', 'create'), ('comments', 'create'), ('claims', 'create'), ('issues', 'update'),
-                    ('claims', 'delete'), ('issues', 'update'), ('issues', 'update'), ('issues', 'delete')]
+                    ('claims', 'delete'), ('issues', 'update'), ('issues', 'update'), ('comments', 'delete'),
+                    ('issues', 'delete')]
 
         resumed, resumed_out, _, resumed_cursor = start_watch('--activity', '--json', '--after', last)
         assert resumed_cursor == last, (resumed_cursor, last)
@@ -161,7 +164,8 @@ with tempfile.TemporaryDirectory(prefix='lll-watch-resume-') as directory:
         assert seqs == sorted(set(seqs)) and seqs[0] > commented['seq'], seqs
         state_change = mine[6]
         assert state_change['changes']['state'] == {'from': 'todo', 'to': 'in-progress'}, state_change
-        deleted = mine[7]
+        assert mine[7]['record']['body'] == 'while you were out', mine[7]
+        deleted = mine[8]
         # The issue is gone: the record is what the delete removed.
         assert deleted['record']['id'] == gone['id'] and deleted['record']['title'] == 'Lives and dies', deleted
         assert mine[4]['record']['member'] == owner['id'], mine[4]

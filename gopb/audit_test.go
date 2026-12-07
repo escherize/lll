@@ -2,8 +2,10 @@ package gopb
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -20,6 +22,7 @@ func auditFixture(t *testing.T) (core.App, string, string, string) {
 		&core.TextField{Name: "team"}, &core.TextField{Name: "issue"}, &core.NumberField{Name: "number"}, &core.TextField{Name: "project"},
 		&core.TextField{Name: "actor"}, &core.TextField{Name: "actor_kind"},
 		&core.TextField{Name: "agent"}, &core.TextField{Name: "origin_host"},
+		&core.TextField{Name: "reason", Max: 2000},
 		&core.JSONField{Name: "changes", MaxSize: 4 << 20},
 	)
 	events.Indexes = []string{"CREATE UNIQUE INDEX idx_audit_test_seq ON audit_events (seq)"}
@@ -33,7 +36,7 @@ func auditFixture(t *testing.T) (core.App, string, string, string) {
 type auditRow struct {
 	seq                                    int
 	collection, action, actor, kind, agent string
-	origin                                 string
+	origin, reason                         string
 	changes                                map[string]fieldChange
 }
 
@@ -46,7 +49,8 @@ func auditRows(t *testing.T, app core.App) []auditRow {
 	var rows []auditRow
 	for _, r := range records {
 		row := auditRow{seq: r.GetInt("seq"), collection: r.GetString("collection"), action: r.GetString("action"),
-			actor: r.GetString("actor"), kind: r.GetString("actor_kind"), agent: r.GetString("agent"), origin: r.GetString("origin_host")}
+			actor: r.GetString("actor"), kind: r.GetString("actor_kind"), agent: r.GetString("agent"), origin: r.GetString("origin_host"),
+			reason: r.GetString("reason")}
 		if err := json.Unmarshal([]byte(r.GetString("changes")), &row.changes); err != nil {
 			t.Fatal(err)
 		}
@@ -93,6 +97,36 @@ func TestAuditRecordsClaimLifecycleWithActor(t *testing.T) {
 	}
 	if c := rows[3].changes["member"]; c.From != alpha || c.To != nil {
 		t.Fatalf("deleted claim keeps its holder: %+v", rows[3].changes)
+	}
+	// The forced release's reason is on each row it wrote (LLL-856); the
+	// holder's own writes gave none.
+	for i, r := range rows {
+		want := ""
+		if i >= 3 {
+			want = "dead"
+		}
+		if r.reason != want {
+			t.Fatalf("row %d reason %q, want %q", i, r.reason, want)
+		}
+	}
+}
+
+// A reason longer than the field is cut to it, not refused: a route takes
+// more in its body, and the row must never fail the write it describes.
+func TestAuditReasonIsCutToTheField(t *testing.T) {
+	app, issueID, alpha, beta := auditFixture(t)
+	held, err := acquireClaim(app, issueID, alpha, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("é", 2500)
+	if _, err := releaseClaim(app, issueID, held.ClaimID, releaser{memberID: beta, force: true, reason: long}); err != nil {
+		t.Fatalf("a long reason failed the release: %v", err)
+	}
+	rows := auditRows(t, app)
+	last := rows[len(rows)-1]
+	if utf8.RuneCountInString(last.reason) != 2000 {
+		t.Fatalf("reason kept %d characters", utf8.RuneCountInString(last.reason))
 	}
 }
 
@@ -183,5 +217,75 @@ func TestActivityLogReportsIdentityAndBounds(t *testing.T) {
 	}
 	if got.Log != empty.Log || got.Floor != 1 || got.Head != rows[len(rows)-1].seq {
 		t.Fatalf("log = %+v, want id %s, floor 1, head %d", got, empty.Log, rows[len(rows)-1].seq)
+	}
+}
+
+// LLL-857: a record deleted with its issue is deleted after the issue row is
+// gone, so its audit row cannot look the issue up. It still carries the
+// issue's team, number and project, or a team-scoped reader never sees it.
+func TestCascadeDeleteRowsCarryTheIssuesTeam(t *testing.T) {
+	app, issueID, alpha, _ := askFixture(t)
+	issues, err := app.FindCollectionByNameOrId("issues")
+	if err != nil {
+		t.Fatal(err)
+	}
+	issues.Fields.Add(&core.NumberField{Name: "number", OnlyInt: true}, &core.TextField{Name: "project"})
+	if err := app.Save(issues); err != nil {
+		t.Fatal(err)
+	}
+	comments, err := app.FindCollectionByNameOrId("comments")
+	if err != nil {
+		t.Fatal(err)
+	}
+	comments.Fields.GetByName("issue").(*core.RelationField).CascadeDelete = true
+	if err := app.Save(comments); err != nil {
+		t.Fatal(err)
+	}
+	issue, err := app.FindRecordById("issues", issueID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issue.Set("team", "team1")
+	issue.Set("number", 7)
+	issue.Set("project", "proj1")
+	if err := app.Save(issue); err != nil {
+		t.Fatal(err)
+	}
+	ask, err := openAsk(app, issueID, "Ship behind a flag?", "", releaser{memberID: alpha})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := closeUnanswered(app, []*core.Record{ask}, releaser{memberID: alpha}); err != nil {
+		t.Fatal(err)
+	}
+	note := core.NewRecord(comments)
+	note.Set("issue", issueID)
+	note.Set("body", "a note")
+	if err := app.Save(note); err != nil {
+		t.Fatal(err)
+	}
+	before := len(auditRows(t, app))
+	if err := app.Delete(issue); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := app.FindRecordsByFilter("audit_events", "", "seq", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted := map[string]bool{}
+	for _, row := range rows[before:] {
+		if row.GetString("action") != "delete" {
+			continue
+		}
+		deleted[row.GetString("collection")] = true
+		if row.GetString("team") != "team1" || row.GetInt("number") != 7 || row.GetString("project") != "proj1" || row.GetString("issue") != issueID {
+			t.Fatalf("%s delete row: team %q number %d project %q issue %q", row.GetString("collection"),
+				row.GetString("team"), row.GetInt("number"), row.GetString("project"), row.GetString("issue"))
+		}
+	}
+	for _, name := range []string{"issues", "asks", "comments"} {
+		if !deleted[name] {
+			t.Fatalf("no %s delete row: %v", name, deleted)
+		}
 	}
 }

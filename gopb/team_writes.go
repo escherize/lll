@@ -52,6 +52,23 @@ func recordTeam(app core.App, record *core.Record) string {
 	}
 }
 
+// recordProject is the project an issue, or the issue a comment, claim, ask
+// or evidence entry hangs off, belongs to: what a project grant (LLL-547)
+// reaches. "" for every other collection, so only a team grant admits those.
+func recordProject(app core.App, record *core.Record) string {
+	switch record.Collection().Name {
+	case "issues":
+		return record.GetString("project")
+	case "comments", "claims", "asks", "evidence", "favorites":
+		issue, err := app.FindRecordById("issues", record.GetString("issue"))
+		if err != nil {
+			return ""
+		}
+		return issue.GetString("project")
+	}
+	return ""
+}
+
 // archivedRefusal is the one answer to a write into an archived team: 403,
 // naming the team and the way back. A team auth cannot see is left to the
 // collection rules, so the refusal never confirms that a hidden team exists.
@@ -63,7 +80,7 @@ func archivedRefusal(app core.App, auth *core.Record, teamID string) error {
 	if err != nil || !team.GetBool("archived") {
 		return nil
 	}
-	if auth != nil && !effectiveAccess(app, auth).sees(teamID) {
+	if auth != nil && !effectiveAccess(app, auth).readsTeam(teamID) {
 		return nil
 	}
 	key := team.GetString("key")
@@ -93,20 +110,21 @@ func registerArchivedTeamGuard(app core.App) {
 // assignee is always allowed, which is how deleting a member clears it.
 func checkAssigneeSeesTeam(app core.App, record *core.Record) error {
 	assignee := record.GetString("assignee")
-	team := record.GetString("team")
+	team, project := record.GetString("team"), record.GetString("project")
 	if assignee == "" {
 		return nil
 	}
 	if !record.IsNew() {
 		before := record.Original()
-		if before.GetString("assignee") == assignee && before.GetString("team") == team {
+		if before.GetString("assignee") == assignee && before.GetString("team") == team && before.GetString("project") == project {
 			return nil
 		}
 	}
 	member, err := app.FindRecordById("members", assignee)
 	// A missing id must not reach a different relation-validation error:
 	// that would reveal whether an inaccessible member exists (LLL-754).
-	if err == nil && effectiveAccess(app, member).sees(team) {
+	// A project grant (LLL-547) admits that project's issues.
+	if err == nil && effectiveAccess(app, member).seesIssue(team, project) {
 		return nil
 	}
 	// The member is not named: a team-scoped caller may not see them.

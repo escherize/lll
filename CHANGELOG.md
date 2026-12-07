@@ -6,6 +6,38 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-07
+
+### Added
+
+- The audit log keeps a forced write's reason. `audit_events` has a
+  `reason` field, filled from the request's `?reason=` (or a route's
+  `reason`) on every row the write appends. Deleting an issue over an open
+  ask with `lll issue delete KEY --force --reason "why"` (or
+  `DELETE ...?force=true&reason=...`) now leaves the reason on the rows of
+  the ask closing and the delete, where 1.10.0 kept it nowhere. `lll activity`
+  and `lll watch` end such a line with `(reason: ...)`; their `--json`
+  events carry `reason`. `lll project delete --cascade` takes no reason: an
+  open ask still blocks it (LLL-856).
+- Project grants: a member can be granted single projects instead of a whole
+  team (`members.projects`, set by a superuser through the records API). A
+  project-only member reads the project's issues and their comments, claims,
+  asks, evidence, attachments, favorites and activity, writes them under mode
+  `rw`, and of the rest of the team reads only the team record and its labels.
+  Moving an issue out of a granted project needs read access to the
+  destination. `lll whoami` names project grants, `/api/lll/access` reports
+  them with the team role `project`, and the permissions API lists them and
+  refuses a team-role change that would make them read-only
+  (`project_grants_mode`). See docs/permissions.md (LLL-547). Closing a parent
+  with open descendants is still refused, but the message counts only the
+  descendants the caller reads and adds "and others you cannot see", with no
+  number, when hidden ones exist (LLL-915).
+- The board names the session behind a write. A recorded agent label shows
+  as "via <label>" beside the member's name on comments, claim details,
+  board cards, asks and audit history; a labelled claim uses the card's full
+  width so the label is not clipped. Labels are self-asserted, not
+  authenticated identities (LLL-882).
+
 ### Changed
 
 - A write that uses a person's token with an agent label (`--agent` or
@@ -33,6 +65,16 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   unblocks (LLL-900). Idea and reference implementation from
   [visua-lll](https://github.com/dpsutton/visua-lll) by
   [dpsutton](https://github.com/dpsutton).
+- A board write that uses a person's token with an agent label (`--agent` or
+  `LLL_AGENT`), or without a terminal on stdin, prints a warning on stderr:
+  such writes will be refused in the next minor release, and the warning
+  names the one-step fix, `eval "$(lll bot create bot-<label> --team KEY
+  --env)"`. It prints with `--json`, `--env` and `--json-errors` too, and
+  changes neither stdout nor the exit code. `lll bot create` is exempt, so a
+  worker can provision its own token without a terminal.
+  docs/working-with-agents.md says a bot token limits only what an agent can
+  do on lll: with `--auto`, a worker still runs shell commands with the
+  launching person's access (LLL-882).
 
 ### Fixed
 
@@ -46,6 +88,10 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   the label is recorded in the audit log for the write in place of
   `LLL_AGENT`, and a malformed label is refused before any request, as on
   the other write verbs (LLL-850).
+- Deleting an issue wrote audit rows for the comments, asks and other records
+  deleted with it without the issue's team, number or project, so
+  `lll activity` did not list them. Those rows now carry the deleted issue's
+  team, number and project, and `lll activity` shows them (LLL-857).
 - `lll issue ask` against a server that predates asks reported the issue as
   not found (exit 3). It now says the server does not support asks and to
   update it, exits 1, and writes nothing. `issue answer`, `issue ask KEY` and
