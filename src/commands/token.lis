@@ -706,9 +706,9 @@ fn bot_page(rotating: bool) -> string {
   let command = if rotating { "lll bot rotate" } else { "lll bot create" }
   let spec = if rotating { bot_spec() } else { bot_create_spec() }
   let description = if rotating {
-    "Rotate a bot's token; the previous token stops working. Requires the bot's owner, the bot that created it, or administrator credentials."
+    "Rotate a bot's token; the previous token stops working. Requires the bot's owner, the bot that created it, or administrator credentials. On a person's token it is an admin command: at a terminal it asks for confirmation on stderr; from a script, pass --confirm-admin, and with --env or --json it then prints no notices."
   } else {
-    "Create a bot member and print its token once. An existing bot is refused; 'lll bot rotate' re-mints its token. Uses your configured token; administrator credentials only through --admin-email and --admin-password. LLL_ADMIN_EMAIL/LLL_ADMIN_PASSWORD are read only when no token is configured; beside a token they are ignored and a notice on stderr says so (--env and --json print no notices). 'lll bot bot-NAME' is the same command."
+    "Create a bot member and print its token once. An existing bot is refused; 'lll bot rotate' re-mints its token. Uses your configured token; administrator credentials only through --admin-email and --admin-password. LLL_ADMIN_EMAIL/LLL_ADMIN_PASSWORD are read only when no token is configured; beside a token they are ignored and a notice on stderr says so (--env and --json print no notices, and 'bot create' is never gated as an agent write). 'lll bot bot-NAME' is the same command."
   }
   let see_rotate = if rotating {
     "

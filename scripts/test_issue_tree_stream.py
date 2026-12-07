@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Issue containment converges on both parents, the child and board cards."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 from pathlib import Path
@@ -21,7 +22,7 @@ cookie = 'lll_board=' + os.environ['LLL_TEST_BOARD_TOKEN']
 
 
 def cli(*args):
-    result = subprocess.run([binary, *args], env=env, capture_output=True, text=True, timeout=30)
+    result = subprocess.run([binary, *confirm_admin(args)], env=env, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     return result.stdout
 

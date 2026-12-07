@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise project edits through the CLI against the isolated e2e service."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 import subprocess
@@ -10,7 +11,7 @@ env = dict(os.environ, LLL_URL=api, LLL_TEAM='ENG')
 
 
 def invoke(*args):
-    return subprocess.run([binary, *args], env=env, capture_output=True,
+    return subprocess.run([binary, *confirm_admin(args)], env=env, capture_output=True,
                           text=True, timeout=15)
 
 

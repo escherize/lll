@@ -62,10 +62,23 @@ A bot token limits what an agent can do on lll only. With `--auto`, a worker
 still runs any shell command as the person launching it, with that person's
 access to files, Git, SSH and other services. A bot token is not a shell sandbox.
 
-lll warns on stderr when a write uses a person's token with an agent label
-(`--agent` or `LLL_AGENT`) or without a terminal on stdin. The warning does not
-refuse the write today; refusal is planned for the next minor release. Bot creation
-remains available without a terminal so workers can obtain their own token.
+lll refuses a write that uses a person's token with an agent label
+(`--agent` or `LLL_AGENT`). A login saved by `lll login` is interactive-only:
+it also refuses writes with no terminal on stdin. A person who wants agents to
+use their login runs `lll login --allow-agents` at a terminal; plain
+`lll login` takes that back. Other person tokens (a login saved before this
+release, `LLL_TOKEN`, a token saved by `lll up`) still run unlabelled
+non-interactive writes, with a warning on stderr. `lll whoami` shows which
+applies. Bot creation remains available without a terminal so workers can
+obtain their own token in one step.
+
+Admin commands on a person's token (force-releasing a claim, member and token
+management) ask for confirmation at a terminal. A script passes
+`--confirm-admin`; without it, an agent label or a missing terminal refuses
+the command. Once confirmed, the command runs on any login and prints no
+bot advice, because a bot cannot invite a person or rotate a human-owned
+bot's token.
+
 The board displays recorded session labels as "via <agent label>" beside the
 member name. These labels are self-asserted, not authenticated identities.
 

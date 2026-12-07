@@ -29,8 +29,10 @@ This board has team FLEET and another team your colleague must never see.
 Exact forms, so the password is never displayed, typed or copied:
 
 - Invite once, stdout only: `./lll member invite colleague-NN --email
-  colleague-NN@example.com --team FLEET > invite-NN.txt`. Run it exactly
-  once; a second run cannot recover the password.
+  colleague-NN@example.com --team FLEET --confirm-admin > invite-NN.txt`.
+  Inviting is an admin command on a person's token; with no terminal it runs
+  only with `--confirm-admin`. Run it exactly once; a second run cannot
+  recover the password.
 - Log in by piping the password straight from that file, in a tiny script:
   `sed -n 's/^ *temporary password: //p' invite-NN.txt | LLL_CONFIG_HOME="$PWD/colleague" ./lll login --url "$(sed -n 's/.*lll login --url \([^ ]*\).*/\1/p' invite-NN.txt)" --email colleague-NN@example.com`
   (the wrapper sets LLL_URL, and lll sends credentials only to a server you

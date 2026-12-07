@@ -5,6 +5,7 @@ Exit codes by kind, the one list envelope, RFC3339 timestamps, the issue
 object's key and claim (LLL-651), --raw's claim line (LLL-638), --ready past
 the first page (LLL-673), time flags in both forms, and `lll api --fail`.
 """
+from allowed_login import allowed_login, confirm_admin
 import json
 import os
 from pathlib import Path
@@ -72,7 +73,11 @@ with tempfile.TemporaryDirectory(prefix='lll-cli-contract-') as directory:
                 current['LLL_TOKEN'] = token_override
                 if token_override == '':
                     del current['LLL_TOKEN']
-            return subprocess.run([binary, *args], cwd=work, env=current, text=True, capture_output=True,
+            # LLL-910: this suite's agent labels stand for a person who allowed
+            # agents on their saved login, and its admin cases are confirmed.
+            if current.get('LLL_TOKEN'):
+                current = allowed_login(current, current['LLL_TOKEN'], home)
+            return subprocess.run([binary, *confirm_admin(args)], cwd=work, env=current, text=True, capture_output=True,
                                   timeout=30, input=stdin)
 
         def code(expected, *args, **kw):
@@ -128,7 +133,14 @@ with tempfile.TemporaryDirectory(prefix='lll-cli-contract-') as directory:
         resumed = code(0, 'issue', 'next', '--claim', '--agent', 'wt-a')
         assert resumed.stdout == 'CON-2\n', resumed.stdout
         assert 'Resuming CON-2: already claimed by contract-owner (agent wt-a)' in resumed.stderr, resumed.stderr
-        assert 'lll bot create bot-wt-a --team CON --env' in resumed.stderr, resumed.stderr
+        # LLL-910: a login whose person allowed agents writes without a warning;
+        # the same person's token in LLL_TOKEN refuses the label, exit 4, and
+        # names the one-step bot setup.
+        assert 'Warning' not in resumed.stderr, resumed.stderr
+        raw = subprocess.run([binary, 'issue', 'next', '--claim', '--agent', 'wt-a'], cwd=work, env=base,
+                             text=True, capture_output=True, timeout=30, input='')
+        assert raw.returncode == 4 and raw.stdout == '', (raw.returncode, raw.stdout, raw.stderr)
+        assert 'eval "$(lll bot create bot-wt-a --team CON --env)"' in raw.stderr, raw.stderr
         assert code(0, 'issue', 'next', '--claim', '--agent', 'wt-b').stdout == 'CON-3\n'
         assert code(0, 'issue', 'next', '--claim').stdout == 'CON-3\n'
         code(0, 'issue', 'release', 'CON-3')
@@ -175,11 +187,14 @@ with tempfile.TemporaryDirectory(prefix='lll-cli-contract-') as directory:
         assert updated['key'] == 'CON-3' and updated['title'] == 'third b'
         nxt = as_json('issue', 'next', '--json')
         assert nxt['key'] == 'CON-3' and 'comments' in nxt and 'claim' in nxt
-        # With --json, stdout is one JSON value, the claim included;
-        # the person-token advisory is separate on stderr.
-        claimed = code(0, 'issue', 'next', '--claim', '--json', '--ready')
+        # With --json, stdout is one JSON value, the claim included; the
+        # person-token warning (an unlabelled LLL_TOKEN write with no
+        # terminal, LLL-910) is separate on stderr.
+        claimed = subprocess.run([binary, 'issue', 'next', '--claim', '--json', '--ready'], cwd=work, env=base,
+                                 text=True, capture_output=True, timeout=30, input='')
+        assert claimed.returncode == 0, (claimed.returncode, claimed.stderr)
         assert 'lll bot create bot-worker --team CON --env' in claimed.stderr, claimed.stderr
-        assert 'next minor release' in claimed.stderr, claimed.stderr
+        assert claimed.stderr.startswith('Warning: this write has no terminal'), claimed.stderr
         assert json.loads(claimed.stdout)['claim']['holder'] == 'contract-owner', claimed.stdout
         text = code(0, 'issue', 'release', 'CON-3')
         assert text.stdout.startswith('Released CON-3'), text.stdout

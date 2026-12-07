@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """LLL-700: keyed comments survive retries without a duplicate, scoped per issue."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import concurrent.futures
 import http.server
 from local_http import LocalHTTPServer
@@ -32,7 +33,7 @@ def request(path, payload=None, *, method=None, token=None):
 
 
 def cli(*args, url=api, code=0):
-    result = subprocess.run([binary, *args], env=dict(env, LLL_URL=url),
+    result = subprocess.run([binary, *confirm_admin(args)], env=dict(env, LLL_URL=url),
                             text=True, capture_output=True, timeout=30)
     assert result.returncode == code, (result.args, result.returncode, result.stdout, result.stderr)
     return result

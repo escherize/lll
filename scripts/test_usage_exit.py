@@ -8,6 +8,7 @@ list comes from the binary's own completion table, so a new noun or verb is
 covered with no edit here. No server is needed: a usage error must be decided
 before lll talks to one, so LLL_URL points at a closed port.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import os
 from pathlib import Path
 import re
@@ -29,7 +30,7 @@ def dispatched_nouns():
     src/commands/table.lis), which also holds the nouns completion does not
     list (version's --version and -v)."""
     source = (Path(__file__).resolve().parent.parent / 'src' / 'commands' / 'table.lis').read_text()
-    body = re.search(r'pub fn nouns\(.*?\n}\n', source, re.S).group(0)
+    body = re.search(r'fn base_nouns\(.*?\n}\n', source, re.S).group(0)  # the table; nouns() adds --confirm-admin (LLL-910)
     names = re.findall(r'flags\.Noun \{ name: "([^"]+)"(?:, alias: "([^"]*)")?', body)
     return [w for name, alias in names for w in [name, *alias.split()]]
 
@@ -40,7 +41,7 @@ def main():
         env.update(HOME=directory, LLL_URL='http://127.0.0.1:9')
 
         def run(*args):
-            return subprocess.run([binary, *args], cwd=directory, env=env, text=True,
+            return subprocess.run([binary, *confirm_admin(args)], cwd=directory, env=env, text=True,
                                   capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
 
         bash = run('completions', 'bash').stdout

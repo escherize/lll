@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Inclusive catch-up windows and composed filters against an isolated server."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import datetime
 import json
 import os
@@ -18,7 +19,7 @@ env = dict(os.environ, LLL_URL=api, LLL_TEAM='SINCE', LLL_CONFIG_HOME=config_hom
 
 
 def cli(*args, team='SINCE'):
-    result = subprocess.run([binary, *args], env=dict(env, LLL_TEAM=team),
+    result = subprocess.run([binary, *confirm_admin(args)], env=dict(env, LLL_TEAM=team),
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     return result.stdout

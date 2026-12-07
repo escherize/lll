@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check real list output against known display widths, without a width oracle."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 import re
@@ -10,7 +11,7 @@ binary, api = sys.argv[1:]
 env = dict(os.environ, LLL_URL=api, LLL_TEAM='ENG')
 
 def run(*args):
-    result = subprocess.run([binary, *args], env=env, capture_output=True, text=True, timeout=15)
+    result = subprocess.run([binary, *confirm_admin(args)], env=env, capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr
     return result.stdout
 

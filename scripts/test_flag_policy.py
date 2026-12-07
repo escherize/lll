@@ -17,6 +17,7 @@ spelling that is only ever an alias, such as '-d' or '--ro'.
 The spec comes from the "unknown flag" refusal, which prints the verb's usage
 line and its generated Flags: block even for verbs with a hand-written page.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import html
 import os
 from pathlib import Path
@@ -35,7 +36,7 @@ SKIP_DOCS = {'CHANGELOG.md', 'surface-inventory.md'}
 
 
 def run(directory, env, *args):
-    done = subprocess.run([binary, *args], cwd=directory, env=env, text=True,
+    done = subprocess.run([binary, *confirm_admin(args)], cwd=directory, env=env, text=True,
                           capture_output=True, timeout=30)
     return done.stdout + done.stderr
 

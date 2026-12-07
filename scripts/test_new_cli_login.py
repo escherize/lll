@@ -7,6 +7,7 @@ create` there makes PAY-1, while every other directory keeps the other login
 and the home config is not rewritten. The board's token goes to logins.toml
 (0600), never to the committed .lll.toml.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 from pathlib import Path
@@ -49,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix='lll-new-cli-login-') as directory:
     elsewhere.mkdir()
 
     def run(cwd, *args):
-        result = subprocess.run([binary, *args], cwd=cwd, env=env, text=True,
+        result = subprocess.run([binary, *confirm_admin(args)], cwd=cwd, env=env, text=True,
                                 capture_output=True, timeout=30)
         assert result.returncode == 0, f'{args}: {result.stdout}{result.stderr}'
         return result.stdout

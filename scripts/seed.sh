@@ -155,7 +155,7 @@ done
 # The boot already created demo as a member. Use the product's own token mint
 # instead of resetting its password and assuming a fixture email; its existing
 # email may be synthesized or come from an older --keep database (LLL-445).
-LLL_TOKEN=$("$LLL" token create demo --url "$URL" --duration 31536000 --admin-email "$LLL_ADMIN_EMAIL" --admin-password "$LLL_ADMIN_PASSWORD" | sed -n 's/^LLL_TOKEN=//p') \
+LLL_TOKEN=$("$LLL" token create demo --confirm-admin --url "$URL" --duration 31536000 --admin-email "$LLL_ADMIN_EMAIL" --admin-password "$LLL_ADMIN_PASSWORD" | sed -n 's/^LLL_TOKEN=//p') \
   || fail "could not mint demo's member token against $URL"
 [ -n "$LLL_TOKEN" ] || fail "demo token mint returned no credential"
 export LLL_TOKEN
@@ -186,9 +186,9 @@ lll_idem() { "$LLL" "$@" >/dev/null 2>&1 || true; }
 
 people() {
   # demo already exists: `lll up` seeded it from USER during the boot above.
-  lll_idem member add -n demo -e demo@lll.test
-  lll_idem member add -n avery -e avery@lll.test
-  lll_idem member add -n kai -e kai@lll.test
+  lll_idem member add --confirm-admin -n demo -e demo@lll.test
+  lll_idem member add --confirm-admin -n avery -e avery@lll.test
+  lll_idem member add --confirm-admin -n kai -e kai@lll.test
   # But the members must genuinely be there, or every --assignee below fails
   # one at a time with a message about an unknown member instead of this one.
   # Through assert_cli_contains, not a bare pipe into grep: a pipeline's status
@@ -327,7 +327,7 @@ echo
 # Run 2 of the first fleet task had 22 of 30 shards fail on exactly this: the
 # rules said to set that identity and the board had never heard of it.
 for i in $(seq -w 1 30); do
-  lll_idem member add -n "shard-$i" >/dev/null
+  lll_idem member add --confirm-admin -n "shard-$i" >/dev/null
 done
 echo "seeded $count issues, 2 projects, 5 labels, 33 members into a throwaway board"
 echo

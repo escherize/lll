@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Owned lifecycle through the installed CLI and the real collection rules."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import http.server
 from local_http import LocalHTTPServer
 import json
@@ -38,7 +39,7 @@ with tempfile.TemporaryDirectory(prefix='lll-owner-bots-') as home:
     env = dict(os.environ, LLL_URL=api, LLL_TEAM='ABSENT-LIFECYCLE-CONTEXT', LLL_CONFIG_HOME=home)
 
     def cli(*args, token=None, expected=0, extra=None):
-        result = subprocess.run([binary, *args], env=env | ({'LLL_TOKEN': token} if token is not None else {}) | (extra or {}),
+        result = subprocess.run([binary, *confirm_admin(args)], env=env | ({'LLL_TOKEN': token} if token is not None else {}) | (extra or {}),
             capture_output=True, text=True, timeout=30)
         assert result.returncode == expected, f'{args[:3]} exit {result.returncode}, expected {expected}'
         if expected:

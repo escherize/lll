@@ -7,6 +7,7 @@ and saves the board login link, so the next commands work with no login step.
 An invited member then replaces its temporary password itself, with no
 administrator. A second home holding another server's url keeps it.
 """
+from allowed_login import confirm_admin
 import json
 import os
 from pathlib import Path
@@ -55,7 +56,8 @@ def boot(directory, env, log, answer=None):
 
 
 def run(directory, env, *argv, stdin=None):
-    return subprocess.run([binary, *argv], cwd=directory, env=env, input=stdin, text=True,
+    # LLL-910: admin commands here are a script's, so they are confirmed.
+    return subprocess.run([binary, *confirm_admin(argv)], cwd=directory, env=env, input=stdin, text=True,
                           capture_output=True, timeout=30)
 
 
@@ -120,6 +122,14 @@ with tempfile.TemporaryDirectory(prefix='lll-first-run-') as tmp:
         kim = clean_env(root / 'kim-home')
         out = run(kim_dir, kim, 'login', '--url', api, '--email', 'kim@example.com', '--password', temp)
         assert out.returncode == 0, out.stdout + out.stderr
+        # LLL-910: a new login is interactive-only, so these scripted steps
+        # are refused until kim allows agents, which 'lll login
+        # --allow-agents' does at a terminal; the file edit stands in for it.
+        assert 'interactive-only' in out.stdout, out.stdout
+        kim_config = root / 'kim-home' / '.config' / 'lll' / 'lll.toml'
+        out = run(kim_dir, kim, 'member', 'set-password', 'kim', '--old-password', temp, '--password', 'x' * 12)
+        assert out.returncode == 4 and 'interactive-only' in out.stderr, out.stdout + out.stderr
+        kim_config.write_text(kim_config.read_text().replace('agents = "interactive"', 'agents = "allow"'))
         out = run(kim_dir, kim, 'member', 'set-password', 'firstrun', '--old-password', temp, '--password', 'x' * 12)
         assert out.returncode != 0 and 'not firstrun' in out.stderr, out.stdout + out.stderr
         out = run(kim_dir, kim, 'member', 'set-password', 'kim', '--old-password', 'wrong-password', '--password', 'x' * 12)

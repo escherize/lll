@@ -14,6 +14,7 @@
 
 Every case waits out a real limit, so they all run side by side.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import http.client
 import http.server
 from local_http import LocalHTTPServer
@@ -41,7 +42,7 @@ env = dict(os.environ, LLL_TEAM='ENG')
 
 
 def cli(*args, url=api, timeout=30):
-    return subprocess.run([binary, *args], env=dict(env, LLL_URL=url),
+    return subprocess.run([binary, *confirm_admin(args)], env=dict(env, LLL_URL=url),
         capture_output=True, text=True, timeout=timeout)
 
 

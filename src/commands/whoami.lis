@@ -80,6 +80,9 @@ struct WhoamiJson {
   scope: string,
   mode: string,
   access: string,
+  /// LLL-910: "interactive", "allow", or "" when no saved-login setting
+  /// applies to the token in use.
+  agents: string,
 }
 
 /// `lll whoami` — the member or administrator identity, confirmed by a
@@ -159,6 +162,7 @@ fn whoami(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
     return json_value(WhoamiJson {
       id: me.id, name, email: me.email, kind, server: cfg.url, team: cfg.team,
       token_source: config.origin(src.token), scope: me.scope, mode: me.mode, access,
+      agents: agents_value(ctx.settings.login_agents()),
     }, "whoami")
   }
   let mut out = output.line(f"{name} <{me.email}>").line(f"server  {cfg.url}")
@@ -168,8 +172,29 @@ fn whoami(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   if let Some(access) = access_line(ctx, me, body)? {
     out = out.line(f"access  {with_projects(access, me)}")
   }
+  if me.kind == "person" {
+    out = out.line(f"agents  {agents_line(ctx.settings.login_agents())}")
+  }
   if administrator {
     out = out.line("Administrator tokens do not name a member. Use 'lll login' for a member session or 'lll bot create bot-NAME' for a bot identity.")
   }
   Ok(out)
+}
+
+/// The saved login's agent setting as `whoami --json` names it (LLL-910).
+fn agents_value(login: config.LoginAgents) -> string {
+  match login {
+    config.LoginAgents.Interactive => "interactive",
+    config.LoginAgents.Allow => "allow",
+    config.LoginAgents.Unset => "",
+  }
+}
+
+/// The same, as the text line says it.
+fn agents_line(login: config.LoginAgents) -> string {
+  match login {
+    config.LoginAgents.Interactive => "interactive-only: agent and non-interactive writes are refused",
+    config.LoginAgents.Allow => "allowed: agents may write with this login ('lll login' again to stop)",
+    config.LoginAgents.Unset => "no login setting: agent-labelled writes are refused, other non-interactive writes warn",
+  }
 }

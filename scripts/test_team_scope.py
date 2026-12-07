@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A member invited with --team sees only that team: over the API (collection
 rules and the custom /api/lll routes) and on the board (the scoped link)."""
+from allowed_login import confirm_admin
 import json
 import os
 from pathlib import Path
@@ -271,7 +272,7 @@ with tempfile.TemporaryDirectory(prefix='lll-team-scope-') as directory:
         att = subprocess.run([binary, 'attach'], cwd=root / 'attach-dir', env=guest_env, text=True,
                              capture_output=True, timeout=30)
         assert 'you can see one team, ALPHA' in att.stdout + att.stderr, att.stdout + att.stderr
-        added = subprocess.run([binary, 'member', 'add', 'sneaky'], cwd=root, env=guest_env, text=True, capture_output=True, timeout=30)
+        added = subprocess.run([binary, 'member', 'add', 'sneaky', '--confirm-admin'], cwd=root, env=guest_env, text=True, capture_output=True, timeout=30)
         assert added.returncode != 0 and 'your token cannot add members' in added.stderr, added.stderr
         team_help = subprocess.run([binary, 'team', '--help'], cwd=root, env=guest_env, text=True, capture_output=True, timeout=30)
         assert 'answers\nexactly like a team that does not exist' in team_help.stdout, team_help.stdout
@@ -290,7 +291,8 @@ with tempfile.TemporaryDirectory(prefix='lll-team-scope-') as directory:
         admin_args = ['--admin-email', env['LLL_ADMIN_EMAIL'], '--admin-password', env['LLL_ADMIN_PASSWORD']]
 
         def lll(*argv, env=full_env):
-            return subprocess.run([binary, *argv], cwd=root, env=env, text=True, capture_output=True, timeout=30)
+            argv = confirm_admin(argv)  # LLL-910: these cases test the server's rules
+            return subprocess.run([binary, *confirm_admin(argv)], cwd=root, env=env, text=True, capture_output=True, timeout=30)
 
         out = lll('member', 'invite', 'viewer', '--email', 'viewer@example.test', '--team', 'ALPHA', '--read-only',
                   env=cli)
@@ -875,7 +877,7 @@ with tempfile.TemporaryDirectory(prefix='lll-team-scope-') as directory:
         keeper_env = dict(cli_ro, LLL_TOKEN=keeper_tok, LLL_CONFIG_HOME=str(root / 'keeper-config'))
 
         def as_keeper(*args):
-            return subprocess.run([binary, *args], cwd=root, env=keeper_env, text=True, capture_output=True, timeout=30)
+            return subprocess.run([binary, *confirm_admin(args)], cwd=root, env=keeper_env, text=True, capture_output=True, timeout=30)
 
         made = as_keeper('bot', 'create', 'bot-kept', '--json')
         assert made.returncode == 0, made.stderr

@@ -2,6 +2,7 @@
 """Single-use invite links (LLL-544): 'lll invite create' prints <board>/join/<code>;
 redeeming it once creates a person member with exactly the invite's grants and sets
 the board cookie; every other redemption is refused with the fix named."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 from pathlib import Path
@@ -91,7 +92,7 @@ with tempfile.TemporaryDirectory(prefix='lll-invites-') as directory:
         cli = dict(env, LLL_URL=api, LLL_WEB_URL=board, LLL_TOKEN=owner, LC_ALL='C')
 
         def lll(*argv, token=owner):
-            return subprocess.run([binary, *argv], cwd=root, env=dict(cli, LLL_TOKEN=token), text=True,
+            return subprocess.run([binary, *confirm_admin(argv)], cwd=root, env=dict(cli, LLL_TOKEN=token), text=True,
                                   capture_output=True, timeout=30)
 
         def invite(*argv, token=owner):

@@ -7,6 +7,7 @@ not echoed back and a prompt was shown. Piped empty stdin is a usage error
 (exit 2) naming the flag. No server is needed: the read happens before lll
 talks to one, so LLL_URL points at a closed port.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import os
 from pathlib import Path
 import pty
@@ -26,7 +27,7 @@ def run_on_tty(args, env, cwd, prompt=b'assword'):
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(cwd)
-        os.execve(binary, [binary, *args], env)
+        os.execve(binary, [binary, *confirm_admin(args)], env)
     out = b''
     typed = False
     deadline = time.time() + 30
@@ -73,7 +74,7 @@ def main():
                     break
         for args, flag in [(cases[0], '--password'), (cases[1], '--old-password'),
                            (cases[2], '--admin-password'), (cases[3], '--token')]:
-            done = subprocess.run([binary, *args], cwd=directory, env=env, text=True,
+            done = subprocess.run([binary, *confirm_admin(args)], cwd=directory, env=env, text=True,
                                   capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
             if done.returncode != 2 or f'{flag} -: stdin was empty' not in done.stderr:
                 wrong.append(f"lll {' '.join(args)} </dev/null: exit {done.returncode}: {done.stderr.strip()[:200]}")

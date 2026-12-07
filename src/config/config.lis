@@ -14,6 +14,25 @@ pub struct Config {
   pub token: string,
 }
 
+/// Whether agents may use a saved login (LLL-910). Only `lll login` writes
+/// it, beside the token it governs in the home config. A repo `.lll.toml`, the
+/// environment and `lll config set` cannot set it: the person who logs in
+/// decides, not the process that later finds the token.
+pub enum LoginAgents {
+  /// `agents = "interactive"`, written by every `lll login` without
+  /// --allow-agents: a write with an agent label or no terminal is refused.
+  Interactive,
+  /// `agents = "allow"`, written by `lll login --allow-agents` at a terminal.
+  Allow,
+  /// No setting applies: a login saved before LLL-910, a token saved by
+  /// `lll up`, `lll new` or `lll demo`, LLL_TOKEN or a repo file's token.
+  Unset,
+}
+
+/// The keys `Settings.login_agents` reads from the home file alone.
+#[toml]
+struct LoginAgentsSetting { agents: string, token: string }
+
 /// The one key `Settings.auto_update` reads. Not a Config field: it is a
 /// boolean, and only the daily version probe reads it.
 #[toml]
@@ -314,6 +333,26 @@ impl Settings {
     value
   }
 
+  /// The agent setting of the login in use (LLL-910). It applies only when
+  /// the effective token is the home config's own token, read from the same
+  /// file in one decode, so a setting never governs a token from another
+  /// layer. An unknown value reads as Interactive: a misspelt setting must
+  /// not let agents in.
+  pub fn login_agents(self) -> LoginAgents {
+    let Ok((cfg, src)) = self.traced() else { return LoginAgents.Unset }
+    let Ok(home) = self.home_path() else { return LoginAgents.Unset }
+    let from_home = match src.token {
+      Some(Source.HomeFile(path)) => path == home,
+      Some(Source.RepoFile(_)) | Some(Source.Env(_)) | Some(Source.Flag(_)) | Some(Source.Default) | None => false,
+    }
+    if !from_home || cfg.token == "" { return LoginAgents.Unset }
+    let Ok(data) = os.ReadFile(home) else { return LoginAgents.Unset }
+    let mut saved = LoginAgentsSetting { agents: "", token: "" }
+    if toml.Decode(data as string, &saved).is_err() { return LoginAgents.Unset }
+    if saved.token != cfg.token { return LoginAgents.Unset }
+    login_agents_value(saved.agents)
+  }
+
   /// Path of the machine's config, whether or not it exists.
   pub fn home_path(self) -> Result<string, string> {
     home_path_in(self.env)
@@ -386,6 +425,16 @@ pub fn resolve(env: Env, overrides: Overrides) -> Settings {
     Err(e) => (no_logins(), Err(e)),
   }
   Settings { env, overrides, loaded, home_url, logins }
+}
+
+/// Pure. The setting an `agents` value names; "" is Unset and anything
+/// unknown is Interactive.
+pub fn login_agents_value(value: string) -> LoginAgents {
+  match strings.TrimSpace(value) {
+    "" => LoginAgents.Unset,
+    "allow" => LoginAgents.Allow,
+    _ => LoginAgents.Interactive,
+  }
 }
 
 /// No saved logins.

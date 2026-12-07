@@ -8,6 +8,7 @@ relation filter, over the list endpoint, HEAD, or a realtime subscription.
 628: a team key must match ^[A-Z][A-Z0-9_-]{0,15}$; a migration reports
 legacy keys without rewriting them.
 Legitimate same-team work keeps working throughout."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 from pathlib import Path
@@ -258,7 +259,7 @@ with tempfile.TemporaryDirectory(prefix='lll-631-') as directory:
         cli_env = {**env, 'LLL_URL': api, 'LLL_TOKEN': toks['full']}
 
         def lll(*args):
-            done = subprocess.run([binary, *args], cwd=root, env=cli_env, capture_output=True, text=True, timeout=60)
+            done = subprocess.run([binary, *confirm_admin(args)], cwd=root, env=cli_env, capture_output=True, text=True, timeout=60)
             return done.returncode, done.stdout + done.stderr
 
         code, out = lll('label', 'move', 'ae', '--to', 'BETA')

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real comment/claim wake-ups, attribution, scope and measured latency."""
+from allowed_login import allowed_login, confirm_admin  # LLL-910: agent labels need an allowed login
 import http.server
 from local_http import LocalHTTPServer
 import json
@@ -82,7 +83,7 @@ try:
             client.update(LLL_URL=api, LLL_TEAM='ACT', LLL_TOKEN=token)
 
             def cli(*args, who=token):
-                p = subprocess.run([binary, *args], env=dict(client, LLL_TOKEN=who), cwd=root,
+                p = subprocess.run([binary, *confirm_admin(args)], env=allowed_login(client, who, root), cwd=root,
                                    capture_output=True, text=True, timeout=30)
                 assert p.returncode == 0, (args, p.returncode, p.stdout, p.stderr)
                 return p.stdout
@@ -181,7 +182,7 @@ try:
             cli('issue', 'claim', key, '--renew', '--agent', 'worker')
             renewed = wait_event(full_out, 'claims', 'update', claim_id)
             assert renewed['author'] == owner['id'], renewed
-            cli('issue', 'release', key, '--force', '--reason', 'recovery proof', '--agent', 'rescuer', who=operator_token)
+            cli('issue', 'release', key, '--force', '--confirm-admin', '--reason', 'recovery proof', '--agent', 'rescuer', who=operator_token)
             released = wait_event(full_out, 'claims', 'delete', claim_id)
             assert released['author'] == operator['id'] and released['agent'] == 'rescuer', released
             assert released['record']['member'] == owner['id'], released

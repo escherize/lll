@@ -8,6 +8,7 @@ exactly while it has an open ask. Covers: asking from stdin, the
 override with the audit log, the refused delete and its forced override,
 and the blocking wait.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 import re
@@ -22,7 +23,7 @@ env.pop('LLL_AGENT', None)
 
 
 def invoke(*args, stdin=None, timeout=30):
-    return subprocess.run([binary, *args], env=env, capture_output=True,
+    return subprocess.run([binary, *confirm_admin(args)], env=env, capture_output=True,
                           text=True, timeout=timeout, input=stdin,
                           stdin=None if stdin is not None else subprocess.DEVNULL)
 

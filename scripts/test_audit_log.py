@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """LLL-609: every issue, comment and claim write leaves an audit row, read by cursor."""
+from allowed_login import allowed_login, confirm_admin  # LLL-910: labels need an allowed login; scripted admin commands are confirmed
 import json
 import os
 import socket
 import subprocess
+import tempfile
 import sys
 import urllib.error
 import urllib.parse
@@ -13,6 +15,7 @@ binary, api = sys.argv[1:]
 assert urllib.parse.urlsplit(api).hostname == '127.0.0.1', 'requires an isolated loopback board'
 su = os.environ['LLL_TEST_SUPERUSER_TOKEN']
 env = dict(os.environ, LLL_URL=api, LLL_TEAM='AUDT', LLL_AGENT='audit-a')
+LOGINS = tempfile.mkdtemp(prefix='lll-audit-logins-')
 
 
 def call(path, payload=None, *, method=None, token=None):
@@ -31,7 +34,10 @@ def call(path, payload=None, *, method=None, token=None):
 
 
 def cli(*args, code=0, **extra):
-    result = subprocess.run([binary, *args], env=dict(env, **extra), text=True, capture_output=True, timeout=30)
+    current = dict(env, **extra)
+    if current.get('LLL_TOKEN'):
+        current = allowed_login(current, current['LLL_TOKEN'], LOGINS)
+    result = subprocess.run([binary, *confirm_admin(args)], env=current, text=True, capture_output=True, timeout=30)
     assert result.returncode == code, (result.args, result.returncode, result.stdout, result.stderr)
     return result
 

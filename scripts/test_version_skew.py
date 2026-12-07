@@ -5,6 +5,7 @@ A real `lll up` proves the server advertises its own version and that equal
 versions are silent. A stub discovery server stands in for a newer, an older
 and a pre-version server, so no test-only override is needed in the binary.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import http.server
 from local_http import LocalHTTPServer
 import json
@@ -38,7 +39,7 @@ def clean_env(**extra):
 
 
 def run(env, *args):
-    return subprocess.run([binary, *args], env=env, capture_output=True, timeout=30)
+    return subprocess.run([binary, *confirm_admin(args)], env=env, capture_output=True, timeout=30)
 
 
 mine = run(clean_env(HOME='/nonexistent'), '--version').stdout.decode().split()[1]

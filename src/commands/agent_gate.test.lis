@@ -1,0 +1,168 @@
+import "config"
+import "flags"
+
+fn call_for(args: Slice<string>) -> flags.Call {
+  match flags.parse_command_line(nouns(), args) {
+    Ok(flags.Invocation.Run(call)) => call,
+    Ok(_) | Err(_) => panic(f"not a call: {args}"),
+  }
+}
+
+fn writer(person: bool, label: string, interactive: bool, login: config.LoginAgents) -> Writer {
+  Writer { person, label, interactive, login, team: "DEMO" }
+}
+
+fn refused(v: Verdict) -> bool {
+  match v { Verdict.Refuse(_) => true, Verdict.Allow | Verdict.Warn(_) | Verdict.Confirm(_) => false }
+}
+
+fn warned(v: Verdict) -> bool {
+  match v { Verdict.Warn(_) => true, Verdict.Allow | Verdict.Refuse(_) | Verdict.Confirm(_) => false }
+}
+
+fn allowed(v: Verdict) -> bool {
+  match v { Verdict.Allow => true, Verdict.Warn(_) | Verdict.Refuse(_) | Verdict.Confirm(_) => false }
+}
+
+fn asks(v: Verdict) -> bool {
+  match v { Verdict.Confirm(_) => true, Verdict.Allow | Verdict.Warn(_) | Verdict.Refuse(_) => false }
+}
+
+#[test]
+fn gate_only_targets_board_write_forms() {
+  for args in [
+    ["lll", "issue", "comment", "T-1"],
+    ["lll", "issue", "next"],
+    ["lll", "issue", "evidence", "T-1"],
+    ["lll", "issue", "view", "T-1"],
+    ["lll", "api", "GET", "/api/health"],
+    ["lll", "bot", "create", "bot-worker", "--env", "--team", "T"],
+    ["lll", "bot", "bot-worker", "--env"],
+  ] {
+    assert !board_write(args[1], call_for(args))
+  }
+  for args in [
+    ["lll", "issue", "comment", "T-1", "-b", "hello"],
+    ["lll", "issue", "comment", "edit", "T-1", "1", "-b", "hello"],
+    ["lll", "issue", "next", "--claim"],
+    ["lll", "api", "PATCH", "/api/collections/issues/records/id"],
+    ["lll", "bot", "rotate", "bot-worker"],
+  ] {
+    assert board_write(args[1], call_for(args))
+  }
+}
+
+#[test]
+fn admin_operations_are_force_member_and_token_management() {
+  for args in [
+    ["lll", "issue", "release", "T-1", "--force"],
+    ["lll", "issue", "close", "T-1", "--force", "--reason", "dead"],
+    ["lll", "member", "delete", "alice"],
+    ["lll", "member", "access", "alice", "--read-only"],
+    ["lll", "token", "create", "bot-x"],
+    ["lll", "bot", "rotate", "bot-x"],
+    ["lll", "bot", "remove", "bot-x"],
+  ] {
+    assert admin_operation(args[1], call_for(args)).is_some()
+  }
+  for args in [
+    ["lll", "issue", "release", "T-1"],
+    ["lll", "issue", "close", "T-1"],
+    ["lll", "member", "access", "alice"],
+    ["lll", "bot", "create", "bot-x", "--env"],
+    ["lll", "issue", "comment", "T-1", "-b", "x"],
+    ["lll", "issue", "comment", "delete", "T-1", "1", "--force"],
+  ] {
+    assert admin_operation(args[1], call_for(args)).is_none()
+  }
+}
+
+#[test]
+fn admin_verbs_accept_confirm_admin_and_others_do_not() {
+  assert call_for(["lll", "issue", "release", "T-1", "--force", "--confirm-admin"]).parsed.given("--confirm-admin")
+  assert call_for(["lll", "bot", "disable", "bot-x", "--confirm-admin"]).parsed.given("--confirm-admin")
+  assert flags.parse_command_line(nouns(), ["lll", "bot", "create", "bot-x", "--confirm-admin"]).is_err()
+  assert flags.parse_command_line(nouns(), ["lll", "issue", "comment", "T-1", "-b", "x", "--confirm-admin"]).is_err()
+}
+
+#[test]
+fn interactive_only_login_refuses_labelled_and_non_terminal_writes() {
+  let login = config.LoginAgents.Interactive
+  assert refused(verdict(writer(true, "w1", true, login), true, None, false))
+  assert refused(verdict(writer(true, "", false, login), true, None, false))
+  assert allowed(verdict(writer(true, "", true, login), true, None, false))
+}
+
+#[test]
+fn allowed_login_lets_agents_write_quietly() {
+  let login = config.LoginAgents.Allow
+  assert allowed(verdict(writer(true, "w1", true, login), true, None, false))
+  assert allowed(verdict(writer(true, "", false, login), true, None, false))
+}
+
+#[test]
+fn unset_login_refuses_labels_and_warns_on_no_terminal() {
+  let login = config.LoginAgents.Unset
+  assert refused(verdict(writer(true, "w1", true, login), true, None, false))
+  assert refused(verdict(writer(true, "w1", false, login), true, None, false))
+  assert warned(verdict(writer(true, "", false, login), true, None, false))
+  assert allowed(verdict(writer(true, "", true, login), true, None, false))
+}
+
+#[test]
+fn bots_and_reads_are_never_gated() {
+  for login in [config.LoginAgents.Interactive, config.LoginAgents.Unset] {
+    assert allowed(verdict(writer(false, "w1", false, login), true, Some("bot rotate"), false))
+    assert allowed(verdict(writer(true, "w1", false, login), false, None, false))
+  }
+}
+
+#[test]
+fn admin_needs_a_terminal_confirmation_or_the_flag() {
+  let op = Some("issue release --force")
+  assert asks(verdict(writer(true, "", true, config.LoginAgents.Interactive), true, op, false))
+  assert allowed(verdict(writer(true, "", true, config.LoginAgents.Interactive), true, op, true))
+  // An allowed login lets the agent write, but not run admin commands unconfirmed.
+  assert refused(verdict(writer(true, "w1", true, config.LoginAgents.Allow), true, op, false))
+  assert refused(verdict(writer(true, "", false, config.LoginAgents.Unset), true, op, false))
+  // LLL-912 fleet finding: an admin command is person-only work, so once
+  // confirmed it is neither refused nor warned to "use a bot", on any login.
+  for login in [config.LoginAgents.Interactive, config.LoginAgents.Unset, config.LoginAgents.Allow] {
+    assert allowed(verdict(writer(true, "", false, login), true, op, true))
+    assert allowed(verdict(writer(true, "w1", false, login), true, op, true))
+    // Unconfirmed, the refusal names --confirm-admin, never a bot.
+    let Verdict.Refuse(line) = verdict(writer(true, "", false, login), true, Some("member invite"), false) else {
+      assert false
+      return
+    }
+    assert line.contains("--confirm-admin") && !line.contains("bot create")
+  }
+}
+
+#[test]
+fn messages_name_a_safe_one_step_bot_setup() {
+  let Verdict.Refuse(line) = verdict(writer(true, "worker-1", true, config.LoginAgents.Unset), true, None, false) else {
+    assert false
+    return
+  }
+  assert line.contains("eval \"$(lll bot create bot-worker-1 --team DEMO --env)\"")
+  assert line.contains("lll login --allow-agents")
+  assert warning_text("", "DEMO").contains("bot-worker --team DEMO --env")
+  assert !warning_text("bad;label", "DEMO").contains("bad;label")
+  assert bot_command("x", "").contains("--team KEY")
+}
+
+#[test]
+fn unknown_agents_value_fails_closed() {
+  assert config.login_agents_value("allow") == config.LoginAgents.Allow
+  assert config.login_agents_value("") == config.LoginAgents.Unset
+  assert config.login_agents_value("interactive") == config.LoginAgents.Interactive
+  assert config.login_agents_value("alow") == config.LoginAgents.Interactive
+}
+
+#[test]
+fn write_without_a_reachable_server_is_let_through() {
+  let call = call_for(["lll", "team", "create", "--key", "T", "-n", "Test"])
+  assert board_write("team", call)
+  let assert Ok(None) = agent_gate(test_client("http://127.0.0.1:1", "", "T"), "team", call, false)
+}

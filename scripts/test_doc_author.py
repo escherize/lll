@@ -3,6 +3,7 @@
 caller's token, a member cannot forge or change it, and 'doc view', --json,
 --raw and the board's doc page and ?raw show a person, a bot with its owner,
 and an authorless doc."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 import subprocess
@@ -19,7 +20,7 @@ env = dict(os.environ, LLL_URL=api, LLL_TEAM=TEAM)
 
 def cli(*args, token=None):
     e = dict(env, LLL_TOKEN=token) if token else env
-    p = subprocess.run([binary, *args], env=e, capture_output=True, text=True, timeout=30)
+    p = subprocess.run([binary, *confirm_admin(args)], env=e, capture_output=True, text=True, timeout=30)
     assert p.returncode == 0, (args, p.stderr)
     return p.stdout
 

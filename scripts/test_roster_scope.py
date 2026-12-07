@@ -6,6 +6,7 @@ teams and people (not bots) with access to every team, and no email but its
 own. Checked over the raw API (list, view, expand, filter, sort, realtime),
 the CLI and the board's member cookie (pages, raw, search, live stream). A
 full-access member keeps the whole roster and every email."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 from pathlib import Path
@@ -221,7 +222,7 @@ with tempfile.TemporaryDirectory(prefix='lll-551-') as directory:
         # --- the CLI ---
         def lll(who, *args):
             cli_env = {**env, 'LLL_URL': api, 'LLL_TOKEN': toks[who]}
-            done = subprocess.run([binary, *args], cwd=root, env=cli_env, capture_output=True, text=True, timeout=60)
+            done = subprocess.run([binary, *confirm_admin(args)], cwd=root, env=cli_env, capture_output=True, text=True, timeout=60)
             return done.returncode, done.stdout + done.stderr
 
         code, out = lll('alpha-guest', 'member', 'list')

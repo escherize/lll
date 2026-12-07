@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """LLL-177: tree invariants through native HTTP and the atomic close route."""
+from allowed_login import allowed_login, confirm_admin  # LLL-910: labels need an allowed login; scripted admin commands are confirmed
 from concurrent.futures import ThreadPoolExecutor
 import json
 import http.server
@@ -100,8 +101,10 @@ with ThreadPoolExecutor(max_workers=2) as pool:
     codes = list(pool.map(attach, ((x,y), (y,x))))
 assert sorted(codes) == [200,400], codes
 # The user's CLI paths use the same relation and composite write boundary.
+LOGINS = tempfile.mkdtemp(prefix='lll-tree-logins-')
 def cli(*args, success=True, team='TREEA'):
-    result = subprocess.run([binary,*args], env=dict(os.environ,LLL_URL=api,LLL_TEAM=team),
+    current = allowed_login(dict(os.environ,LLL_URL=api,LLL_TEAM=team), token, LOGINS)
+    result = subprocess.run([binary,*confirm_admin(args)], env=current,
                             capture_output=True,text=True,timeout=30)
     assert (result.returncode==0)==success,(result.args,result.returncode,result.stdout,result.stderr)
     return result

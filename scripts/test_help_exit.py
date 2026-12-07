@@ -5,6 +5,7 @@ The 1.0 fleet: 'lll invite create --help' exited 2 naming its required
 from the binary's completion table; no server is needed, because help must
 never reach one.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import os
 from pathlib import Path
 import re
@@ -29,7 +30,7 @@ def main():
         env.update(HOME=directory, LLL_URL='http://127.0.0.1:9')
 
         def run(*args):
-            return subprocess.run([binary, *args], cwd=directory, env=env, text=True,
+            return subprocess.run([binary, *confirm_admin(args)], cwd=directory, env=env, text=True,
                                   capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
 
         bash = run('completions', 'bash').stdout

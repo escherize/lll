@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Comma-name refusals through CLI, PocketBase and board settings."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import html
 import json
 import os
@@ -14,7 +15,7 @@ env = dict(os.environ, LLL_URL=api, LLL_TEAM='NAMES')
 
 
 def cli(*args):
-    return subprocess.run([binary, *args], env=env, capture_output=True, text=True, timeout=30)
+    return subprocess.run([binary, *confirm_admin(args)], env=env, capture_output=True, text=True, timeout=30)
 
 
 def record(collection, body=None, ident=''):

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Issue activity materialization through native CLI and records API."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import datetime
 import json
 import os
@@ -25,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix='lll-activity-config-') as home:
     env = dict(os.environ, LLL_URL=api, LLL_TEAM='ACTDATE', LLL_CONFIG_HOME=home)
 
     def cli(*args):
-        p = subprocess.run([binary, *args], env=env, capture_output=True, text=True, timeout=30)
+        p = subprocess.run([binary, *confirm_admin(args)], env=env, capture_output=True, text=True, timeout=30)
         assert p.returncode == 0, p.stderr
         return json.loads(p.stdout) if '--json' in args else p.stdout
 

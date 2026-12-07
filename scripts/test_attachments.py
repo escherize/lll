@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real CLI and board attachment lifecycle on an isolated e2e service."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import struct
 import zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -20,7 +21,7 @@ cookie = 'lll_board=' + os.environ['LLL_TEST_BOARD_TOKEN']
 
 
 def cli(*args, success=True, cwd=None):
-    result = subprocess.run([binary, *args], env=env, text=True, capture_output=True, timeout=30, cwd=cwd)
+    result = subprocess.run([binary, *confirm_admin(args)], env=env, text=True, capture_output=True, timeout=30, cwd=cwd)
     assert (result.returncode == 0) == success, result.stderr
     return result.stdout if success else result.stderr
 
