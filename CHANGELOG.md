@@ -17,7 +17,10 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   destination. `lll whoami` names project grants, `/api/lll/access` reports
   them with the team role `project`, and the permissions API lists them and
   refuses a team-role change that would make them read-only
-  (`project_grants_mode`). See docs/permissions.md (LLL-547).
+  (`project_grants_mode`). See docs/permissions.md (LLL-547). Closing a parent
+  with open descendants is still refused, but the message counts only the
+  descendants the caller reads and adds "and others you cannot see", with no
+  number, when hidden ones exist (LLL-915).
 
 ### Changed
 
