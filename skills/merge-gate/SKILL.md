@@ -140,6 +140,21 @@ The same rule scales down. After merging to main, watch main's own gate, because
 that is usually what gates the deploy, and it is the first run that sees your
 change combined with everyone else's.
 
+## Changelog entries that do not conflict
+
+A shared "Unreleased" section in one changelog file is the merge conflict that
+recurs most: every PR appends to the same few lines, so the second of any two
+green PRs conflicts there and goes back for a mechanical merge and a new
+review. A `merge=union` attribute does not fix it, because the hosting
+service's merge button ignores custom merge drivers, and union can file an
+entry under the wrong heading.
+
+Keep one file per entry instead, named after the issue, in the folder the
+repository's contributing notes or release checklist name, and let the release
+step assemble them. Two PRs that each add their own file never touch the same
+lines. When a PR edits the shared section directly, move the entry into a file
+before merging rather than resolving the conflict by hand.
+
 ## Release ordering, when there is a release
 
 A merge, a deployment and a release are different milestones. Main may deploy
@@ -172,7 +187,10 @@ Order is load-bearing and each constraint below was discovered by violating it:
    a tag pushed against the old version fails immediately.
 2. **The changelog is written last.** PRs keep landing while you write it. Four
    landed between the entry and the tag in one session; the entry had to be
-   amended before the tag to stay true.
+   amended before the tag to stay true. If the repository keeps unreleased
+   entries as one file per change, the release step assembles those files into
+   the version's section and deletes them; an entry file that merges after the
+   assemble belongs to the next release.
 3. **Declare a cut line and say so out loud.** Without one the loop does not
    terminate, because agents keep opening PRs. Anything merging after the line
    belongs to the next version.

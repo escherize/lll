@@ -4,27 +4,11 @@ All notable changes to lll. The format follows Keep a Changelog; versions
 follow SemVer, with 0.x meaning the CLI surface can still move between
 minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
+Unreleased changes are files in [changelog.d/](changelog.d/README.md), one
+per change; the release prep step moves them into a version section here, so
+the [Unreleased] heading below stays empty.
+
 ## [Unreleased]
-
-### Changed
-
-- A write that uses a person's token with an agent label (`--agent` or
-  `LLL_AGENT`) is refused, exit 4, as the 1.11 warning announced. A login
-  saved by `lll login` is now interactive-only: it also refuses writes with
-  no terminal on stdin. The person allows agents on their own login with
-  `lll login --allow-agents`, which needs a terminal. Logins saved earlier,
-  `LLL_TOKEN` and tokens saved by `lll up` keep running unlabelled
-  non-interactive writes with the warning until the person logs in again.
-  `lll bot create` is never refused, and every refusal prints the one
-  command that creates and loads a bot. `lll whoami` shows the setting
-  (LLL-910).
-- Admin commands on a person's token (`--force` on `issue release`, `close`,
-  `update` and `delete`; member management; `token create`; `bot rotate`,
-  `disable` and `remove`) ask for confirmation at a terminal. With an agent
-  label or no terminal they are refused unless given `--confirm-admin`.
-  Confirmed, they run on any login with no person-token warning, since a
-  bot cannot do them; 1.11.0 printed the "create and load a bot token"
-  warning on `bot rotate --env` and `member invite` (LLL-910).
 
 ## [1.11.0] - 2026-12-07
 

@@ -115,6 +115,8 @@ run = """
 . scripts/task_env.sh
 python3 scripts/protect_archive.py --check
 python3 scripts/sync_skills.py --check
+# LLL-919: [Unreleased] stays empty; entries are files in changelog.d/.
+python3 scripts/changelog.py check
 lis test
 go -C web test ./...
 go -C gopb test ./...
@@ -145,6 +147,7 @@ python3 -m unittest discover -s scripts -p 'test_local_http.py'
 python3 -m unittest discover -s scripts -p 'test_ci_parts.py'
 python3 -m unittest discover -s scripts -p 'test_verify.py'
 python3 -m unittest discover -s scripts -p 'test_tool_pins.py'
+python3 -m unittest discover -s scripts -p 'test_changelog.py'
 python3 scripts/check_assets.py
 """
 
