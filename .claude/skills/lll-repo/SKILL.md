@@ -48,7 +48,13 @@ Run both as they are, from your own shell. Do not prefix them with
   `. scripts/task_env.sh`, which clears every inherited `LLL_*` (an agent's
   LLL_TOKEN, LLL_AGENT, LLL_CONFIG_HOME) and XDG_CONFIG_HOME.
 - **The toolchain is mise's.** `mise install` provisions lis, go, jq, node and
-  playwright-cli from `mise.toml`. `~/.cargo/bin` is not needed.
+  playwright-cli from `mise.toml`. `~/.cargo/bin` is not needed. The tasks
+  source `scripts/tool_pins.sh` (LLL-918), which puts the pinned lis, go, node
+  and playwright-cli ahead of any global copy on PATH and prints one line,
+  `tools: playwright-cli 0.1.13, lis 0.13.2, ...`. A task that cannot get a
+  pinned version stops with an error naming the pin and the version it found;
+  run `mise install` or remove the shadowing copy. Plain `mise exec` does not
+  do this: node's global npm bin can still shadow the playwright-cli pin there.
 - **No Google Chrome is fine.** When Chrome is absent and PLAYWRIGHT_MCP_CONFIG
   is unset, `task_env.sh` selects `scripts/browser-ci.json` (bundled Chromium)
   and prints one line saying so. If playwright-cli reports a missing browser,

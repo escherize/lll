@@ -35,6 +35,12 @@ _.path = ["{{config_root}}/target/.lisette/bin"]
 # Chromium when Google Chrome is not installed. mise's task env can set a
 # variable but not remove one, hence the shell line.
 #
+# LLL-918: task_env.sh (and the build task directly) sources
+# scripts/tool_pins.sh, which puts the [tools] pins above ahead of any global
+# copy on PATH, stops when a resolved version differs from its pin, and prints
+# the versions. mise's own PATH order does not guarantee that: node's global
+# npm bin held a playwright-cli 0.1.22 that shadowed the 0.1.13 pin.
+#
 # Note: not named `up` — `mise run up` collides with mise's own `mise up`.
 
 [tasks.build]
@@ -44,7 +50,7 @@ description = "Compile lll to target/.lisette/bin/lll"
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
 dir = "{{config_root}}"
 run = """
-command -v lis >/dev/null || { echo "lis not found. Install it:" >&2; echo "  mise install   (mise.toml pins lis)" >&2; exit 1; }
+. scripts/tool_pins.sh
 lis build
 """
 
@@ -107,7 +113,6 @@ dir = "{{config_root}}"
 # the clearing stays as belt and braces, the same bargain e2e_begin makes.
 run = """
 . scripts/task_env.sh
-command -v lis >/dev/null || { echo "lis not found. Install it:" >&2; echo "  mise install   (mise.toml pins lis)" >&2; exit 1; }
 python3 scripts/protect_archive.py --check
 python3 scripts/sync_skills.py --check
 lis test
@@ -139,6 +144,7 @@ python3 -m unittest discover -s scripts -p 'test_migration_names.py'
 python3 -m unittest discover -s scripts -p 'test_local_http.py'
 python3 -m unittest discover -s scripts -p 'test_ci_parts.py'
 python3 -m unittest discover -s scripts -p 'test_verify.py'
+python3 -m unittest discover -s scripts -p 'test_tool_pins.py'
 python3 scripts/check_assets.py
 """
 
