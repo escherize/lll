@@ -93,7 +93,12 @@ func registerKeyedCreate(app core.App, collection, scope, owner string) {
 				scope+"={:scope} && idempotency_key={:key}",
 				dbx.Params{"scope": e.Record.GetString(scope), "key": key})
 			if err == nil {
-				if existing.GetString("idempotency_fingerprint") != fingerprint {
+				// A replay hands back only what the caller still reads: a
+				// teammate may have moved the issue out of the caller's
+				// project grant (LLL-547). Same answer as a changed payload.
+				hidden := e.Auth != nil && !e.Auth.IsSuperuser() && collection == "issues" &&
+					!effectiveAccess(tx, e.Auth).seesIssue(existing.GetString("team"), existing.GetString("project"))
+				if hidden || existing.GetString("idempotency_fingerprint") != fingerprint {
 					return router.NewApiError(http.StatusConflict,
 						"Idempotency-Key '"+key+"' was already used for a different creation payload", nil)
 				}

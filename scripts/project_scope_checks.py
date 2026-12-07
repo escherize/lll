@@ -337,6 +337,15 @@ def run(api, board, su, binary, workdir, cli_env=None, evidence=None):
         e.get('team') == alpha['id'] for e in out.get('items', [])), str(out)[:300])
     code, out = call(api, '/api/collections/members/records?perPage=200', token=beta_tok)
     check('refuse', 'a BETA-only member does not see the project grantee', code == 200 and guest['name'] not in str(out), str(out)[:300])
+    # A keyed create the grantee made, moved out of its project by a
+    # teammate: replaying the key must not hand the moved issue back.
+    keyed = {'team': alpha['id'], 'project': granted['id'], 'title': 'keyed then moved', 'state': 'todo'}
+    code, made = call(api, '/api/collections/issues/records', keyed, tok, headers={'Idempotency-Key': 'k547-' + tag})
+    if code == 200:
+        call(api, f"/api/collections/issues/records/{made['id']}", {'project': other['id'], 'title': 'q-secret moved'}, mate_tok, 'PATCH')
+    code, out = call(api, '/api/collections/issues/records', keyed, tok, headers={'Idempotency-Key': 'k547-' + tag})
+    check('refuse', 'replaying a create key of an issue moved out of the project', code != 200 and not leaked(out),
+          f'{code} {out}')
     code, out = as_guest(f"/api/collections/issues/records/{p1['id']}", {'blocked_by+': [n1['id']]}, 'PATCH')
     check('refuse', 'link the granted issue to a hidden issue', code in (400, 404) and not leaked(out), f'{code} {out}')
     code, out = as_guest('/api/collections/issues/records',
@@ -409,6 +418,28 @@ def run(api, board, su, binary, workdir, cli_env=None, evidence=None):
     stream = '\n'.join(events)
     check('allow', 'realtime delivers the granted issue', 'granted live' in stream, stream[:300])
     check('refuse', 'realtime delivers nothing of other projects', not leaked(stream), str(leaked(stream)))
+
+    # The board's own live stream, as the grantee's member cookie.
+    if board:
+        out_path = Path(workdir) / f'events-{tag}.log'
+        with out_path.open('w') as handle:
+            proc = subprocess.Popen(['curl', '-sN', '-H', f'Cookie: lll_board={tok}', f'{board}/events?team={ka}'],
+                                    stdout=handle, stderr=subprocess.DEVNULL, start_new_session=True)
+            try:
+                time.sleep(1.5)
+                call(api, f"/api/collections/issues/records/{q1['id']}", {'title': 'q-secret board live'}, su, 'PATCH')
+                call(api, '/api/collections/comments/records', {'issue': q1['id'], 'body': 'q-secret board comment'}, su)
+                su_call(f"/api/collections/issues/records/{p1['id']}", {'title': 'granted board live'}, 'PATCH')
+                deadline = time.monotonic() + 10
+                while 'granted board live' not in out_path.read_text(errors='replace') and time.monotonic() < deadline:
+                    time.sleep(.2)
+                time.sleep(1)
+            finally:
+                proc.terminate()
+        live = out_path.read_text(errors='replace')
+        keep('board-events-stream.txt', live)
+        check('allow', 'board live stream delivers the granted issue', 'granted board live' in live, live[-300:])
+        check('refuse', 'board live stream carries no other project', not leaked(live), str(leaked(live)))
 
     # --- the CLI, as the grantee ---
     def lll(*args, token=tok):
