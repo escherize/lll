@@ -41,11 +41,11 @@ func withWritableIssue[T any](re *core.RequestEvent, write func(writableIssue) (
 			return router.NewNotFoundError("", nil)
 		}
 		acc := effectiveAccess(tx, actor)
-		team := issue.GetString("team")
-		if !acc.sees(team) {
+		team, project := issue.GetString("team"), issue.GetString("project")
+		if !acc.seesIssue(team, project) {
 			return router.NewNotFoundError("", nil)
 		}
-		if !acc.writes(team) {
+		if !acc.writesIssue(team, project) {
 			return router.NewForbiddenError(readOnlyRefusal(actor), nil)
 		}
 		if err := archivedRefusal(tx, actor, team); err != nil {
@@ -77,6 +77,15 @@ func (proof writableIssue) assign(expected string, fields assignmentFields, by r
 	return useIssueWrite(proof, func(s *issueWriteScope) (ClaimOutcome, error) {
 		if err := fields.refsInScope(&core.RequestEvent{App: s.app, Auth: s.actor}); err != nil {
 			return ClaimOutcome{}, err
+		}
+		// The issue moves only where the caller reads it (LLL-547): a
+		// project grant cannot take an issue out of its project. The
+		// records API has the same rule (1795300000_project_grants.js).
+		if fields.Project != nil && !s.actor.IsSuperuser() {
+			issue, err := s.app.FindRecordById("issues", s.issueID)
+			if err == nil && !effectiveAccess(s.app, s.actor).seesIssue(issue.GetString("team"), *fields.Project) {
+				return ClaimOutcome{}, router.NewForbiddenError("moving this issue out of its project needs access to where it goes; you could no longer read it", nil)
+			}
 		}
 		return updateAssignment(s.app, s.issueID, expected, fields, s.stamp(by), keep)
 	})

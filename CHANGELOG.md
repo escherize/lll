@@ -6,6 +6,22 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ## [Unreleased]
 
+### Added
+
+- Project grants: a member can be granted single projects instead of a whole
+  team (`members.projects`, set by a superuser through the records API). A
+  project-only member reads the project's issues and their comments, claims,
+  asks, evidence, attachments, favorites and activity, writes them under mode
+  `rw`, and of the rest of the team reads only the team record and its labels.
+  Moving an issue out of a granted project needs read access to the
+  destination. `lll whoami` names project grants, `/api/lll/access` reports
+  them with the team role `project`, and the permissions API lists them and
+  refuses a team-role change that would make them read-only
+  (`project_grants_mode`). See docs/permissions.md (LLL-547). Closing a parent
+  with open descendants is still refused, but the message counts only the
+  descendants the caller reads and adds "and others you cannot see", with no
+  number, when hidden ones exist (LLL-915).
+
 ### Changed
 
 - `lll issue next` breaks ties by what finishing an issue actually frees. It

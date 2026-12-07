@@ -61,21 +61,25 @@ func withWritableRecordRequest(e *core.RecordRequestEvent, write func(writableRe
 				return router.NewForbiddenError("workspace Admin or a person's legacy all-team management authority is required", nil)
 			}
 		default:
-			teams := []string{recordTeam(tx, e.Record)}
+			// Source and destination: the record as sent and as stored.
+			// Each is a team and, for an issue or what hangs off one, the
+			// issue's project, which a project grant (LLL-547) reaches.
+			places := [][2]string{{recordTeam(tx, e.Record), recordProject(tx, e.Record)}}
 			if !e.Record.IsNew() {
 				stored, err := tx.FindRecordById(e.Record.Collection().Id, e.Record.Id)
 				if err != nil {
 					return router.NewNotFoundError("record not found", nil)
 				}
-				teams = append(teams, recordTeam(tx, stored))
+				places = append(places, [2]string{recordTeam(tx, stored), recordProject(tx, stored)})
 			}
 			acc := effectiveAccess(tx, actor)
-			for _, team := range teams {
+			for _, place := range places {
+				team, project := place[0], place[1]
 				if !actor.IsSuperuser() {
-					if !acc.sees(team) {
+					if !acc.seesIssue(team, project) {
 						return router.NewNotFoundError("record not found", nil)
 					}
-					if !acc.writes(team) {
+					if !acc.writesIssue(team, project) {
 						return router.NewForbiddenError(readOnlyRefusal(actor), nil)
 					}
 				}

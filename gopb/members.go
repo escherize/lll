@@ -207,7 +207,7 @@ func rotateBotIn(app core.App, auth *core.Record, name string, duration int64) (
 		}
 		// A fresh token for a bot wider than its owner would hand the
 		// owner access it no longer has (narrowed after minting the bot).
-		if !accessCovers(auth, bot) {
+		if !accessCovers(app, auth, bot) {
 			return "", nil, router.NewForbiddenError("this bot has wider access than you; ask an admin to narrow it, or rotate it with superuser credentials", nil)
 		}
 	}

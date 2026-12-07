@@ -29,6 +29,22 @@ struct WhoamiIdentity {
 #[json]
 struct WhoamiExpand {
   teams: Slice<models.Team>,
+  /// Project grants (LLL-547): single projects read without their team.
+  projects: Slice<WhoamiProject>,
+}
+
+#[json]
+struct WhoamiProject {
+  name: string,
+}
+
+/// The access line with this identity's project grants appended, which
+/// describe_access does not name: "read-write, no teams; project Website".
+fn with_projects(line: string, me: WhoamiIdentity) -> string {
+  let names = me.expand.projects.map(|p| p.name)
+  if names.is_empty() { return line }
+  let noun = if names.length() == 1 { "project" } else { "projects" }
+  f"{line}; {noun} {strings.Join(names, ", ")}"
 }
 
 /// The access line: what this identity may see and whether it may write.
@@ -130,7 +146,7 @@ fn whoami(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
     return Err(expired)
   }
   let collection = pb.token_collection(cfg.token).unwrap_or("members")
-  let body = ctx.get(f"/api/collections/{collection}/records/{id}?expand=teams")?
+  let body = ctx.get(f"/api/collections/{collection}/records/{id}?expand=teams,projects")?
   let mut me = WhoamiIdentity { .. }
   if let Err(e) = json.Unmarshal(body.bytes(), &me) {
     return Err(pb.failed(f"decoding the identity response: {e}"))
@@ -139,7 +155,7 @@ fn whoami(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let name = if administrator { "superuser" } else { me.name }
   if json_mode {
     let kind = if administrator { "administrator" } else { me.kind }
-    let access = access_line(ctx, me, body)?.unwrap_or("")
+    let access = access_line(ctx, me, body)?.map(|a| with_projects(a, me)).unwrap_or("")
     return json_value(WhoamiJson {
       id: me.id, name, email: me.email, kind, server: cfg.url, team: cfg.team,
       token_source: config.origin(src.token), scope: me.scope, mode: me.mode, access,
@@ -150,7 +166,7 @@ fn whoami(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   out = out.line(f"team    {team}")
   out = out.line(f"token   {config.origin(src.token)}")
   if let Some(access) = access_line(ctx, me, body)? {
-    out = out.line(f"access  {access}")
+    out = out.line(f"access  {with_projects(access, me)}")
   }
   if administrator {
     out = out.line("Administrator tokens do not name a member. Use 'lll login' for a member session or 'lll bot create bot-NAME' for a bot identity.")

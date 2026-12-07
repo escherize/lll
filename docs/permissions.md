@@ -27,7 +27,8 @@ before enabling per-team roles; the operator explicitly assigns the first Admin.
 One server instance is one workspace. A workspace contains teams. Every issue,
 document, label and project belongs to one team. An issue can belong to a
 project and can have child issues within its team. Projects group work and
-inherit their team's access.
+inherit their team's access; a member can also be granted a single project
+(see Project grants).
 
 ## Identity and effective access
 
@@ -55,6 +56,46 @@ webhooks. Rules such as comment authorship and claim ownership still apply.
 Content in archived teams remains read-only for every actor. Moving content
 requires Editor access in both source and destination teams, and must satisfy the
 record's reference constraints. Projects inherit their team's roles.
+
+## Project grants
+
+A member can be granted single projects instead of a team (LLL-547). The
+grant is the member's `projects` field. Only an infrastructure operator
+(superuser) sets it, through the records API; no member can set its own or
+another member's, and `lll invite create` cannot issue one yet.
+
+A project grant admits:
+
+- the project's issues, and their comments, claims, asks, evidence,
+  attachments, favorites and activity rows;
+- the project record itself;
+- the team record (key and name) and the team's labels.
+
+It admits nothing else of the team: not its other projects, their issues,
+issues with no project, documents or webhooks. Those answer like missing
+records. A project-only member writes the project's issues only under mode
+`rw`; with mode `ro` it reads them. An Editor role needs the team itself, so it
+cannot make a project grant writable. A member that also holds the team writes
+as that team grant allows. Team-level writes (labels, projects, documents,
+webhooks, the team itself) stay with team grants.
+
+Activity rows keep the project their issue had when they were written. If an
+issue moves out of a granted project, the grantee keeps reading the rows from
+while it was there, and reads none written after the move.
+
+An issue in a granted project can move to another project, or out of a
+project, only when the caller and its owner can read the destination; a
+project-only member cannot move an issue where it would no longer see it.
+A bot's project grants are bounded by its owner's, as team grants are. The
+members roster adds the members who read a project the caller reads.
+
+Example, as the operator:
+
+```sh
+LLL_TOKEN="$SUPERUSER_TOKEN" lll api PATCH /api/collections/members/records/MEMBER_ID --body '{"projects":["PROJECT_ID"]}'
+```
+
+`lll whoami` then reads `read-write, no teams; project Website`.
 
 An Editor cannot manage workspace roles, team memberships or team lifecycle
 by virtue of that team role. The Permissions page shows both assigned grants
