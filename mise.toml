@@ -43,8 +43,28 @@ _.path = ["{{config_root}}/target/.lisette/bin"]
 #
 # Note: not named `up` — `mise run up` collides with mise's own `mise up`.
 
+# LLL-920: build and test, the two tasks the gate starts with, both depend on
+# disk-check, so a gate (and any task that builds) stops before it compiles
+# when the Go build cache's or the checkout's volume has under 10 GB free,
+# instead of failing halfway with "no space left on device". mise runs a shared
+# dependency once. GATE_MIN_FREE_GB sets the threshold (0 turns it off);
+# GATE_FREE_GB simulates the free space, for tests. It deletes nothing.
+[tasks.disk-check]
+description = "Stop when the Go cache's or the checkout's volume has under GATE_MIN_FREE_GB (10) GB free"
+dir = "{{config_root}}"
+run = "python3 scripts/disk_preflight.py"
+
+# LLL-920: the explicit, manual way to shrink the shared Go build cache.
+# Deletes only entries unused for 2 hours or more, so it is safe while other
+# worktrees' gates run; never `go clean -cache` then. Nothing runs it for you.
+[tasks.go-cache-trim]
+description = "Delete Go build cache entries unused for 2 hours or more (safe alongside running gates)"
+dir = "{{config_root}}"
+run = "sh scripts/go_cache_trim.sh"
+
 [tasks.build]
 description = "Compile lll to target/.lisette/bin/lll"
+depends = ["disk-check"]
 # C is available on macOS and Linux; Python keeps explicit UTF-8 text I/O.
 # Task-local settings leave the developer's interactive locale unchanged.
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
@@ -100,6 +120,7 @@ run = "python3 scripts/protect_archive.py"
 
 [tasks.test]
 description = "Unit tests"
+depends = ["disk-check"]
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
 dir = "{{config_root}}"
 # LLL-394: the config tests assert which SOURCE supplied each setting, and env
@@ -145,6 +166,7 @@ python3 -m unittest discover -s scripts -p 'test_local_http.py'
 python3 -m unittest discover -s scripts -p 'test_ci_parts.py'
 python3 -m unittest discover -s scripts -p 'test_verify.py'
 python3 -m unittest discover -s scripts -p 'test_tool_pins.py'
+python3 -m unittest discover -s scripts -p 'test_disk_preflight.py'
 python3 scripts/check_assets.py
 """
 

@@ -61,6 +61,20 @@ Run both as they are, from your own shell. Do not prefix them with
   run the install command it names (`playwright-cli install-browser chromium`).
   CI sets both variables itself in `.github/actions/setup-browser`.
 
+- **A full disk stops the gate at the start.** `build` and `test` depend on
+  `disk-check` (`scripts/disk_preflight.py`, LLL-920). It checks the volume
+  holding the Go build cache (`go env GOCACHE`) and the checkout, and below
+  10 GB free it stops before anything compiles, printing the free space, the
+  threshold and what to do. Parallel worktree gates share one Go cache: on
+  2026-12-07 seven of them grew it to 22 GB and a gate died halfway with "no
+  space left on device". `GATE_MIN_FREE_GB` sets the threshold (`0` turns it
+  off); `GATE_FREE_GB` simulates the free space for tests. The check deletes
+  nothing. To free space, run `mise run go-cache-trim`: it deletes only cache
+  entries unused for 2 hours or more, so it is safe while other gates run.
+  Never run `go clean -cache` while another worktree is building. On macOS,
+  space freed under a Time Machine local snapshot stays in use until the
+  snapshot goes: `tmutil listlocalsnapshots /`.
+
 `mise run verify` is described in `lll-verify`: it boots a scratch board,
 runs your script against it, stops it, deletes its own temp directory and
 prints the evidence paths.
