@@ -1,5 +1,5 @@
 # Sourced (`. scripts/task_env.sh`) at the top of every mise task that boots
-# lll or a browser. POSIX sh: mise runs tasks with `sh -c`. LLL-909.
+# lll or a browser. POSIX sh: mise runs tasks with `sh -c`. LLL-909, LLL-918.
 #
 # 1. The run must not inherit an identity or a board. An agent's shell exports
 #    LLL_TOKEN, LLL_AGENT and LLL_CONFIG_HOME; env outranks every config file,
@@ -16,7 +16,12 @@ for _lll_var in $(env | sed -n 's/^\(LLL_[A-Za-z0-9_]*\)=.*/\1/p'); do
 done
 unset _lll_var XDG_CONFIG_HOME
 
-# 2. The browser. playwright-cli defaults to the Google Chrome channel. When
+# 2. The toolchain. Put mise.toml's pinned lis, go, node and playwright-cli
+#    ahead of any global copy, stop on a version mismatch, and print the
+#    versions so every task log shows what it ran (LLL-918).
+. scripts/tool_pins.sh
+
+# 3. The browser. playwright-cli defaults to the Google Chrome channel. When
 #    that is not installed and the caller chose no config, use
 #    scripts/browser-ci.json, which selects the bundled Chromium that CI uses.
 #    The e2e fixtures replace HOME, so the browser cache is named here, under
