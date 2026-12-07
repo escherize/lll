@@ -3,6 +3,25 @@
 Start a board, join one, or share yours. Server settings and administrator
 procedures are in [server operations](server-operations.md).
 
+## What runs
+
+Every lll board is one server: PocketBase over SQLite, serving the API, the
+web board, live updates and logins. The CLI and the web board are clients of
+that server over HTTP. This holds on a laptop too. The server is what makes a
+claim hold when many agents try for the same issue at once, gives each agent
+and each person its own token, and keeps the board live. It is also why a
+board has a port and a login.
+
+- **Local or hosted.** `lll new` and `lll up` run the server on your machine;
+  a hosted board runs the same server elsewhere.
+- **One server, a team per project.** For a second project, add a team on the
+  server you already run rather than starting another board. Point each
+  repository at its team with `lll attach --key KEY`
+  ([details](#choose-a-team-for-a-repository)).
+- **Moving a board.** `lll export DIR` writes a team as Markdown;
+  `lll import dir DIR` rebuilds it on another server. Comments do not carry
+  over on import yet. [What is restored](export-mirror.md#restored-fields).
+
 ## Start your own board
 
 Install lll ([other platforms](https://github.com/escherize/lll/releases/latest)):
