@@ -19,12 +19,12 @@ with tempfile.TemporaryDirectory(prefix='lll-json-errors-') as home:
 
     def run(*args, extra=None, machine=True):
         return subprocess.run([binary, *(['--json-errors'] if machine else []), *args],
-            env=env | (extra or {}), capture_output=True, text=True, timeout=30)
+            env=env | (extra or {}), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30)
 
     def refusal(result, code, reason, status=None, stdout=''):
         assert result.returncode == code, (result.returncode, code)
         assert result.stdout == stdout, 'diagnostic changed stdout'
-        packet = json.loads(result.stderr)
+        packet = json.loads(result.stderr.splitlines()[-1])
         assert set(packet) == {'error'}
         error = packet['error']
         assert set(error) == {'reason', 'exit_code', 'http_status', 'server_code', 'output_failed', 'recovery'}
@@ -34,6 +34,8 @@ with tempfile.TemporaryDirectory(prefix='lll-json-errors-') as home:
         assert not error['output_failed'] and error['recovery'] == ''
         return error
 
+    # The shared fixture may carry a legacy blank kind, not "person".
+    person = json.loads(run('whoami', '--json').stdout)['kind'] == 'person'
     refusal(run('not-a-command'), 2, 'usage', 0)
     refusal(run('whoami', extra={'LLL_TOKEN': 'not-a-lll-token'}), 6, 'not_authenticated', 0)
     parts = env['LLL_TOKEN'].split('.')
@@ -44,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='lll-json-errors-') as home:
     empty = run('issue', 'next')
     refusal(empty, 5, 'nothing_to_do', 0)
     created = run('issue', 'create', '-t', 'Typed refusals', '--json')
-    assert created.returncode == 0 and not created.stderr
+    assert created.returncode == 0 and ("next minor release" in created.stderr) == person
     key = json.loads(created.stdout)['key']
     for args in [('issue', 'release', key), ('issue', 'claim', key, '--renew')]:
         error = refusal(run(*args), 4, 'not_claimed', 0)
@@ -61,7 +63,7 @@ with tempfile.TemporaryDirectory(prefix='lll-json-errors-') as home:
         assert len(json.loads(page.stdout)['items']) == count
     refusal(run('comment', 'list', '--since', 'do-not-echo-this-cursor'), 2, 'usage', 0)
     ordinary = run('issue', 'release', key, machine=False)
-    assert ordinary.returncode == 4 and ordinary.stderr.startswith('Error: ')
+    assert ordinary.returncode == 4 and ordinary.stderr.splitlines()[-1].startswith('Error: ')
 
     class Answers(http.server.BaseHTTPRequestHandler):
         status = 409

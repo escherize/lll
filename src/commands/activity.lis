@@ -145,7 +145,7 @@ fn event_actor(e: AuditEvent, names: Map<string, string>) -> string {
     "superuser" => "an administrator",
     _ => display.member_name(e.actor, names.get(e.actor.string()).unwrap_or(""), "unknown"),
   }
-  display.byline(name, e.agent)
+  display.via_agent(name, e.agent)
 }
 
 /// One phrase per kind of write; an issue update names the fields it

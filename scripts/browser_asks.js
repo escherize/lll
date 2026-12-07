@@ -18,7 +18,7 @@ async page => {
     const asks = page.locator('.issue-asks');
     await asks.waitFor();
     if (!(await asks.locator('.ask-question').innerText()).includes('Ship behind a flag?')) throw new Error('issue page does not show the question');
-    if (!(await asks.locator('.meta').innerText()).includes('agent wt-a')) throw new Error('issue page does not name the asking session');
+    if (!(await asks.locator('.meta').innerText()).includes('via wt-a')) throw new Error('issue page does not name the asking session');
 
     // Moving it to done from the board is refused while the ask is open.
     const finish = await page.request.post(`${base}/state`, {headers: {Origin: base}, form: {key: 'ASKB-1', state: 'done'}});

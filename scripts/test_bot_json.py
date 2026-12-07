@@ -22,7 +22,7 @@ jwt = re.compile(r'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+')
 
 def cli(*args, extra=None, expected=0):
     result = subprocess.run([binary, *args], env=env | (extra or {}),
-                            capture_output=True, text=True, timeout=30)
+                            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30)
     assert result.returncode == expected, f'{args[:3]} returned {result.returncode}, expected {expected}'
     return result
 
@@ -44,16 +44,24 @@ def members():
     return {row['name']: row for row in page['items']}
 
 
-def credentials(result, name, team=''):
+def credentials(result, name, team='', warning=False):
     packet = json.loads(result.stdout)
     assert set(packet) == {'name', 'url', 'token', 'team'}, 'unexpected credential fields'
     assert (packet['name'], packet['url'], packet['team']) == (name, api, team)
     assert packet['token'] and result.stdout.endswith('\n')
-    assert not result.stderr, 'credential output carried a notice'
+    if warning:
+        assert 'next minor release' in result.stderr and 'lll bot create' in result.stderr, result.stderr
+    else:
+        assert not result.stderr, 'bot creation carried a notice'
     code, _ = call('/api/collections/members/auth-refresh', {}, packet['token'])
     assert code == 200, 'printed credential does not authenticate'
     return packet
 
+
+# The shared e2e fixture predates explicit kind values: a blank kind is not
+# the confirmed "person" identity that the advisory checks. Keep the stream
+# contract for either fixture, with stdin explicitly noninteractive.
+owner_is_person = json.loads(cli('whoami', '--json').stdout)['kind'] == 'person'
 
 # No configured/visible team is needed. A known-invalid configured context
 # must not be mistaken for an access restriction or trigger attachment.
@@ -115,7 +123,7 @@ assert set(members()) == before, 'empty context wrote a member'
 # Output format changes no authority. Another person and the bot itself
 # cannot rotate it; the human owner can, and the previous token retires.
 code, outsider = call('/api/collections/members/records', {'name': 'json-outsider',
-    'email': 'json-outsider@example.invalid', 'password': 'isolated-password', 'passwordConfirm': 'isolated-password'})
+    'email': 'json-outsider@example.invalid', 'password': 'isolated-password', 'passwordConfirm': 'isolated-password', 'kind': 'person'})
 assert code == 200
 code, login = call('/api/collections/members/auth-with-password',
                   {'identity': 'json-outsider@example.invalid', 'password': 'isolated-password'})
@@ -123,8 +131,9 @@ assert code == 200
 for token in (login['token'], first['token']):
     refused = cli('bot', 'rotate', 'bot-json-owner', '--json', extra={'LLL_TOKEN': token}, expected=4)
     assert not refused.stdout and not jwt.search(refused.stderr)
+    assert ('next minor release' in refused.stderr) == (token == login['token'])
 assert call('/api/collections/members/auth-refresh', {}, first['token'])[0] == 200
-rotated = credentials(cli('bot', 'rotate', 'bot-json-owner', '--json'), 'bot-json-owner')
+rotated = credentials(cli('bot', 'rotate', 'bot-json-owner', '--json'), 'bot-json-owner', warning=owner_is_person)
 assert rotated['token'] != first['token']
 assert call('/api/collections/members/auth-refresh', {}, first['token'])[0] == 401
 
@@ -160,7 +169,7 @@ for verb, name in [('rotate', 'bot-json-owner'), ('create', 'bot-json-lost-creat
     assert process.returncode != 0 and 'not written anywhere' in error, f'output-loss exit={process.returncode}, stderr_empty={not error}'
     assert f'lll bot rotate {name} --json' in error and not jwt.search(error)
     assert name in members(), 'committed bot was hidden after output loss'
-    credentials(cli('bot', 'rotate', name, '--json'), name)
+    credentials(cli('bot', 'rotate', name, '--json'), name, warning=owner_is_person)
 
 # A committed create followed by a refused mint must not look like no write
 # happened, print a partial credential, or retry creation automatically.
@@ -211,5 +220,5 @@ finally:
     proxy.shutdown()
     proxy.server_close()
     thread.join(timeout=5)
-credentials(cli('bot', 'rotate', 'bot-json-mint-failed', '--json'), 'bot-json-mint-failed')
+credentials(cli('bot', 'rotate', 'bot-json-mint-failed', '--json'), 'bot-json-mint-failed', warning=owner_is_person)
 print('Bot JSON: exact packet, optional context, owner/creator bounds, invalid no-I/O formats, create refusal, rotation, legacy formats and lost/failed-token recovery passed')

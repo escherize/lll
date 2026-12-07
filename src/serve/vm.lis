@@ -71,6 +71,7 @@ pub struct CardVM {
   pub parent: IssueLinkVM,
   pub children_progress: string,
   pub claim_holder: string,
+  pub claim_agent: string,
   pub attachment_count: int,
   pub id: string,
   pub key: string,
