@@ -14,7 +14,7 @@ runs:
     - name: Install browser tooling
       shell: bash
       run: |
-        npm install -g @playwright/cli@0.1.13
+        npm install -g @playwright/cli@0.1.22
         if [ "$RUNNER_OS" = Linux ]; then
           playwright-cli install-browser chromium --with-deps
         else
