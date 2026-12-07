@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise PR body transport with a real issue API and a recording gh."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import http.server
 from local_http import LocalHTTPServer
@@ -30,7 +31,7 @@ sys.exit(int(os.environ.get('PR_EXIT', '0')))
                PATH=directory + os.pathsep + os.environ['PATH'])
 
     def run(*args, body=None, extra=None):
-        return subprocess.run([binary, *args], input=body, env=dict(env, **(extra or {})),
+        return subprocess.run([binary, *confirm_admin(args)], input=body, env=dict(env, **(extra or {})),
                               cwd=directory, capture_output=True, text=True, timeout=20)
 
     # The 40k emoji body exceeds Linux's single-argument byte ceiling while

@@ -9,6 +9,7 @@ landing page already taught us that lesson once.
 So this boots the demo and checks the promises rather than the seeding. Counting
 ten issues would pass forever while every claim rotted.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 import re
@@ -78,7 +79,7 @@ def main() -> None:
         assert 'pointed at this board' in out, f'CLI was left unconfigured:\n{out}'
 
         def cli(*args, **kw):
-            return subprocess.run([str(LLL), *args], cwd=base / 'work',
+            return subprocess.run([str(LLL), *confirm_admin(args)], cwd=base / 'work',
                                   env=dict(env, **kw.pop('extra', {})),
                                   capture_output=True, text=True, timeout=60)
 

@@ -121,10 +121,30 @@ line). `lll issue next --claim --json` and `lll issue start --json` print no
 normal progress notice: the JSON carries the claim and the branch. `lll bot create
 --env` and `lll bot rotate --env` print the two export lines on stdout.
 
-A write using a person token with an agent label or no terminal on stdin
-prints an advisory warning on stderr, including with `--json`, `--env` or
-`--json-errors`. It does not change stdout or the exit code. `lll bot create`
-is exempt so a worker can provision its own credential without a terminal.
+A write is an agent write when it carries an agent label (`--agent` or
+`LLL_AGENT`) or has no terminal on stdin. On a person's token, lll decides
+before sending anything:
+
+| the token | agent label | no terminal, no label |
+|---|---|---|
+| a login saved by `lll login` (interactive-only) | refused, exit 4 | refused, exit 4 |
+| a login saved by `lll login --allow-agents` | runs | runs |
+| any other person token: an older login, `LLL_TOKEN`, a repo file, `lll up` | refused, exit 4 | runs, with a warning on stderr |
+
+The refusal and the warning name the one command that creates and loads a
+bot: `eval "$(lll bot create bot-NAME --team KEY --env)"`. `lll bot create`
+is never refused, so a worker can provision its own credential without a
+terminal. The warning goes to stderr, including with `--json`, `--env` or
+`--json-errors`, and does not change stdout or the exit code. Bot tokens and
+reads are not affected.
+
+Admin commands on a person's token ask for confirmation at a terminal
+(`[y/N]` on stderr): `issue release|close|update|delete --force`,
+`member create|delete|access|permissions|invite`, `member set-password`
+for another member, `token create`, and `bot rotate|disable|remove`. With an
+agent label or no terminal they are refused (exit 4) unless the command line
+carries `--confirm-admin`. A declined confirmation exits 4 and changes
+nothing.
 
 ## JSON output
 

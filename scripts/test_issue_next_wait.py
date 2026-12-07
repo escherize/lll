@@ -5,6 +5,7 @@ Runs against the isolated e2e service in a team of its own, so the agenda
 holds only the issues created here. Each waiting case starts with nothing to
 offer, starts the waiter, proves it is still running, then changes the board.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import os
 import subprocess
 import sys
@@ -16,7 +17,7 @@ env.pop('LLL_AGENT', None)
 
 
 def invoke(*args, timeout=30):
-    return subprocess.run([binary, *args], env=env, capture_output=True,
+    return subprocess.run([binary, *confirm_admin(args)], env=env, capture_output=True,
                           text=True, timeout=timeout)
 
 

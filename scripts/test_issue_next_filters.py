@@ -5,6 +5,7 @@ Runs against the isolated e2e service in a team of its own, so the agenda
 holds only the issues created here. Every filter has a decoy that ranks
 higher and that the filter must skip.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 import subprocess
@@ -15,7 +16,7 @@ env = dict(os.environ, LLL_URL=api, LLL_TEAM='NXT')
 
 
 def invoke(*args):
-    return subprocess.run([binary, *args], env=env, capture_output=True,
+    return subprocess.run([binary, *confirm_admin(args)], env=env, capture_output=True,
                           text=True, timeout=15)
 
 

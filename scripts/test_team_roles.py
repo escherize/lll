@@ -4,6 +4,7 @@
 No service URL or data path is accepted. All identities and credentials are
 throwaway; the receipt records decisions, never tokens.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import argparse
 import hashlib
 import json
@@ -166,7 +167,7 @@ def main():
 
             def cli(actor, *argv, code=0, stdin=None):
                 current = dict(env, LLL_URL=api, LLL_TOKEN=actor)
-                result = subprocess.run([binary, *argv], cwd=root, env=current, input=stdin,
+                result = subprocess.run([binary, *confirm_admin(argv)], cwd=root, env=current, input=stdin,
                     capture_output=True, text=True, timeout=30)
                 assert result.returncode == code, (argv, result.returncode, result.stdout, result.stderr)
                 assert env['LLL_ADMIN_PASSWORD'] not in result.stdout + result.stderr

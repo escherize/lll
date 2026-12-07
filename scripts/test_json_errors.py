@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='lll-json-errors-') as home:
     empty = run('issue', 'next')
     refusal(empty, 5, 'nothing_to_do', 0)
     created = run('issue', 'create', '-t', 'Typed refusals', '--json')
-    assert created.returncode == 0 and ("next minor release" in created.stderr) == person
+    assert created.returncode == 0 and ("Warning: this write has no terminal" in created.stderr) == person
     key = json.loads(created.stdout)['key']
     for args in [('issue', 'release', key), ('issue', 'claim', key, '--renew')]:
         error = refusal(run(*args), 4, 'not_claimed', 0)

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Deterministic watch condition checks using the CLI suite's isolated server."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import http.server
 from local_http import LocalHTTPServer
 import json
@@ -13,7 +14,7 @@ import urllib.request
 binary, api, key = sys.argv[1:]
 env = dict(os.environ, LLL_URL=api)
 def cli(*args):
-    return subprocess.check_output([binary, *args], env=env, text=True, timeout=12)
+    return subprocess.check_output([binary, *confirm_admin(args)], env=env, text=True, timeout=12)
 issue = json.loads(cli('issue', 'view', key, '--json'))
 def create(body):
     request = urllib.request.Request(api + '/api/collections/comments/records',

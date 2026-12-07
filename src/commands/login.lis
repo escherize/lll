@@ -71,6 +71,11 @@ pub fn login_spec() -> Slice<flags.Flag> {
       ..,
     },
     flags.Flag {
+      name: "--allow-agents",
+      help: "let agents and scripts write with this login (an agent label or no\nterminal); needs a terminal. Without it the login is interactive-only",
+      ..,
+    },
+    flags.Flag {
       name: "--create",
       help: "no account yet: create the member first, using LLL_ADMIN_EMAIL/LLL_ADMIN_PASSWORD",
       ..,
@@ -114,6 +119,12 @@ fn login(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   // One reader for the whole flow: a second bufio.Reader would race the
   // first's read-ahead and could lose a line behind the one it read
   // (LLL-686: --admin-password - lost the password answers after it).
+  // LLL-910: the person allows agents on their own login, at a terminal. A
+  // script or an agent, which has none, cannot grant itself that.
+  if p.given("--allow-agents") && !term.IsTerminal(os.Stdin.Fd() as int) {
+    return Err(pb.fail(pb.ErrorKind.Refused, "--allow-agents needs a terminal: the person who owns this login runs 'lll login --allow-agents' themselves. An agent should use its own bot instead: eval \"$(lll bot create bot-NAME --team KEY --env)\""))
+  }
+  let agents = if p.given("--allow-agents") { "allow" } else { "interactive" }
   let mut input = bufio.NewReader(os.Stdin)
   let admin = given_admin_login(ctx.settings, p, input)?
   let admin_email = admin_login_email(admin)
@@ -142,7 +153,7 @@ fn login(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
     // override of the configured one for this command.
     let ctx = if target != "" { ctx.with_url(target) } else { ctx }
     let (name, read_only) = token_identity(ctx, tok)?
-    return finish_login(ctx, target, plan, before_login, saved_before_login, board_endpoint, tok, name, read_only)
+    return finish_login(ctx, target, plan, before_login, saved_before_login, board_endpoint, tok, name, read_only, agents)
   }
   // Nothing to prompt at: say what is missing in one go rather than one
   // refusal per flag. Scripts, CI and agents are exactly the callers with no
@@ -252,6 +263,7 @@ would put a second account on that address. --create makes YOUR login: pass
     auth.token,
     auth.record.name,
     auth.record.access().map_or(false, |a| !a.mode.writes()),
+    agents,
   ).map_err(|e| e.after(out))?))
 }
 
@@ -380,6 +392,7 @@ fn finish_login(
   token: string,
   name: string,
   read_only: bool,
+  agents: string,
 ) -> Result<output.Output, pb.CliError> {
   let mut out = output.none()
   // The home config, never the repo's: .lll.toml is committed (TASK-168) and
@@ -407,8 +420,18 @@ fn finish_login(
     }
   }
   let path = set_home_key(ctx.settings, "token", token).map_err(|e| e.after(out))?
+  // LLL-910: the setting sits beside the token it governs. Written after
+  // the token, so a failure here leaves the stricter reading: a login with
+  // no setting refuses labelled agent writes.
+  let _ = set_home_key(ctx.settings, "agents", agents).map_err(|e| e.after(out))?
   out = out.line(f"logged in as {name}")
   out = out.line(f"token saved to {path}")
+  let consent = if agents == "allow" {
+    "agents allowed: agent and non-interactive writes may use this login"
+  } else {
+    "interactive-only: agent and non-interactive writes with this login are refused; give agents a bot ('lll bot create'), or log in again with --allow-agents"
+  }
+  out = out.line(consent)
   if ctx.settings.env.token != "" {
     out = out.notice("note: LLL_TOKEN is set in this shell and overrides the saved token until it is unset")
   }
@@ -711,6 +734,7 @@ fn logout(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   }
   if from_logins { return Ok(out) }
   let cleared = clear_home_key(ctx.settings, "token")?
+  let _ = clear_home_key(ctx.settings, "agents")?
   if cleared {
     out = out.line(f"token cleared from {path}")
   } else {

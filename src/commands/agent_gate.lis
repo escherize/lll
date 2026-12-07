@@ -1,0 +1,224 @@
+import "go:bufio"
+import "go:fmt"
+import "go:os"
+import "go:regexp"
+import "go:strings"
+
+import "config"
+import "flags"
+import "pb"
+import "records"
+
+/// The command table includes mixed read/write verbs. Only their write forms
+/// are agent writes; parsing and help have already finished.
+fn board_write(noun: string, call: flags.Call) -> bool {
+  if let flags.Access.Read = call.command.access { return false }
+  if !talks_to_server(noun) { return false }
+  let p = call.parsed
+  match (noun, call.command.name) {
+    ("bot", "create") => false,
+    ("issue", "next") => p.given("--claim"),
+    ("issue", "comment") | ("issue", "ask") => p.given("-b") || p.nth(1) != "",
+    ("issue", "evidence") => p.given("--command"),
+    ("member", "permissions") => !p.given("--preview") && (p.given("--role") || p.given("--workspace-role")),
+    ("member", "access") => !p.given("--preview") && ["--role", "--workspace-role", "--team", "--all-teams", "--no-teams", "--add-team", "--remove-team", "--read-only", "--read-write"].any(|flag| p.given(flag)),
+    ("project", "delete") => !p.given("--dry-run"),
+    ("api", _) => !p.given("--schema") && ["POST", "PUT", "PATCH", "DELETE"].contains(strings.ToUpper(p.nth(0))),
+    _ => true,
+  }
+}
+
+/// The verbs that carry --confirm-admin (LLL-910): forcing over an issue's
+/// claim or ask, member management, and token management. `bot create` is
+/// not one: it is how an agent gets off a person's token, so it must stay a
+/// single non-interactive step.
+fn admin_verbs() -> Slice<string> {
+  [
+    "issue release", "issue close", "issue update", "issue delete",
+    "member create", "member delete", "member access", "member permissions",
+    "member set-password", "member invite",
+    "token create",
+    "bot rotate", "bot disable", "bot remove",
+  ]
+}
+
+/// The flag an admin command takes in place of the terminal confirmation.
+fn confirm_admin_flag() -> flags.Flag {
+  flags.Flag {
+    name: "--confirm-admin",
+    help: "confirm this admin command without a terminal prompt (needed with no\nterminal or an agent label on a person's token)",
+    ..,
+  }
+}
+
+/// The command table with --confirm-admin on every admin verb.
+fn with_admin_flag(nouns: Slice<flags.Noun>) -> Slice<flags.Noun> {
+  let verbs = admin_verbs()
+  nouns.map(|n| {
+    let add = |cs: Slice<flags.Command>| cs.map(|c| {
+      let mut verb = c
+      if verbs.contains(f"{n.name} {c.name}") { verb.spec = c.spec.append(confirm_admin_flag()) }
+      verb
+    })
+    match n.shape {
+      flags.Shape.Verbs(cs) => flags.Noun { shape: flags.Shape.Verbs(add(cs)), ..n },
+      flags.Shape.VerbsOr(cs, default) => flags.Noun { shape: flags.Shape.VerbsOr(add(cs), default), ..n },
+      flags.Shape.Single(_) | flags.Shape.Topics => n,
+    }
+  })
+}
+
+/// What the admin command does, or None when this call is not one. Forcing
+/// is the admin form of the issue verbs; the member and token verbs are
+/// admin in their write forms, and setting your own password is not.
+fn admin_operation(noun: string, call: flags.Call) -> Option<string> {
+  let verb = call.command.name
+  // The spec, not the verb's name: a sub-verb can share a name with an
+  // admin verb ('issue comment delete' is not 'issue delete'), and only the
+  // admin verbs themselves carry --confirm-admin (with_admin_flag).
+  let carries = call.command.spec.any(|flag| flag.name == "--confirm-admin")
+  if !carries || !admin_verbs().contains(f"{noun} {verb}") || !board_write(noun, call) { return None }
+  let p = call.parsed
+  match (noun, verb) {
+    ("issue", _) => if p.given("--force") { Some(f"issue {verb} --force") } else { None },
+    ("member", "set-password") => if p.given("--old-password") { None } else { Some("member set-password") },
+    _ => Some(f"{noun} {verb}"),
+  }
+}
+
+/// What the CLI does with a write before it runs (LLL-910).
+enum Verdict {
+  Allow,
+  /// Run it, with this line on stderr.
+  Warn(string),
+  /// Do not run it.
+  Refuse(string),
+  /// Ask at the terminal first; this is the question.
+  Confirm(string),
+}
+
+/// Who is writing, as far as the CLI can tell before it runs anything.
+struct Writer {
+  /// The token's member is a confirmed person (not a bot, administrator,
+  /// or a legacy member with no kind).
+  person: bool,
+  /// --agent or LLL_AGENT; "" for none.
+  label: string,
+  /// stdin is a terminal.
+  interactive: bool,
+  login: config.LoginAgents,
+  team: string,
+}
+
+/// Pure. The decision for one command, from the policy in LLL-882 and
+/// LLL-910. `write` is a board write; `admin` names an admin operation;
+/// `admin_flag` is --confirm-admin.
+///
+/// On a person's token, an agent write is one with an agent label or with no
+/// terminal on stdin. A login saved by `lll login` refuses it unless the
+/// person allowed agents on that login. A token without that setting (a
+/// login from an older release, LLL_TOKEN, a repo file, `lll up`) refuses a
+/// labelled write and warns on an unlabelled one. Admin operations on a
+/// person's token then need a terminal confirmation, or --confirm-admin.
+fn verdict(w: Writer, write: bool, admin: Option<string>, admin_flag: bool) -> Verdict {
+  if !w.person || !write { return Verdict.Allow }
+  let agent = w.label != "" || !w.interactive
+  if agent {
+    match w.login {
+      config.LoginAgents.Allow => (),
+      config.LoginAgents.Interactive => return Verdict.Refuse(refusal_text(w, true)),
+      config.LoginAgents.Unset => if w.label != "" { return Verdict.Refuse(refusal_text(w, false)) },
+    }
+  }
+  if let Some(op) = admin {
+    if !admin_flag && agent {
+      return Verdict.Refuse(f"'{op}' is an admin command on a person's token, and this run has {agent_reason(w)}. A person confirms it at a terminal; to run it from a script, pass --confirm-admin.")
+    }
+    if !admin_flag { return Verdict.Confirm(f"'{op}' is an admin command. Run it as yourself?") }
+  }
+  if agent {
+    if w.login == config.LoginAgents.Unset { return Verdict.Warn(warning_text(w.label, w.team)) }
+  }
+  Verdict.Allow
+}
+
+fn agent_reason(w: Writer) -> string {
+  if w.label != "" { f"the agent label {safe_label(w.label)}" } else { "no terminal on stdin" }
+}
+
+/// The label is self-asserted, and is never interpolated into a shell command
+/// unless it has the same safe shape accepted by the server.
+fn safe_label(label: string) -> string {
+  if regexp.MustCompile(r"^[A-Za-z0-9._-]{1,64}$").MatchString(label) { label } else { "worker" }
+}
+
+/// The one-step way off a person's token: create and load a bot.
+fn bot_command(label: string, team: string) -> string {
+  let key = records.normalize_team_key(team)
+  let (key, hint) = if records.team_key_problem(key).is_none() { (key, "") } else { ("KEY", " (replace KEY with your team key)") }
+  f"eval \"$(lll bot create bot-{safe_label(label)} --team {key} --env)\"{hint}"
+}
+
+fn refusal_text(w: Writer, interactive_only: bool) -> string {
+  let why = if interactive_only {
+    "this login is interactive-only"
+  } else {
+    "agent writes on a person's token are refused"
+  }
+  f"refused: this write uses a person's token with {agent_reason(w)}, and {why}. Create and load a bot token instead: {bot_command(w.label, w.team)}
+To let agents use this login, its owner runs 'lll login --allow-agents' at a terminal."
+}
+
+fn warning_text(label: string, team: string) -> string {
+  f"Warning: this write has no terminal and uses a person's token. A login saved by 'lll login' refuses it; this token predates that or is not a saved login. Create and load a bot token instead: {bot_command(label, team)}"
+}
+
+/// The confirmation at the terminal: the question on stderr, so stdout stays
+/// the command's own; anything but y or yes declines.
+fn confirm_admin(question: string) -> bool {
+  let _ = fmt.Fprint(os.Stderr, f"{question} [y/N] ")
+  let mut scanner = bufio.NewScanner(os.Stdin)
+  if !scanner.Scan() { return false }
+  let a = strings.ToLower(strings.TrimSpace(scanner.Text()))
+  a == "y" || a == "yes"
+}
+
+/// The gate every command passes before it runs (LLL-910): Ok with an
+/// optional stderr line, or the refusal. A command that is neither a board
+/// write nor an admin operation costs no request. If the token's member
+/// cannot be read, the gate lets the command through: the server's own
+/// rules still apply to the write.
+pub fn agent_gate(ctx: pb.Client, noun: string, call: flags.Call, interactive: bool) -> Result<Option<string>, pb.CliError> {
+  let write = board_write(noun, call)
+  if !write { return Ok(None) }
+  let label = if call.command.spec.any(|flag| flag.name == "--agent") && call.parsed.given("--agent") { call.parsed.one("--agent") } else { ctx.settings.env.agent }
+  let admin = admin_operation(noun, call)
+  if interactive && label == "" && admin.is_none() { return Ok(None) }
+  let token = ctx.token()
+  let Some(collection) = pb.token_collection(token) else { return Ok(None) }
+  let Some(id) = pb.token_subject(token) else { return Ok(None) }
+  let mut member = WhoamiIdentity { .. }
+  if pb.fetch(ctx, f"/api/collections/{collection}/records/{id}", "member kind", &member).is_err() { return Ok(None) }
+  let configured = ctx.settings.config().map_or("", |c| c.team)
+  // An explicit issue key selects its own team, even from another team's
+  // checkout. A title on create or the team-wide next verb is not a key.
+  let team = if noun == "issue" && !["create", "next"].contains(call.command.name) {
+    records.split_issue_key(deslug(call.parsed.first())).map_or(configured, |(key, _)| key)
+  } else { configured }
+  let w = Writer {
+    person: member.collection == "members" && member.kind == "person",
+    label,
+    interactive,
+    login: ctx.settings.login_agents(),
+    team,
+  }
+  let admin_flag = call.command.spec.any(|flag| flag.name == "--confirm-admin") && call.parsed.given("--confirm-admin")
+  match verdict(w, write, admin, admin_flag) {
+    Verdict.Allow => Ok(None),
+    Verdict.Warn(line) => Ok(Some(line)),
+    Verdict.Refuse(why) => Err(pb.fail(pb.ErrorKind.Refused, why)),
+    Verdict.Confirm(question) => {
+      if confirm_admin(question) { Ok(None) } else { Err(pb.fail(pb.ErrorKind.Refused, "aborted: the admin command was not confirmed; nothing changed")) }
+    },
+  }
+}

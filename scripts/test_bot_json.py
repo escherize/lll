@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Machine bot credentials keep the existing ownership and retry rules."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import http.server
 from local_http import LocalHTTPServer
 import json
@@ -21,7 +22,7 @@ jwt = re.compile(r'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+')
 
 
 def cli(*args, extra=None, expected=0):
-    result = subprocess.run([binary, *args], env=env | (extra or {}),
+    result = subprocess.run([binary, *confirm_admin(args)], env=env | (extra or {}),
                             capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30)
     assert result.returncode == expected, f'{args[:3]} returned {result.returncode}, expected {expected}'
     return result
@@ -50,7 +51,7 @@ def credentials(result, name, team='', warning=False):
     assert (packet['name'], packet['url'], packet['team']) == (name, api, team)
     assert packet['token'] and result.stdout.endswith('\n')
     if warning:
-        assert 'next minor release' in result.stderr and 'lll bot create' in result.stderr, result.stderr
+        assert 'Warning: this write has no terminal' in result.stderr and 'lll bot create' in result.stderr, result.stderr
     else:
         assert not result.stderr, 'bot creation carried a notice'
     code, _ = call('/api/collections/members/auth-refresh', {}, packet['token'])
@@ -131,7 +132,7 @@ assert code == 200
 for token in (login['token'], first['token']):
     refused = cli('bot', 'rotate', 'bot-json-owner', '--json', extra={'LLL_TOKEN': token}, expected=4)
     assert not refused.stdout and not jwt.search(refused.stderr)
-    assert ('next minor release' in refused.stderr) == (token == login['token'])
+    assert ('Warning: this write has no terminal' in refused.stderr) == (token == login['token'])
 assert call('/api/collections/members/auth-refresh', {}, first['token'])[0] == 200
 rotated = credentials(cli('bot', 'rotate', 'bot-json-owner', '--json'), 'bot-json-owner', warning=owner_is_person)
 assert rotated['token'] != first['token']

@@ -6,6 +6,7 @@ is listening, resume with --after and get every event in order; then prove
 the handoff to live events, catch-up after the server restarts, refusals of
 cursors this log cannot honor, filters on replay and team visibility.
 """
+from allowed_login import allowed_login, confirm_admin  # LLL-910: agent labels need an allowed login
 import json
 import os
 from pathlib import Path
@@ -73,7 +74,7 @@ with tempfile.TemporaryDirectory(prefix='lll-watch-resume-') as directory:
         client.update(LLL_URL=api, LLL_TEAM='RES', LLL_TOKEN=token)
 
         def run(*args, who=token, team='RES'):
-            return subprocess.run([binary, *args], env=dict(client, LLL_TOKEN=who, LLL_TEAM=team), cwd=root,
+            return subprocess.run([binary, *confirm_admin(args)], env=allowed_login(dict(client, LLL_TEAM=team), who, root), cwd=root,
                                   capture_output=True, text=True, timeout=30)
 
         def cli(*args, **kw):

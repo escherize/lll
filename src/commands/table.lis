@@ -6,6 +6,11 @@ import "output"
 /// completions offer them. main parses argv against it before anything runs;
 /// help, completions, the did-you-mean rule and `lll help contract` read it.
 pub fn nouns() -> Slice<flags.Noun> {
+  with_admin_flag(base_nouns())
+}
+
+/// The table before --confirm-admin is added to the admin verbs (LLL-910).
+fn base_nouns() -> Slice<flags.Noun> {
   [
     flags.Noun { name: "issue", tagline: "work with issues", intro: issue_intro(), shape: flags.Shape.Verbs(issue_commands()), server: true, scoped: true, .. },
     flags.Noun { name: "search", shape: flags.Shape.Single(search_command()), server: true, scoped: true, .. },

@@ -10,6 +10,7 @@ each verb, enumerated from the bash completion table), and every string
 literal under src/ outside unit tests, which is where help text and error
 messages are written. Code comments are not checked.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import os
 from pathlib import Path
 import re
@@ -52,7 +53,7 @@ def main():
         env['LLL_URL'] = 'http://127.0.0.1:9'
 
         def run(*args):
-            done = subprocess.run([binary, *args], cwd=directory, env=env, text=True,
+            done = subprocess.run([binary, *confirm_admin(args)], cwd=directory, env=env, text=True,
                                   capture_output=True, timeout=30)
             return done.stdout + done.stderr
 

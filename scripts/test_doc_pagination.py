@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise complete document context against the suite's isolated server."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import concurrent.futures
 import http.server
 from local_http import LocalHTTPServer
@@ -17,7 +18,7 @@ env = dict(os.environ, LLL_URL=api, LLL_TEAM='PAGE')
 
 
 def cli(*args, url=api):
-    return subprocess.check_output([binary, *args], env=dict(env, LLL_URL=url), text=True, timeout=30)
+    return subprocess.check_output([binary, *confirm_admin(args)], env=dict(env, LLL_URL=url), text=True, timeout=30)
 
 
 def post(collection, record):
@@ -100,7 +101,7 @@ try:
     for args in [('doc', 'list', '--json'), ('doc', 'list', '--kind', 'finding', '--json'),
                  ('issue', 'view', key, '--json')]:
         requests.clear()
-        result = subprocess.run([binary, *args],
+        result = subprocess.run([binary, *confirm_admin(args)],
             env=dict(env, LLL_URL=f'http://127.0.0.1:{server.server_port}'),
             text=True, capture_output=True, timeout=15)
         assert result.returncode != 0 and not result.stdout, result

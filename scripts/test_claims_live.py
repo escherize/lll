@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Atomic claim operations through real authenticated HTTP and CLI clients."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 from concurrent.futures import ThreadPoolExecutor
 import http.server
 from local_http import LocalHTTPServer
@@ -39,7 +40,7 @@ def cli(*args, actor=None, endpoint=api):
     settings = dict(env, LLL_URL=endpoint)
     if actor:
         settings.update(LLL_TOKEN=actor['token'])
-    return subprocess.run([binary, *args], env=settings, capture_output=True, text=True, timeout=30)
+    return subprocess.run([binary, *confirm_admin(args)], env=settings, capture_output=True, text=True, timeout=30)
 
 
 team = post('teams', {'key': 'CLTX', 'name': 'Claim transactions'})

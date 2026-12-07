@@ -7,6 +7,7 @@ and optionally one file it produced. Covers: recording one separately and at
 close, the artifact round trip, the list, the view in every form, the audit
 log, who it is attributed to, and that nothing rewrites an entry.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 import subprocess
@@ -22,7 +23,7 @@ env.pop('LLL_AGENT', None)
 
 
 def invoke(*args, stdin=None, timeout=30, text=True):
-    return subprocess.run([binary, *args], env=env, capture_output=True,
+    return subprocess.run([binary, *confirm_admin(args)], env=env, capture_output=True,
                           text=text, timeout=timeout, input=stdin,
                           stdin=None if stdin is not None else subprocess.DEVNULL)
 

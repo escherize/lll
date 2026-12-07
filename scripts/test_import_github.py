@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """GitHub import defaults and idempotency through the CLI and a local gh fixture."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 from pathlib import Path
@@ -29,7 +30,7 @@ with tempfile.TemporaryDirectory(prefix='lll-gh-import-') as directory:
     env.pop('LLL_ME', None)
 
     def cli(*args, team='GHEMOJI', check=True):
-        result = subprocess.run([binary, *args], cwd=root,
+        result = subprocess.run([binary, *confirm_admin(args)], cwd=root,
                                 env=dict(env, LLL_TEAM=team), text=True,
                                 capture_output=True, timeout=30)
         if check:

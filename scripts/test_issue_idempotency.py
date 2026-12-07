@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """LLL-438: keyed creates survive retries without another issue or mutation."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import concurrent.futures
 import http.server
 from local_http import LocalHTTPServer
@@ -40,7 +41,7 @@ def post(collection, payload, **options):
 
 
 def cli(*args, url=api, success=True, **overrides):
-    result = subprocess.run([binary, *args], env=dict(env, LLL_URL=url, **overrides),
+    result = subprocess.run([binary, *confirm_admin(args)], env=dict(env, LLL_URL=url, **overrides),
                             text=True, capture_output=True, timeout=30)
     assert (result.returncode == 0) == success, (result.args, result.returncode, result.stdout, result.stderr)
     return result

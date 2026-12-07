@@ -932,7 +932,7 @@ assert_contains "$out" "lll issue delete KEY-123" "delete requires explicit ID"
 # confirmation (exit 4) names --yes. Since LLL-679 --force on an unclaimed
 # issue is unneeded rather than a usage error.
 set +e
-out=$(LLL_URL=$URL "$LIN" issue delete ENG-7 --force 2>&1 </dev/null); rc=$?
+out=$(LLL_URL=$URL "$LIN" issue delete --confirm-admin ENG-7 --force 2>&1 </dev/null); rc=$?
 set -e
 [ "$rc" -eq 4 ] || fail "issue delete --force without --yes: expected exit 4, got $rc: $out"
 assert_contains "$out" "skipped by --yes" "delete --force names --yes"
@@ -944,7 +944,7 @@ assert_not_contains "$out" "ENG-7" "forced delete removed the issue"
 python3 "$REPO_ROOT"/scripts/test_cli_read_assertions.py
 
 # --- members: add + list ---
-out=$(LLL_URL=$URL "$LIN" member add -n bryan -e bryan@example.com)
+out=$(LLL_URL=$URL "$LIN" member add --confirm-admin -n bryan -e bryan@example.com)
 assert_contains "$out" "Added member bryan" "member add output"
 
 # --assignee none clears the assignee: the only way to, and the word view
@@ -964,21 +964,21 @@ assert_contains "$out" "'ENG' is the team, not a project" "the team key passed a
 # her. `me` only agrees with the token's member now (identity-is-the-token), so
 # nothing mints her and the suite asks for her the way a person actually joins.
 # She is needed below, where the per-member token mint expects her to exist.
-out=$(LLL_URL=$URL "$LIN" member add -n alice)
+out=$(LLL_URL=$URL "$LIN" member add --confirm-admin -n alice)
 assert_contains "$out" "Added member alice" "member add creates the identity config set me no longer does"
-out=$(LLL_URL=$URL "$LIN" member add -n carol)
+out=$(LLL_URL=$URL "$LIN" member add --confirm-admin -n carol)
 assert_contains "$out" "Added member carol" "member add without email"
 # LLL-220: punctuation in a display name must survive both email paths.
-out=$(LLL_URL=$URL "$LIN" member add -n "Tim O'Brien")
+out=$(LLL_URL=$URL "$LIN" member add --confirm-admin -n "Tim O'Brien")
 assert_contains "$out" "Added member Tim O'Brien" "apostrophe name without email"
-out=$(LLL_URL=$URL "$LIN" member add -n "Kim O'Brien" -e kim.obrien@example.com)
+out=$(LLL_URL=$URL "$LIN" member add --confirm-admin -n "Kim O'Brien" -e kim.obrien@example.com)
 assert_contains "$out" "Added member Kim O'Brien" "apostrophe name with email"
 members=$(LLL_URL=$URL "$LIN" member list --json)
 [ "$(jq -r '.items[] | select(.name == "Tim O\u0027Brien") | .email' <<<"$members")" = "tim-o'brien@members.invalid" ] \
   || fail "apostrophe name or synthesized email did not round trip"
 [ "$(jq -r '.items[] | select(.name == "Kim O\u0027Brien") | .email' <<<"$members")" = "kim.obrien@example.com" ] \
   || fail "apostrophe name or explicit email did not round trip"
-if out=$(LLL_URL=$URL "$LIN" member add -n "Invalid Email Probe" -e invalid-address 2>&1); then
+if out=$(LLL_URL=$URL "$LIN" member add --confirm-admin -n "Invalid Email Probe" -e invalid-address 2>&1); then
   fail "invalid member email should be refused"
 fi
 assert_contains "$out" 'email: Must be a valid email address.' "rejected member creation identifies the email field"
@@ -1029,7 +1029,7 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" 
 # by the superuser (the suite exports the admin pair); a member token cannot.
 # Minted AFTER bryan's password is set below: PocketBase rotates a record's
 # token key on a password change, which kills every token minted before it.
-mint_tok() { env -u LLL_TOKEN LLL_URL=$URL "$LIN" token create "$1" --duration 3600 | sed -n 's/^LLL_TOKEN=//p'; }
+mint_tok() { env -u LLL_TOKEN LLL_URL=$URL "$LIN" token create --confirm-admin "$1" --duration 3600 | sed -n 's/^LLL_TOKEN=//p'; }
 BRYAN_TOK=$(mint_tok bryan); CAROL_TOK=$(mint_tok carol); ALICE_TOK=$(mint_tok alice)
 [ -n "$BRYAN_TOK" ] && [ -n "$CAROL_TOK" ] && [ -n "$ALICE_TOK" ] || fail "per-member tokens: a mint printed nothing"
 tok_for() { case "$1" in bryan) printf '%s' "$BRYAN_TOK";; carol) printf '%s' "$CAROL_TOK";; alice) printf '%s' "$ALICE_TOK";; *) fail "no token for $1";; esac; }
@@ -1532,7 +1532,7 @@ python3 "$REPO_ROOT"/scripts/test_watch_until.py "$LLL_ABS" "$URL" "$WKEY"
 for bot_help in --help -h; do
   out=$(env -u LLL_TOKEN -u LLL_ADMIN_EMAIL -u LLL_ADMIN_PASSWORD LLL_URL=http://127.0.0.1:1 "$LIN" bot "$bot_help") || fail "bot $bot_help refused help"
   assert_contains "$out" "bot- prefix" "bot help explains its reserved member names"
-  out=$(env -u LLL_TOKEN -u LLL_ADMIN_EMAIL -u LLL_ADMIN_PASSWORD LLL_URL=http://127.0.0.1:1 "$LIN" bot rotate "$bot_help") || fail "bot rotate $bot_help refused help"
+  out=$(env -u LLL_TOKEN -u LLL_ADMIN_EMAIL -u LLL_ADMIN_PASSWORD LLL_URL=http://127.0.0.1:1 "$LIN" bot rotate --confirm-admin "$bot_help") || fail "bot rotate $bot_help refused help"
   assert_contains "$out" "lll bot rotate bot-NAME" "bot rotation help names its invocation"
 done
 python3 "$REPO_ROOT"/scripts/test_bot_json.py "$LLL_ABS" "$URL"
@@ -2654,8 +2654,17 @@ assert_contains "$out" "Closed $CKEY" "holder close with --keep-claim closes"
 assert_contains "$out" "Claim kept by bryan" "--keep-claim keeps the holder's claim"
 env $E "$LIN" issue view "$CKEY" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["state"] == "done"; assert d["claim"]["holder"] == "bryan"'
 CK2=$(env $E "$LIN" issue create -t "Close releases" | sed -n 's/^Created \([A-Z]*-[0-9]*\).*/\1/p')
-env $E LLL_TOKEN="$BRYAN_TOK" LLL_ME=bryan "$LIN" issue claim "$CK2" --agent wt-a >/dev/null
-out=$(env $E LLL_TOKEN="$BRYAN_TOK" LLL_ME=bryan "$LIN" issue close "$CK2" --agent wt-a)
+# LLL-910: an agent label on a person's token is refused unless the person
+# allowed agents on a saved login; bryan's stands in for 'lll login --allow-agents'.
+BRYAN_HOME="$DATA_DIR/bryan-allowed"
+mkdir -p "$BRYAN_HOME/lll"
+printf 'url = "%s"\ntoken = "%s"\nagents = "allow"\n' "$URL" "$BRYAN_TOK" > "$BRYAN_HOME/lll/lll.toml"
+chmod 600 "$BRYAN_HOME/lll/lll.toml"
+out=$(env $E LLL_TOKEN="$BRYAN_TOK" LLL_ME=bryan "$LIN" issue claim "$CK2" --agent wt-a 2>&1) \
+  && fail "an agent label on bryan's LLL_TOKEN should be refused"
+assert_contains "$out" "lll bot create bot-wt-a" "the label refusal names the one-step bot setup"
+env -u LLL_TOKEN $E LLL_CONFIG_HOME="$BRYAN_HOME" LLL_ME=bryan "$LIN" issue claim "$CK2" --agent wt-a >/dev/null
+out=$(env -u LLL_TOKEN $E LLL_CONFIG_HOME="$BRYAN_HOME" LLL_ME=bryan "$LIN" issue close "$CK2" --agent wt-a)
 assert_contains "$out" "Released bryan (agent wt-a)'s claim; assignee unchanged." "holder close releases the claim"
 env $E "$LIN" issue view "$CK2" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["state"] == "done"; assert d["claim"] is None; assert d["expand"]["assignee"]["name"] == "bryan"; assert d["comments"] == []'
 # The finish rule (fleet case 07): update --state done|cancelled by the
@@ -2885,7 +2894,7 @@ out=$(env $E LLL_TOKEN="$CAROL_TOK" LLL_ME=carol "$LIN" issue claim "$CKEY")
 assert_contains "$out" "Claimed $CKEY for carol" "a released issue can be claimed again"
 
 # A forced release of carol's claim goes through and comments with the reason.
-out=$(env $E "$LIN" issue release "$CKEY" --force -b "carol is on leave")
+out=$(env $E "$LIN" issue release --confirm-admin "$CKEY" --force -b "carol is on leave")
 assert_contains "$out" "Released $CKEY (was carol's)" "forced release output"
 assert_contains "$out" "forced, and commented on the issue" "forced release says it commented"
 out=$(env $E "$LIN" issue view "$CKEY")
@@ -3196,7 +3205,7 @@ assert_contains "$out" "nothing to clear" "a second logout is a no-op, not an er
 # really authenticates.
 create_out=$(env -u LLL_TOKEN HOME="$E2E_HOME" LLL_URL=$URL \
   LLL_ADMIN_EMAIL=admin@local.dev LLL_ADMIN_PASSWORD=admin-local-123 \
-  "$LIN" token create e2e-agent --duration 3600) \
+  "$LIN" token create --confirm-admin e2e-agent --duration 3600) \
   || fail "token create exited nonzero: $create_out"
 MINT_TOK=$(printf '%s\n' "$create_out" | sed -n 's/^LLL_TOKEN=//p')
 [ -n "$MINT_TOK" ] || fail "token create printed no LLL_TOKEN line: $create_out"
@@ -3237,7 +3246,7 @@ assert_contains "$out" "bot-e2e <" "a refused create does not rotate the token"
 # captures 2>&1 and sources it.
 bot_out=$(env -u LLL_TOKEN -u LLL_TEAM HOME="$E2E_HOME" LLL_URL=$URL \
   LLL_ADMIN_EMAIL=admin@local.dev LLL_ADMIN_PASSWORD=admin-local-123 \
-  "$LIN" bot rotate bot-e2e --env --duration 3600 2>&1) || fail "lll bot rotate --env exited nonzero"
+  "$LIN" bot rotate --confirm-admin bot-e2e --env --duration 3600 2>&1) || fail "lll bot rotate --env exited nonzero"
 [ "$(printf '%s\n' "$bot_out" | wc -l | tr -d ' ')" = 2 ] || fail "lll bot --env printed more than the export lines: $bot_out"
 printf '%s\n' "$bot_out" > "$DATA_DIR/bot.env"
 BOT_TOK=$( (set -e; . "$DATA_DIR/bot.env"; printf '%s' "$LLL_TOKEN") ) || fail "the 2>&1 capture of bot --env does not source"
@@ -3278,7 +3287,7 @@ out=$(curl -s -X POST "$URL/api/collections/members/records" \
   -d '{"name":"claude-main","email":"claude-main@bots.invalid","password":"bot-pass-12345","passwordConfirm":"bot-pass-12345","kind":"bot"}')
 assert_contains "$out" "reserved to the 'bot-' prefix" "the server refuses a bot-kind member without the prefix"
 out=$(env LLL_TOKEN="$BRYAN_TOK" HOME="$E2E_HOME" LLL_URL=$URL \
-  "$LIN" member add -n bot-impersonator 2>&1) && fail "member add took the reserved bot- prefix: $out"
+  "$LIN" member add --confirm-admin -n bot-impersonator 2>&1) && fail "member add took the reserved bot- prefix: $out"
 assert_contains "$out" "reserved" "person signups cannot take the bot- prefix"
 assert_contains "$out" "creates it with 'lll bot create bot-impersonator'" "member add names the bot command (LLL-546)"
 # The CLI refuses that before any server call (LLL-546), so the server's
@@ -3357,7 +3366,7 @@ assert_contains "$STRAY" "\"owner\":\"$BRYAN_ID\"" "a stray admin environment le
 # Rotation re-mints and strands the old token at its next request.
 bot_out=$(env -u LLL_TOKEN HOME="$E2E_HOME" LLL_URL=$URL \
   LLL_ADMIN_EMAIL=admin@local.dev LLL_ADMIN_PASSWORD=admin-local-123 \
-  "$LIN" bot rotate bot-e2e --env --duration 3600) || fail "lll bot rotate exited nonzero: $bot_out"
+  "$LIN" bot rotate --confirm-admin bot-e2e --env --duration 3600) || fail "lll bot rotate exited nonzero: $bot_out"
 ROT_TOK=$(printf '%s\n' "$bot_out" | sed -n 's/^export LLL_TOKEN=//p')
 [ -n "$ROT_TOK" ] || fail "lll bot rotate printed no export LLL_TOKEN line: $bot_out"
 [ "$ROT_TOK" != "$BOT_TOK" ] || fail "rotation re-minted the identical token"
@@ -3411,7 +3420,7 @@ assert_contains "$out" "Missing collection context" "and so is the original erro
 # credentials or replacing the caller's configured server.
 cp "$E2E_HOME/.config/lll/lll.toml" "$DATA_DIR/pre-token-flags.toml"
 create_out=$(env -u LLL_TOKEN -u LLL_ADMIN_EMAIL -u LLL_ADMIN_PASSWORD \
-  HOME="$E2E_HOME" LLL_URL=http://127.0.0.1:1 "$LIN" token create e2e-agent \
+  HOME="$E2E_HOME" LLL_URL=http://127.0.0.1:1 "$LIN" token create --confirm-admin e2e-agent \
   --url "$URL" --duration 600 --admin-email admin@local.dev --admin-password admin-local-123)
 FLAG_MINT_TOK=$(printf '%s\n' "$create_out" | sed -n 's/^LLL_TOKEN=//p')
 [ -n "$FLAG_MINT_TOK" ] || fail 'explicit token flags produced no credential'
@@ -3448,7 +3457,7 @@ assert_contains "$out" 'e2e-agent' 'static receiver authenticates a read without
 # says so rather than listing likelihoods.
 SHORT_TOK=$(env -u LLL_TOKEN HOME="$E2E_HOME" LLL_URL=$URL \
   LLL_ADMIN_EMAIL=admin@local.dev LLL_ADMIN_PASSWORD=admin-local-123 \
-  "$LIN" token create e2e-agent --duration 2 | sed -n 's/^LLL_TOKEN=//p')
+  "$LIN" token create --confirm-admin e2e-agent --duration 2 | sed -n 's/^LLL_TOKEN=//p')
 [ -n "$SHORT_TOK" ] || fail "short-lived token: nothing minted"
 out=$(LLL_TOKEN="$SHORT_TOK" HOME="$E2E_HOME" LLL_URL=$URL "$LIN" member list)
 assert_contains "$out" "e2e-agent" "a 2s token authenticates inside its lifetime"
@@ -3478,13 +3487,13 @@ assert_contains "$out" 'as e2e-agent' 'expired board credential renews as the sa
 REFUSE_TOK=$(pb_member_token "$URL" e2e-agent e2e-agent@lll.test "$LOGIN_PASS") \
   || fail "minting the member token for the refusal test"
 set +e
-out=$(env -u LLL_ADMIN_EMAIL -u LLL_ADMIN_PASSWORD LLL_TOKEN="$REFUSE_TOK" HOME="$E2E_HOME" LLL_URL=$URL "$LIN" token create e2e-agent 2>&1)
+out=$(env -u LLL_ADMIN_EMAIL -u LLL_ADMIN_PASSWORD LLL_TOKEN="$REFUSE_TOK" HOME="$E2E_HOME" LLL_URL=$URL "$LIN" token create --confirm-admin e2e-agent 2>&1)
 rc=$?
 set -e
 [ "$rc" -ne 0 ] || fail "token create with a member token: expected nonzero exit"
 assert_contains "$out" "superuser" "a member token create names the superuser requirement"
 set +e
-out=$(env -u LLL_TOKEN -u LLL_ADMIN_EMAIL -u LLL_ADMIN_PASSWORD HOME="$E2E_HOME" LLL_URL=$URL "$LIN" token create e2e-agent 2>&1)
+out=$(env -u LLL_TOKEN -u LLL_ADMIN_EMAIL -u LLL_ADMIN_PASSWORD HOME="$E2E_HOME" LLL_URL=$URL "$LIN" token create --confirm-admin e2e-agent 2>&1)
 rc=$?
 set -e
 [ "$rc" -ne 0 ] || fail "token create with no credentials: expected nonzero exit"
@@ -3514,7 +3523,7 @@ assert_contains "$comp_token" "create" "token completions offer create"
 # password: exactly the dead door set-password exists to open. REFUSE_TOK, not
 # the exported LLL_TOKEN: the task-183 password PATCH rotated e2e-agent's
 # tokenKey, so the suite-wide token no longer authenticates.
-LLL_URL=$URL LLL_TOKEN="$REFUSE_TOK" HOME="$E2E_HOME" "$LIN" member add -n onboard >/dev/null \
+LLL_URL=$URL LLL_TOKEN="$REFUSE_TOK" HOME="$E2E_HOME" "$LIN" member add --confirm-admin -n onboard >/dev/null \
   || fail "adding the onboard member"
 
 # Administrator credentials ride --admin-* here: a token is stored in this HOME,
@@ -3523,7 +3532,7 @@ LLL_URL=$URL LLL_TOKEN="$REFUSE_TOK" HOME="$E2E_HOME" "$LIN" member add -n onboa
 # something a human logs in with, and a password alone would leave login broken.
 set +e
 out=$(printf 'irrelevant\nirrelevant\n' | env HOME="$E2E_HOME" LLL_URL=$URL \
-  "$LIN" member set-password onboard --admin-email admin@local.dev --admin-password admin-local-123 2>&1)
+  "$LIN" member set-password --confirm-admin onboard --admin-email admin@local.dev --admin-password admin-local-123 2>&1)
 rc=$?
 set -e
 [ "$rc" -ne 0 ] || fail "set-password without --email on a synthesized-email member: expected refusal"
@@ -3533,7 +3542,7 @@ assert_contains "$out" "--email" "the email refusal names the flag to pass"
 ONBOARD_PASS="onboard-pass-12345"
 set +e
 out=$(printf 'aaaaaaaaaa\nbbbbbbbbbb\n' | env HOME="$E2E_HOME" LLL_URL=$URL \
-  "$LIN" member set-password onboard --email onboard@lll.test --admin-email admin@local.dev --admin-password admin-local-123 2>&1)
+  "$LIN" member set-password --confirm-admin onboard --email onboard@lll.test --admin-email admin@local.dev --admin-password admin-local-123 2>&1)
 rc=$?
 set -e
 [ "$rc" -ne 0 ] || fail "set-password with mismatched confirmation: expected refusal"
@@ -3542,7 +3551,7 @@ assert_contains "$out" "do not match" "the mismatch refusal says what happened"
 # The success path: two echo-off prompts (two lines when piped), email +
 # password PATCHed as the superuser, and the password echoed nowhere.
 out=$(printf '%s\n%s\n' "$ONBOARD_PASS" "$ONBOARD_PASS" | env HOME="$E2E_HOME" LLL_URL=$URL \
-  "$LIN" member set-password onboard --email onboard@lll.test --admin-email admin@local.dev --admin-password admin-local-123) \
+  "$LIN" member set-password --confirm-admin onboard --email onboard@lll.test --admin-email admin@local.dev --admin-password admin-local-123) \
   || fail "member set-password exited nonzero: $out"
 assert_contains "$out" "email set to onboard@lll.test" "set-password reports the email"
 assert_contains "$out" "password set for onboard" "set-password reports success"
@@ -3555,14 +3564,14 @@ assert_not_contains "$out" "$ONBOARD_PASS" "set-password never echoes the passwo
 set +e
 out=$(printf 'zzzzzzzzzz\nzzzzzzzzzz\n' | env -u LLL_ADMIN_EMAIL -u LLL_ADMIN_PASSWORD \
   LLL_TOKEN="$REFUSE_TOK" HOME="$E2E_HOME" LLL_URL=$URL \
-  "$LIN" member set-password onboard 2>&1)
+  "$LIN" member set-password --confirm-admin onboard 2>&1)
 rc=$?
 set -e
 [ "$rc" -ne 0 ] || fail "set-password with a member token: expected refusal"
 assert_contains "$out" "superuser" "a member-token set-password names the superuser requirement"
 set +e
 out=$(env -u LLL_TOKEN -u LLL_ADMIN_EMAIL -u LLL_ADMIN_PASSWORD HOME="$E2E_HOME" LLL_URL=$URL \
-  "$LIN" member set-password onboard </dev/null 2>&1)
+  "$LIN" member set-password --confirm-admin onboard </dev/null 2>&1)
 rc=$?
 set -e
 [ "$rc" -ne 0 ] || fail "set-password with no credentials: expected refusal"
@@ -3847,7 +3856,7 @@ assert_contains "$out" "team archive ENG" "the refusal names archive"
 
 # Members: removable when nothing points at them, superuser-gated because it
 # is destructive (and the gate is ENFORCED, not just claimed — TASK-243).
-LLL_URL=$URL "$LIN" member add -n "Disposable Person" >/dev/null \
+LLL_URL=$URL "$LIN" member add --confirm-admin -n "Disposable Person" >/dev/null \
   || fail "adding the disposable member"
 # `env -u` the admin pair, as the token-create refusals above do: e2e_begin now
 # exports it for every boot (the suite owns its superuser), so "no credentials"
@@ -3863,7 +3872,7 @@ assert_contains "$out" "removed member Disposable Person" "an unassigned member 
 # fixture is explicit: a member of its own with an issue of its own, so the
 # assertion cannot pass or fail on whatever the suite happened to assign
 # earlier — and cannot delete an account the rest of the run depends on.
-LLL_URL=$URL "$LIN" member add -n "Busy Person" >/dev/null \
+LLL_URL=$URL "$LIN" member add --confirm-admin -n "Busy Person" >/dev/null \
   || fail "adding the assigned member"
 busy_issue=$(LLL_URL=$URL LLL_TEAM=ENG "$LIN" issue create "work for Busy Person" \
   --assignee "Busy Person" --json) || fail "assigning an issue to Busy Person"
@@ -3882,7 +3891,7 @@ busy_issue_id=$(jq -r '.id' <<<"$busy_issue")
 busy_comment=$(curl -sf -H "Authorization: Bearer $REMOVE_ADMIN" -H 'Content-Type: application/json' \
   -d "$(jq -nc --arg issue "$busy_issue_id" --arg author "$busy_id" '{issue:$issue,author:$author,body:"Keep this history"}')" \
   "$URL/api/collections/comments/records") || fail "creating the member-removal comment"
-out=$(LLL_TOKEN=bad.bad.bad LLL_URL=$URL "$LIN" member delete "Busy Person" \
+out=$(LLL_TOKEN=bad.bad.bad LLL_URL=$URL "$LIN" member delete --confirm-admin "Busy Person" \
   --admin-email admin@local.dev --admin-password admin-local-123 2>&1) \
   && fail "removing a referenced member should refuse"
 assert_contains "$out" '1 issue(s) assigned and 1 comment(s) authored' "admin identity counts both relations"
@@ -3895,17 +3904,17 @@ remaining_comment=$(curl -sf -H "Authorization: Bearer $REMOVE_ADMIN" "$URL/api/
 [ "$(jq -r '.author' <<<"$remaining_comment")" = '' ] || fail "forced removal retained comment author"
 [ "$(jq -r '.body' <<<"$remaining_comment")" = 'Keep this history' ] || fail "forced removal lost comment body"
 
-LLL_URL=$URL "$LIN" member add -n "Comment Only Person" >/dev/null
+LLL_URL=$URL "$LIN" member add --confirm-admin -n "Comment Only Person" >/dev/null
 commenter=$(LLL_URL=$URL "$LIN" member list --json | jq -r '.items[] | select(.name=="Comment Only Person") | .id')
 curl -sf -H "Authorization: Bearer $REMOVE_ADMIN" -H 'Content-Type: application/json' \
   -d "$(jq -nc --arg issue "$busy_issue_id" --arg author "$commenter" '{issue:$issue,author:$author,body:"Comment only history"}')" \
   "$URL/api/collections/comments/records" >/dev/null || fail "creating comment-only reference"
 # D7 (LLL-646): with a member token configured, only the flags act as the
 # administrator; the LLL_ADMIN_* pair this suite exports does not.
-out=$(LLL_URL=$URL "$LIN" member delete "Comment Only Person" 2>&1) \
+out=$(LLL_URL=$URL "$LIN" member delete --confirm-admin "Comment Only Person" 2>&1) \
   && fail "member delete with only inherited LLL_ADMIN_* should refuse"
 assert_contains "$out" "needs the server's admin credentials" "inherited admin env does not outrank the member token"
-out=$(LLL_URL=$URL "$LIN" member delete "Comment Only Person" \
+out=$(LLL_URL=$URL "$LIN" member delete --confirm-admin "Comment Only Person" \
   --admin-email admin@local.dev --admin-password admin-local-123 2>&1) \
   && fail "comment-only member deletion should refuse"
 assert_contains "$out" '0 issue(s) assigned and 1 comment(s) authored' "comments alone block deletion"
@@ -3915,7 +3924,7 @@ curl -sf -H "Authorization: Bearer $REMOVE_ADMIN" "$URL/api/collections/members/
 # --- TASK-246/248/249: the superuser commands are scriptable ---------------
 # set-password took no password flag and the admin credentials could only ride
 # the environment, so provisioning a colleague could not be automated at all.
-out=$(LLL_URL=$URL "$LIN" member set-password e2e-agent \
+out=$(LLL_URL=$URL "$LIN" member set-password --confirm-admin e2e-agent \
   --password rotated-pass-123 \
   --admin-email admin@local.dev --admin-password admin-local-123) \
   || fail "scripted set-password: $out"
@@ -3924,7 +3933,7 @@ out=$(env -u LLL_TOKEN HOME="$CREATE_HOME" LLL_URL=$URL "$LIN" login --url "$URL
   -e e2e-agent@lll.test --password rotated-pass-123) \
   || fail "the rotated password does not log in: $out"
 # Too short is one sentence, not a raw PocketBase validation blob.
-out=$(LLL_URL=$URL "$LIN" member set-password e2e-agent --password tiny \
+out=$(LLL_URL=$URL "$LIN" member set-password --confirm-admin e2e-agent --password tiny \
   --admin-email admin@local.dev --admin-password admin-local-123 2>&1) \
   && fail "a short password should refuse"
 assert_contains "$out" "at least 8 characters" "set-password checks the length"
@@ -4030,10 +4039,10 @@ done
 out=$(LLL_TEAM=POS "$LIN" issue create 'Named priority oracle' --priority high --label oracle-label --project 'Oracle project' --json)
 [ "$(printf '%s' "$out" | jq -r .priority)" = 2 ] || fail 'named priority did not store high'
 # Real colleague credentials work in a separate HOME and an existing invite cannot reset them.
-"$LIN" member create oracle-colleague --email oracle-colleague@lll.test --password oracle-colleague-pass-123 >/dev/null
+"$LIN" member create --confirm-admin oracle-colleague --email oracle-colleague@lll.test --password oracle-colleague-pass-123 >/dev/null
 out=$(env -u LLL_TOKEN HOME="$DATA_DIR/oracle-colleague-home" "$LIN" login --url "$URL" --email oracle-colleague@lll.test --password oracle-colleague-pass-123)
 assert_contains "$out" 'logged in as oracle-colleague' 'explicit colleague credentials authenticate'
-out=$(LLL_ADMIN_EMAIL=admin@local.dev LLL_ADMIN_PASSWORD=admin-local-123 "$LIN" member invite oracle-colleague --email oracle-colleague@lll.test 2>&1) && fail 'invite silently reset an existing colleague'
+out=$(LLL_ADMIN_EMAIL=admin@local.dev LLL_ADMIN_PASSWORD=admin-local-123 "$LIN" member invite --confirm-admin oracle-colleague --email oracle-colleague@lll.test 2>&1) && fail 'invite silently reset an existing colleague'
 assert_contains "$out" 'member set-password oracle-colleague --email' 'existing invite gives recovery'
 # Alphanumeric and hyphenated keys infer without ambiguity; conflicting prefixes refuse.
 "$LIN" team create --key DX2 -n 'Oracle digits' >/dev/null
@@ -4057,7 +4066,7 @@ assert_not_contains "$out" 'configured me' 'legacy identity config is ignored'
 assert_contains "$(cat "$DATA_DIR/board-stderr")" 'unexpected argument' 'board classifies a positional argument accurately'
 assert_contains "$(cat "$DATA_DIR/board-stderr")" 'lll board [-w]' 'board names canonical usage'
 # A normal authenticated member can invite a new colleague; reset is separate.
-out=$(env -u LLL_ADMIN_EMAIL -u LLL_ADMIN_PASSWORD "$LIN" member invite oracle-invited --email oracle-invited@lll.test 2>&1)
+out=$(env -u LLL_ADMIN_EMAIL -u LLL_ADMIN_PASSWORD "$LIN" member invite --confirm-admin oracle-invited --email oracle-invited@lll.test 2>&1)
 assert_contains "$out" 'invited oracle-invited' 'member token can invite a new colleague'
 
 # Invocation-only --team works consistently without rewriting config.

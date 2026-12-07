@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Complete collection lists, scoped pages, failures and export member names."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import http.server
 from local_http import LocalHTTPServer
 import json
@@ -91,7 +92,7 @@ with tempfile.TemporaryDirectory(prefix='lll-collection-pages-') as directory:
         scoped_env = dict(env)
         if scoped:
             scoped_env['LLL_TEAM'] = 'SCOPE'
-        return subprocess.run([binary, *args], cwd=root, env=scoped_env,
+        return subprocess.run([binary, *confirm_admin(args)], cwd=root, env=scoped_env,
                               text=True, capture_output=True, timeout=15)
 
     try:

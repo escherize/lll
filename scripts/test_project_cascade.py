@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Guarded project teardown against an isolated real board."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import http.server
 from local_http import LocalHTTPServer
@@ -17,7 +18,7 @@ assert urllib.parse.urlsplit(api).hostname == '127.0.0.1'
 with tempfile.TemporaryDirectory(prefix='lll-cascade-cli-') as home:
     env = dict(os.environ, LLL_URL=api, LLL_TEAM='CASCADE', LLL_CONFIG_HOME=home)
     def cli(*args, expected=0):
-        result = subprocess.run([binary, *args], env=env, capture_output=True, text=True, timeout=40)
+        result = subprocess.run([binary, *confirm_admin(args)], env=env, capture_output=True, text=True, timeout=40)
         assert result.returncode == expected, f'{args[:3]}: exit {result.returncode}, expected {expected}: {result.stderr}'
         if expected:
             assert not result.stdout

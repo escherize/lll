@@ -12,6 +12,7 @@ and docs/claim-transactions.md give to questions scripts used to guess.
 Run by e2e.sh with the built binary, the server URL, the suite's member token
 in LLL_TOKEN and a fresh superuser token in LLL_TEST_SUPERUSER_TOKEN.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import http.server
 from local_http import LocalHTTPServer
 import json
@@ -55,7 +56,7 @@ def post(collection, body):
 
 
 def cli(*args, as_token=token):
-    return subprocess.run([binary, *args], env=dict(env, LLL_TOKEN=as_token),
+    return subprocess.run([binary, *confirm_admin(args)], env=dict(env, LLL_TOKEN=as_token),
                           capture_output=True, text=True, timeout=30)
 
 

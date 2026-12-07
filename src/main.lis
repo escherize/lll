@@ -57,8 +57,12 @@ fn main() {
   }
   let ctx = pb.Client.new(settings)
   let skew = commands.version_skew_check(ctx, noun)
-  let warning = commands.person_token_warning(ctx, noun, call, term.IsTerminal(os.Stdin.Fd() as int))
-  let result = flags.run_call(ctx, call)
+  // LLL-910: an agent write on a person's token, or an unconfirmed admin
+  // command, is refused here, before the handler sends anything.
+  let (warning, result) = match commands.agent_gate(ctx, noun, call, term.IsTerminal(os.Stdin.Fd() as int)) {
+    Ok(warning) => (warning, flags.run_call(ctx, call)),
+    Err(e) => (None, Err(e)),
+  }
   render(renewal, result, skew.receive().unwrap_or(None), warning, json_errors)
 }
 

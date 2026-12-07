@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """End-of-options behavior through real command dispatch and team extraction."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 import subprocess
@@ -10,7 +11,7 @@ env = dict(os.environ, LLL_URL=api, LLL_TEAM='EOO')
 
 
 def run(*args, success=True):
-    result = subprocess.run([binary, *args], env=env, text=True, capture_output=True, timeout=15)
+    result = subprocess.run([binary, *confirm_admin(args)], env=env, text=True, capture_output=True, timeout=15)
     assert (result.returncode == 0) == success, result.stderr
     return result.stdout if success else result.stderr
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """LLL-609: every issue, comment and claim write leaves an audit row, read by cursor."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 import socket
@@ -31,7 +32,7 @@ def call(path, payload=None, *, method=None, token=None):
 
 
 def cli(*args, code=0, **extra):
-    result = subprocess.run([binary, *args], env=dict(env, **extra), text=True, capture_output=True, timeout=30)
+    result = subprocess.run([binary, *confirm_admin(args)], env=dict(env, **extra), text=True, capture_output=True, timeout=30)
     assert result.returncode == code, (result.args, result.returncode, result.stdout, result.stderr)
     return result
 

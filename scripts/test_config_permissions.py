@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise private machine config writes through login, config and logout."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import http.server
 from local_http import LocalHTTPServer
 import json
@@ -56,7 +57,7 @@ with tempfile.TemporaryDirectory(prefix='lll-config-permissions-') as directory:
     api = f'http://127.0.0.1:{server.server_port}'
 
     def run(*args):
-        result = subprocess.run([binary, *args], cwd=root, env=env, text=True,
+        result = subprocess.run([binary, *confirm_admin(args)], cwd=root, env=env, text=True,
                                 capture_output=True, timeout=10, umask=0o022)
         assert result.returncode == 0, result.stderr
         return result.stdout

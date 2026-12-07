@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Creation context through real CLI/API/board writes and the export mirror."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import base64
 import html
 import json
@@ -41,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix='lll-provenance-') as directory:
     env = dict(os.environ, LLL_TEAM='PROV168', LLL_AGENT='provenance-test')
 
     def cli(*args, cwd=repo):
-        result = subprocess.run([binary, *args], cwd=cwd, env=env,
+        result = subprocess.run([binary, *confirm_admin(args)], cwd=cwd, env=env,
                                 capture_output=True, text=True, timeout=30)
         assert result.returncode == 0, result.stderr
         return result.stdout

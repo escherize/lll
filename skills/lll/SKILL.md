@@ -165,6 +165,15 @@ tokens into a shared message. No message is sent by the CLI.
 
 ## Bots, owners and worker credentials
 
+**An agent never writes with a person's token.** A write with an agent label
+(`--agent`, `LLL_AGENT`) on a person's token is refused, and so is any write
+without a terminal on a login saved by `lll login`, unless that person ran
+`lll login --allow-agents`. If you are refused, create and load your own bot
+in one step, then retry: `eval "$(lll bot create bot-NAME --team KEY --env)"`.
+Admin commands on a person's token (force, member and token management) need
+a terminal confirmation or `--confirm-admin`; do not add that flag to get past
+a refusal the person did not ask you to override.
+
 A bot with a human owner may create a worker with `lll bot create bot-NAME`.
 The human remains the owner; `created_by` records the creating bot. A worker
 cannot exceed its creator or human owner's access. Narrowing the creator

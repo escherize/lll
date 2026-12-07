@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """HTTP framing errors fail even when the delivered prefix is valid JSON."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import http.server
 from local_http import LocalHTTPServer
 import json
@@ -64,7 +65,7 @@ with tempfile.TemporaryDirectory(prefix='lll-response-reads-') as directory:
                LLL_TOKEN='fake-response-read-token')
 
     def run(*args):
-        return subprocess.run([binary, *args], cwd=root, env=env,
+        return subprocess.run([binary, *confirm_admin(args)], cwd=root, env=env,
                               text=True, capture_output=True, timeout=15)
 
     try:

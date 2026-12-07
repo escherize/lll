@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """A closed pipe reports committed credential loss instead of SIGPIPE."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 import re
@@ -35,7 +36,7 @@ def credential(*args):
                             text=True, stdin=subprocess.DEVNULL, timeout=30)
     assert result.returncode == 0, 'control credential failed'
     if args[0] == 'rotate' and person:
-        assert 'next minor release' in result.stderr and 'lll bot create' in result.stderr
+        assert 'Warning: this write has no terminal' in result.stderr and 'lll bot create' in result.stderr
     else:
         assert not result.stderr, 'control credential carried an unexpected notice'
     exports = dict(shlex.split(line)[1].split('=', 1) for line in result.stdout.splitlines())
@@ -43,7 +44,7 @@ def credential(*args):
 
 
 def closed_stdout(*args):
-    process = subprocess.Popen([binary, *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    process = subprocess.Popen([binary, *confirm_admin(args)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     process.stdout.close()
     process.stdout = None
     _, error = process.communicate(timeout=30)

@@ -34,6 +34,7 @@ example runs in the contract's order, after a setup block that starts a
 DEMO board and creates the issues the examples name (HELP_SETUP), so they
 read as real invocations. HELP_REQUIRED lists the verbs that must have one.
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import html
 import os
 from pathlib import Path
@@ -111,6 +112,9 @@ HELP_SETUP = [
     'lll issue create -t "Document the API"',
     'lll issue create -t "Flaky e2e on CI"',
     'lll issue comment DEMO-2 -b "LGTM"',
+    # LLL-910: the examples pass --agent, which a person's token refuses, so
+    # they run as the worker's own bot, set up the way the docs say.
+    'eval "$(lll bot create bot-worker-1 --team DEMO --env)"',
 ]
 # The verbs agents use most (LLL-702): losing one of their examples fails here.
 HELP_REQUIRED = {
@@ -126,7 +130,7 @@ def help_blocks():
         env = {'HOME': home, 'PATH': '/usr/bin:/bin', 'LANG': os.environ.get('LANG', 'en_US.UTF-8')}
 
         def page(*args):
-            done = subprocess.run([binary, *args], env=env, cwd=home, capture_output=True, text=True, timeout=30)
+            done = subprocess.run([binary, *confirm_admin(args)], env=env, cwd=home, capture_output=True, text=True, timeout=30)
             assert done.returncode == 0, f'lll {" ".join(args)}: exit {done.returncode}\n{done.stderr}'
             return done.stdout
 

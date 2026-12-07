@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """LLL-445: board/CLI authorship and renewal follow the member token."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 from pathlib import Path
@@ -53,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix='lll-445-') as directory:
             return body if form else json.loads(body)
 
     def cli(*args, **overrides):
-        return subprocess.run([binary, *args], cwd=base, env=dict(env, **overrides),
+        return subprocess.run([binary, *confirm_admin(args)], cwd=base, env=dict(env, **overrides),
                               text=True, capture_output=True, timeout=15)
 
     def boot(name, settings, board_port, demo=False):

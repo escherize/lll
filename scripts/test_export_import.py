@@ -15,6 +15,7 @@ rather than quietly excluded:
                    now (checked for shape, not for equality)
   blob filenames   PocketBase renames on upload (the BYTES are compared)
 """
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 from pathlib import Path
@@ -50,7 +51,7 @@ def cli(*args, check=True, team='RTRIP', token=None):
     run_env = dict(env, LLL_TEAM=team)
     if token:
         run_env['LLL_TOKEN'] = token
-    run = subprocess.run([binary, *args], env=run_env,
+    run = subprocess.run([binary, *confirm_admin(args)], env=run_env,
                          text=True, capture_output=True, timeout=120)
     if check and run.returncode:
         raise AssertionError(f'lll {" ".join(args)} failed: {run.stderr.strip()}')

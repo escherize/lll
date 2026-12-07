@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Current comment/claim cursor reads on an owned, isolated board."""
+from allowed_login import allowed_login, confirm_admin  # LLL-910: agent labels need an allowed login
 import datetime
 import http.server
 from local_http import LocalHTTPServer
@@ -74,8 +75,8 @@ with tempfile.TemporaryDirectory(prefix='lll-bulk-reads-') as temporary:
         env['LLL_TOKEN'] = auth['token']
 
         def cli(*args, code=0, token=None, team='BULKREAD'):
-            current = dict(env, LLL_TEAM=team, LLL_TOKEN=env['LLL_TOKEN'] if token is None else token)
-            p = subprocess.run([binary, *args], env=current, cwd=root, capture_output=True, text=True, timeout=30)
+            current = allowed_login(dict(env, LLL_TEAM=team), env['LLL_TOKEN'] if token is None else token, root)
+            p = subprocess.run([binary, *confirm_admin(args)], env=current, cwd=root, capture_output=True, text=True, timeout=30)
             assert p.returncode == code, (args, p.returncode, p.stderr)
             if code:
                 assert not p.stdout, 'refused bulk command printed partial stdout'

@@ -188,7 +188,7 @@ curl -sf -H "$AUTH_HDR" -X POST "$LLL_URL/api/collections/teams/records" \
 "$LIN" issue comment ENG-1 -b "seed comment" >/dev/null
 # A member with no issues, for the filter-that-matches-nothing assertions:
 # a valid value the catalogue can name, carrying zero board cards (task-116).
-"$LIN" member add -n "No Issues Here" >/dev/null
+"$LIN" member add --confirm-admin -n "No Issues Here" >/dev/null
 
 # the board came up with PocketBase above
 wcurl -sf "$WEB/" >/dev/null || fail "lll up board did not start"
@@ -641,7 +641,7 @@ assert_contains "$board" 'Priority</span> No priority <span class="count">' \
 # the flash strip alone.
 "$LIN" project create -n "Panel Project" --status planned >/dev/null
 "$LIN" label create -n "props-label" -c '#4cb782' >/dev/null
-"$LIN" member add -n "Panel Member" >/dev/null
+"$LIN" member add --confirm-admin -n "Panel Member" >/dev/null
 PANEL_PROJECT=$(curl -sf -H "$AUTH_HDR" "$LLL_URL/api/collections/projects/records?perPage=200" \
   | jq -r '.items[] | select(.name=="Panel Project") | .id')
 PANEL_MEMBER=$(curl -sf -H "$AUTH_HDR" "$LLL_URL/api/collections/members/records?perPage=200" \
@@ -1053,7 +1053,7 @@ curl -s -D - -o /dev/null -H "Cookie: lll_board=$BOARD_TOKEN; lll_view_ENG=done"
 
 # --- browser-level: CLI create appears on an open board without reload ---
 if command -v playwright-cli >/dev/null 2>&1; then
-  "$LIN" member create -n "A very long member name that should fit inside the full create dialog on a mobile screen" >/dev/null
+  "$LIN" member create --confirm-admin -n "A very long member name that should fit inside the full create dialog on a mobile screen" >/dev/null
   "$LIN" project create -n "A very long project name that should fit inside the full create dialog on a mobile screen" >/dev/null
   # Read the page, and read it again until it says what we are waiting for.
   #
@@ -1485,7 +1485,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
   # used to push the Assignee/Project controls past the panel's right edge.
   # Measured in a real browser, at desktop width and the 720px stacked
   # layout, against names built to be absurd.
-  "$LIN" member add -n "task-206 member with an absurdly long display name for the overflow probe" >/dev/null
+  "$LIN" member add --confirm-admin -n "task-206 member with an absurdly long display name for the overflow probe" >/dev/null
   "$LIN" project create -n "task-206 project with an equally absurd name for the same overflow probe" >/dev/null
   out=$("$LIN" issue create -t "task-206 overflow probe" \
     --assignee "task-206 member with an absurdly long display name for the overflow probe" \
@@ -1565,7 +1565,12 @@ if command -v playwright-cli >/dev/null 2>&1; then
   "$LIN" team create --key ASKB -n "Asks browser" >/dev/null
   "$LIN" issue create --team ASKB -t "Needs a human browser" >/dev/null
   "$LIN" issue update ASKB-1 --state in-review >/dev/null
-  "$LIN" issue ask ASKB-1 "Ship behind a flag?" --agent wt-a >/dev/null 2>&1
+  # LLL-910: the label needs a login whose person allowed agents.
+  ASK_HOME="$DATA_DIR/asks-allowed"
+  mkdir -p "$ASK_HOME/lll"
+  printf 'url = "%s"\ntoken = "%s"\nagents = "allow"\n' "$LLL_URL" "$LLL_TOKEN" > "$ASK_HOME/lll/lll.toml"
+  chmod 600 "$ASK_HOME/lll/lll.toml"
+  env -u LLL_TOKEN LLL_CONFIG_HOME="$ASK_HOME" "$LIN" issue ask ASKB-1 "Ship behind a flag?" --agent wt-a >/dev/null
   asks_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_asks.js)" 2>&1)
   assert_not_contains "$asks_browser" "### Error" "asks browser errors"
   assert_contains "$asks_browser" "Asks browser passed" "asks browser result"
@@ -1579,7 +1584,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
     "$LIN" project create -n "Draft project $suffix" >/dev/null
   done
   seq_goto "$WEB/settings/labels"
-  "$LIN" member create -n "A long agent member name that needs to stay inside a narrow settings form" >/dev/null
+  "$LIN" member create --confirm-admin -n "A long agent member name that needs to stay inside a narrow settings form" >/dev/null
   drafts_browser=$(playwright-cli -s="$BROWSER_SESSION" run-code "$(cat "$REPO_ROOT"/scripts/browser_settings_drafts.js)" 2>&1)
   assert_contains "$drafts_browser" 'settings drafts survive reordered label and project saves' "browser: settings row drafts survive saves and reordering"
   for prefix in "Z saved" "Unsaved"; do
@@ -1620,7 +1625,7 @@ if command -v playwright-cli >/dev/null 2>&1; then
 
   # LLL-233: exercise the actual row morph, cancellation and confirmation.
   "$LIN" project create -n "Deletion browser project" >/dev/null
-  "$LIN" member add -n "Deletion browser member" >/dev/null
+  "$LIN" member add --confirm-admin -n "Deletion browser member" >/dev/null
   DELETE_PROBE=$("$LIN" issue create -t "Deletion browser issue" --project "Deletion browser project" --assignee "Deletion browser member" --json)
   DELETE_KEY=$(printf '%s' "$DELETE_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
   seq_goto "$WEB/settings/projects"

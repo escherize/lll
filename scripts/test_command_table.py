@@ -168,7 +168,7 @@ def undeclared_reads(root=ROOT):
 def unreachable_commands(root=ROOT):
     graph = Graph(root)
     table = (root / 'src' / 'commands' / 'table.lis').read_text()
-    nouns = re.search(r'pub fn nouns\(.*?\n}\n', table, re.S).group(0)
+    nouns = re.search(r'fn base_nouns\(.*?\n}\n', table, re.S).group(0)
     reached = set()
     for body in graph.closure([], nouns):
         m = FN.match(body)

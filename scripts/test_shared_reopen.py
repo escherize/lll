@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Owned shared-board restart, retained identity/data and attachment guard."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 from pathlib import Path
@@ -33,7 +34,7 @@ with tempfile.TemporaryDirectory(prefix='lll-shared-reopen-') as temporary:
     config.write_text(original_home); config.chmod(0o600)
     args = [binary, 'new', 'Shared reopen proof', '--key', 'REOPEN', '--share', '--no-open']
     def cli(*argv):
-        p = subprocess.run([binary, *argv], cwd=work, env=env, capture_output=True, text=True, timeout=40)
+        p = subprocess.run([binary, *confirm_admin(argv)], cwd=work, env=env, capture_output=True, text=True, timeout=40)
         assert p.returncode == 0, f'{argv[:2]} exited {p.returncode}'
         return json.loads(p.stdout)
     def boot(name, argv=args, cwd=work, current_env=env):

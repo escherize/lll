@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Actual SSE snapshots, selective description updates and reconnects."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 from pathlib import Path
@@ -17,7 +18,7 @@ cookie = 'lll_board=' + os.environ['LLL_TEST_BOARD_TOKEN']
 
 
 def cli(*args):
-    p = subprocess.run([binary, *args], env=env, text=True, capture_output=True, timeout=30)
+    p = subprocess.run([binary, *confirm_admin(args)], env=env, text=True, capture_output=True, timeout=30)
     assert p.returncode == 0, p.stderr
     return p.stdout
 

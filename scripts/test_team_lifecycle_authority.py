@@ -3,6 +3,7 @@
 independent person holding the legacy all-team read-write grant may create,
 rename, archive, unarchive and delete teams. A bot may not, whatever grant it
 and its owner hold, and neither may a worker that bot created."""
+from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
 from pathlib import Path
@@ -76,7 +77,7 @@ with tempfile.TemporaryDirectory(prefix='lll-team-lifecycle-') as directory:
         cli_env = {k: v for k, v in env.items() if not k.startswith('LLL_ADMIN') and k != 'LLL_BOARD_TOKEN'}
 
         def cli(tok, *args):
-            return subprocess.run([binary, *args], cwd=root, env=dict(cli_env, LLL_TOKEN=tok),
+            return subprocess.run([binary, *confirm_admin(args)], cwd=root, env=dict(cli_env, LLL_TOKEN=tok),
                                   capture_output=True, text=True, timeout=30)
 
         def bot_for(owner_token, name):

@@ -103,6 +103,7 @@ demo     LLL_URL={db_url} LLL_TEAM={team_key} lll issue list",
   }
   let _ = set_home_key(ctx.settings, "url", db_url)?
   let _ = set_home_key(ctx.settings, "token", ctx.token())?
+  let _ = clear_home_key(ctx.settings, "agents")? // LLL-910: another login's setting must not carry over
   let _ = set_home_key(ctx.settings, "team", team_key)?
   fmt.Println(f"demo   your CLI is pointed at this board as {me}; try 'lll issue next'")
   Ok(())

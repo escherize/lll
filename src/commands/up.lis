@@ -374,6 +374,7 @@ password in its own data directory's .lll-admin.json."),
     let _ = set_home_key(ctx.settings, "url", db_url)?
     let _ = set_home_key(ctx.settings, "team", team)?
     let _ = set_home_key(ctx.settings, "token", ctx.token())?
+    let _ = clear_home_key(ctx.settings, "agents")? // LLL-910: another login's setting must not carry over
     fmt.Println(f"scratch data   {scratch_dir}")
     fmt.Println(f"scratch config {filepath.Join(scratch_dir, "config")}")
     fmt.Println(f"scratch admin  {email} / {pass} (shown once)")
@@ -455,6 +456,7 @@ password in its own data directory's .lll-admin.json."),
     let _ = set_home_key(ctx.settings, "url", board_url)?
     let _ = set_home_key(ctx.settings, "team", team)?
     let _ = set_home_key(ctx.settings, "token", ctx.token())?
+    let _ = clear_home_key(ctx.settings, "agents")? // LLL-910: another login's setting must not carry over
   }
   if named.is_some() {
     let cli_url = if share_bind != "" { board_url } else { db_url }
@@ -755,6 +757,7 @@ fn log_cli_in(
     CliLogin.Save => {
       let _ = set_home_key(ctx.settings, "url", db_url)?
       let path = set_home_key(ctx.settings, "token", ctx.token())?
+      let _ = clear_home_key(ctx.settings, "agents")? // LLL-910: another login's setting must not carry over
       let mut lines = [f"cli    logged in as {name}; url and token saved to {path}"]
       match token_source {
         Some(config.Source.Env(name)) => {
