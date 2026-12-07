@@ -5,7 +5,8 @@ issue, comment, member, team, label, and project lookups. Dependencies point
 down to `models`, `query`, `pb`, and `config`; this module must not import
 `commands` or board handlers.
 
-`key.lis` is pure issue-key parsing. Entity files perform REST reads through
+`key.lis` is pure issue-key parsing. `waiting.lis` is the pure
+waiting-on-me rule over records the caller has already read. Entity files perform REST reads through
 `pb`, preserving filter escaping, expansion, pagination, and recovery errors.
 They are effectful application services, not pure domain functions.
 

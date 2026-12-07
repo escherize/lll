@@ -24,7 +24,8 @@ deployment context pass.
 
 The browser cache has an explicit job-local path so fixture HOME isolation
 does not hide it. `scripts/browser-ci.json` selects that browser. Missing browser tooling
-fails the job.
+fails the job. A local gate needs the same two variables; the gate section of
+`.claude/skills/lll-repo/SKILL.md` gives the values for macOS.
 
 A separate job runs `scripts/prepare-deploy-context.sh`, which archives
 the exact checked-out HEAD, emits Go and makes module replacements relative.

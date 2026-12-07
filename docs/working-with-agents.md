@@ -51,6 +51,24 @@ connect the CLI, and they can create their own agent identity with
 access makes it clear who is acting and keeps the agents within those grants.
 See [inviting people and agents](inviting.md).
 
+Before starting a worker, create and load its own bot token in the worker's
+shell, using your person login and the team's key:
+
+```sh
+eval "$(lll bot create bot-worker --team MYTEAM --env)"
+```
+
+A bot token limits what an agent can do on lll only. With `--auto`, a worker
+still runs any shell command as the person launching it, with that person's
+access to files, Git, SSH and other services. A bot token is not a shell sandbox.
+
+lll warns on stderr when a write uses a person's token with an agent label
+(`--agent` or `LLL_AGENT`) or without a terminal on stdin. The warning does not
+refuse the write today; refusal is planned for the next minor release. Bot creation
+remains available without a terminal so workers can obtain their own token.
+The board displays recorded session labels as "via <agent label>" beside the
+member name. These labels are self-asserted, not authenticated identities.
+
 Someone who only wants to follow along can open a view-only board link without
 an account or CLI installation. Watching is different from permission to edit:
 use an invite when they need to participate.

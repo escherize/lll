@@ -127,7 +127,8 @@ with tempfile.TemporaryDirectory(prefix='lll-cli-contract-') as directory:
         # or an unlabelled hold; a sibling label's hold never is.
         resumed = code(0, 'issue', 'next', '--claim', '--agent', 'wt-a')
         assert resumed.stdout == 'CON-2\n', resumed.stdout
-        assert resumed.stderr.startswith('Resuming CON-2: already claimed by contract-owner (agent wt-a)'), resumed.stderr
+        assert 'Resuming CON-2: already claimed by contract-owner (agent wt-a)' in resumed.stderr, resumed.stderr
+        assert 'lll bot create bot-wt-a --team CON --env' in resumed.stderr, resumed.stderr
         assert code(0, 'issue', 'next', '--claim', '--agent', 'wt-b').stdout == 'CON-3\n'
         assert code(0, 'issue', 'next', '--claim').stdout == 'CON-3\n'
         code(0, 'issue', 'release', 'CON-3')
@@ -174,10 +175,11 @@ with tempfile.TemporaryDirectory(prefix='lll-cli-contract-') as directory:
         assert updated['key'] == 'CON-3' and updated['title'] == 'third b'
         nxt = as_json('issue', 'next', '--json')
         assert nxt['key'] == 'CON-3' and 'comments' in nxt and 'claim' in nxt
-        # 1.0 fleet case 13: with --json, stdout is one JSON value and stderr
-        # is empty, the claim included; --ready is accepted.
+        # With --json, stdout is one JSON value, the claim included;
+        # the person-token advisory is separate on stderr.
         claimed = code(0, 'issue', 'next', '--claim', '--json', '--ready')
-        assert claimed.stderr == '', claimed.stderr
+        assert 'lll bot create bot-worker --team CON --env' in claimed.stderr, claimed.stderr
+        assert 'next minor release' in claimed.stderr, claimed.stderr
         assert json.loads(claimed.stdout)['claim']['holder'] == 'contract-owner', claimed.stdout
         text = code(0, 'issue', 'release', 'CON-3')
         assert text.stdout.startswith('Released CON-3'), text.stdout

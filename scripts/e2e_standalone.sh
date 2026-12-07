@@ -93,6 +93,8 @@ SUITES=(
   "test_issue_view_reads.py"
   "test_move_pagination.py"
   "test_config_isolation.py"
+  # watch retries transient activity-log reads; 400 exits 1, 401 exits 6 (LLL-885)
+  "test_watch_drain_retry.py"
 )
 SELECTED=()
 for i in "${!SUITES[@]}"; do

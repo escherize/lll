@@ -174,7 +174,7 @@ fn a_card_needs_a_human_while_an_ask_is_open() {
   assert card_vm(settled).ask == ""
   assert card_vm(models.Issue { id: "i3", number: 3, state_wire: "todo", .. }).ask == ""
   let shown = ask_vm(asker)
-  assert shown.asker == "Alpha (agent wt-a)" && shown.target == "" && shown.question == "Flag it?"
+  assert shown.asker == "Alpha (via wt-a)" && shown.target == "" && shown.question == "Flag it?"
   // An asker the viewer could not expand is hidden, never blank.
   assert ask_vm(models.IssueAsk { asker: "m9", status: "open", .. }).asker == "hidden member"
 }
@@ -185,4 +185,19 @@ fn the_page_names_a_deleted_asker_as_stored() {
   let orphan = models.IssueAsk { id: "a1", status: "open", question: "Flag it?", asker_name: "Alpha", .. }
   assert ask_vm(orphan).asker == "Alpha (former member)"
   assert ask_vm(models.IssueAsk { id: "a2", status: "open", .. }).asker == "an administrator"
+}
+
+#[test]
+fn board_byline_shows_recorded_agent_on_comments_and_cards() {
+  let comment = comment_vm(decoded_comment(
+    "{\"agent\":\"worker-1\",\"expand\":{\"author\":{\"name\":\"alice\",\"kind\":\"person\"}}}",
+  ))
+  assert comment.author == "alice (via worker-1)"
+  let mut claim = models.Claim { issue: "i1", agent: "worker-1", .. }
+  claim.expand.member.name = "alice"
+  let card = board_card(models.Issue { id: "i1", state_wire: "todo", .. }, [claim])
+  assert card.claim_holder == "alice" && card.claim_agent == "worker-1"
+  let assert Ok(html) = render("card", card)
+  assert html.contains("Claimed: alice · via worker-1")
+  assert comment_vm(decoded_comment("{\"expand\":{\"author\":{\"name\":\"alice\"}}}")).author == "alice"
 }

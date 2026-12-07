@@ -118,9 +118,13 @@ its own code. Without `--claim`, several waiters can print the same key.
 
 With `--json`, stdout is exactly one JSON value (`lll watch --json`: one per
 line). `lll issue next --claim --json` and `lll issue start --json` print no
-notice at all: the JSON carries the claim and the branch. `lll bot create
---env` and `lll bot rotate --env` print the two export lines and nothing
-else, on either stream.
+normal progress notice: the JSON carries the claim and the branch. `lll bot create
+--env` and `lll bot rotate --env` print the two export lines on stdout.
+
+A write using a person token with an agent label or no terminal on stdin
+prints an advisory warning on stderr, including with `--json`, `--env` or
+`--json-errors`. It does not change stdout or the exit code. `lll bot create`
+is exempt so a worker can provision its own credential without a terminal.
 
 ## JSON output
 
@@ -405,8 +409,12 @@ comment or claim, in the order the writes were made. Each `--json` event has:
 `--after CURSOR` prints every matching event after the cursor, in order, and
 then streams. Without it the stream starts at the newest event; the starting
 cursor is printed on stderr as `watch: cursor v1.<log>.<seq>`. After a lost
-connection the stream reads the log from the last event it printed. Delivery
-is at least once across restarts: store an event's cursor after handling it.
+connection the stream reads the log from the last event it printed. A read of
+the log that fails because the server cannot be reached, fails (5xx), answers
+429, or stalls or cuts its answer short is retried every second without printing an event
+twice; any other failure ends the watch with its exit code, so a rejected token
+exits 6. Delivery is at least once across restarts: store an event's cursor
+after handling it.
 
 A cursor is a position in the whole log and stays valid under different
 filters. A malformed cursor exits 2. A cursor from another board, ahead of the
