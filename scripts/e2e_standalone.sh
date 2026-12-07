@@ -67,6 +67,8 @@ SUITES=(
   "test_roster_scope.py"
   # references stay in one team; relation filters cannot read hidden rows; team key rule (LLL-631, 634, 628)
   "test_team_refs.py"
+  # a project grant reaches one project's issues, and nothing else of the team (LLL-547)
+  "test_project_scope.py"
   # an older CLI than its server says so once a day, on stderr only (LLL-607)
   "test_version_skew.py"
   "test_whoami_malformed.py"
