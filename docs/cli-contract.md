@@ -100,6 +100,21 @@ This is a prefix, not a command flag: `-b --json-errors` still supplies that
 literal body. Clients predating this feature reject the prefix with ordinary
 usage output; they cannot provide this diagnostic format.
 
+## Ready issues
+
+An issue is ready when its state is `todo`, its team is not archived, and
+every blocker is done or cancelled. A blocker the reader cannot see counts as
+open. `lll issue next`, `lll issue list --ready` and `lll watch --ready` use
+this rule. A `backlog` issue is never ready: backlog means "not yet", so these
+commands never offer it. To make one available, move it to todo with
+`lll issue update KEY --state todo`. A backlog issue still blocks the issues it
+blocks, can be blocked, and counts toward unblock counts.
+
+When `lll issue next` has nothing to offer and backlog issues match its
+filters, it exits 5 and its stderr counts them, for example
+`2 backlog issues are not offered (ENG-4, ENG-7); move one to todo to make it
+available: 'lll issue update KEY --state todo'`.
+
 ## Output streams
 
 Data goes to stdout: a key, a record, a list. Notices go to stderr. Capture

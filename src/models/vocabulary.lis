@@ -53,8 +53,8 @@ impl IssueState {
     }
   }
 
-  /// Backlog or todo: nobody has started it, so it is work to pick up once
-  /// nothing blocks it.
+  /// Backlog or todo: nobody has started it. Only todo is ever ready
+  /// (records.is_ready, LLL-929); backlog is "not yet".
   pub fn is_open(self) -> bool {
     match self {
       IssueState.Backlog | IssueState.Todo => true,

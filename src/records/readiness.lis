@@ -45,12 +45,14 @@ pub fn blockers_of(issue: models.Issue, seen: Slice<models.Issue>) -> Blockers {
   Blockers { open, hidden: hidden_ids.length(), hidden_ids }
 }
 
-/// Ready: open (IssueState.is_open: todo or backlog), in a team that is not
-/// archived, and no blocker that is open or hidden. An archived team is read-only (LLL-660),
-/// so its open issues are not work anyone can pick up; with no team
-/// configured, `issue next` offered them (LLL-679).
+/// Ready: todo, in a team that is not archived, and no blocker that is open
+/// or hidden. Backlog is "not yet" (LLL-929): a person parks work there so
+/// agents leave it alone, so it is never ready, though it still blocks and can
+/// be blocked. An archived team is read-only (LLL-660), so its open issues are
+/// not work anyone can pick up; with no team configured, `issue next` offered
+/// them (LLL-679).
 pub fn is_ready(issue: models.Issue, seen: Slice<models.Issue>) -> bool {
-  issue.state().map_or(false, |s| s.is_open()) &&
+  issue.state() == Some(models.IssueState.Todo) &&
   !issue.expand.team.archived &&
   !blockers_of(issue, seen).any()
 }
