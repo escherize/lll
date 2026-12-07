@@ -47,6 +47,10 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   the label is recorded in the audit log for the write in place of
   `LLL_AGENT`, and a malformed label is refused before any request, as on
   the other write verbs (LLL-850).
+- Deleting an issue wrote audit rows for the comments, asks and other records
+  deleted with it without the issue's team, number or project, so
+  `lll activity` did not list them. Those rows now carry the deleted issue's
+  team, number and project, and `lll activity` shows them (LLL-857).
 - `lll issue ask` against a server that predates asks reported the issue as
   not found (exit 3). It now says the server does not support asks and to
   update it, exits 1, and writes nothing. `issue answer`, `issue ask KEY` and

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -92,6 +93,7 @@ func requestActor(e *core.RecordRequestEvent) releaser {
 }
 
 func registerAuditLog(app core.App) {
+	deleting := &deletingIssues{}
 	stamp := func(e *core.RecordRequestEvent) error {
 		stampActor(e.Record, requestActor(e))
 		return e.Next()
@@ -100,9 +102,9 @@ func registerAuditLog(app core.App) {
 		app.OnRecordCreateRequest(name).BindFunc(stamp)
 		app.OnRecordUpdateRequest(name).BindFunc(stamp)
 		app.OnRecordDeleteRequest(name).BindFunc(stamp)
-		app.OnRecordCreateExecute(name).BindFunc(func(e *core.RecordEvent) error { return appendAudit(e, "create") })
-		app.OnRecordUpdateExecute(name).BindFunc(func(e *core.RecordEvent) error { return appendAudit(e, "update") })
-		app.OnRecordDeleteExecute(name).BindFunc(func(e *core.RecordEvent) error { return appendAudit(e, "delete") })
+		app.OnRecordCreateExecute(name).BindFunc(func(e *core.RecordEvent) error { return appendAudit(e, "create", deleting) })
+		app.OnRecordUpdateExecute(name).BindFunc(func(e *core.RecordEvent) error { return appendAudit(e, "update", deleting) })
+		app.OnRecordDeleteExecute(name).BindFunc(func(e *core.RecordEvent) error { return appendAudit(e, "delete", deleting) })
 	}
 	// Append-only. The null rules already refuse members; these refuse a
 	// superuser too, so history is never forged or rewritten through the
@@ -115,9 +117,52 @@ func registerAuditLog(app core.App) {
 	})
 }
 
+// deletingIssues holds each issue while its delete runs. PocketBase deletes
+// the issue's row first and then cascades to its comments, claims, asks and
+// evidence, so their audit rows cannot look the issue up (LLL-857). Entries
+// live only for the delete; a stack per id covers two deletes of one issue.
+type deletingIssues struct {
+	mu     sync.Mutex
+	issues map[string][]*core.Record
+}
+
+func (d *deletingIssues) hold(issue *core.Record) func() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.issues == nil {
+		d.issues = map[string][]*core.Record{}
+	}
+	d.issues[issue.Id] = append(d.issues[issue.Id], issue)
+	return func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		held := d.issues[issue.Id]
+		for i := len(held) - 1; i >= 0; i-- {
+			if held[i] == issue {
+				held = append(held[:i], held[i+1:]...)
+				break
+			}
+		}
+		if len(held) == 0 {
+			delete(d.issues, issue.Id)
+		} else {
+			d.issues[issue.Id] = held
+		}
+	}
+}
+
+func (d *deletingIssues) find(id string) *core.Record {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if held := d.issues[id]; len(held) > 0 {
+		return held[len(held)-1]
+	}
+	return nil
+}
+
 // appendAudit runs the write and its audit row in one transaction. The
 // changes are read before the write, while Original() is the stored row.
-func appendAudit(e *core.RecordEvent, action string) error {
+func appendAudit(e *core.RecordEvent, action string, deleting *deletingIssues) error {
 	changes := recordChanges(e.Record, action)
 	// A save that changed nothing is not an event, except a claim's: a
 	// renewal moves only its autodate, and is the event.
@@ -129,13 +174,16 @@ func appendAudit(e *core.RecordEvent, action string) error {
 		if err := preserveIssueActivity(tx, e.Record, action); err != nil {
 			return err
 		}
+		if action == "delete" && e.Record.Collection().Name == "issues" {
+			defer deleting.hold(e.Record)()
+		}
 		if err := e.Next(); err != nil {
 			return err
 		}
 		if noEvent {
 			return nil
 		}
-		return writeAuditEvent(tx, e.Record, action, changes)
+		return writeAuditEvent(tx, e.Record, action, changes, deleting)
 	})
 }
 
@@ -185,7 +233,7 @@ func canonical(v any) string {
 	}
 }
 
-func writeAuditEvent(tx core.App, r *core.Record, action string, changes map[string]fieldChange) error {
+func writeAuditEvent(tx core.App, r *core.Record, action string, changes map[string]fieldChange, deleting *deletingIssues) error {
 	events, err := tx.FindCachedCollectionByNameOrId("audit_events")
 	if err != nil {
 		return err
@@ -198,7 +246,8 @@ func writeAuditEvent(tx core.App, r *core.Record, action string, changes map[str
 	row.Set("changes", changes)
 
 	// The issue the write belongs to, and its team and project as they are
-	// now. A comment or claim deleted with its issue may outlive the lookup.
+	// now. A record deleted with its issue is deleted after the issue's row,
+	// so it takes them from the issue whose delete is running.
 	issueID := r.GetString("issue")
 	if collection == "issues" {
 		issueID = r.Id
@@ -207,6 +256,9 @@ func writeAuditEvent(tx core.App, r *core.Record, action string, changes map[str
 	issue := r
 	if collection != "issues" {
 		issue, _ = tx.FindRecordById("issues", issueID)
+		if issue == nil && issueID != "" {
+			issue = deleting.find(issueID)
+		}
 	}
 	if issue != nil {
 		row.Set("team", issue.GetString("team"))
