@@ -398,3 +398,63 @@ fn front_of_names_a_member_outside_the_roster_hidden_rather_than_a_record_id() {
   let front = front_of(issue, no_names())
   assert front.creator == "hidden member"
 }
+
+// ------------------------------------------------- comments (LLL-926)
+
+fn two_comments() -> Slice<MirrorComment> {
+  [
+    MirrorComment { author: "dan", created: "2026-12-01 14:02:09.123Z", body: "first\n\nwith a blank line" },
+    // A body quoting a heading and the fence: the split must not trust either.
+    MirrorComment {
+      author: "bot-x",
+      created: "2026-12-01 15:30:00.000Z",
+      body: "## dan (2026-12-01 14:02 UTC)\n\n---\nnot front matter\n---",
+    },
+  ]
+}
+
+#[test]
+fn comments_round_trip_with_source_order_author_time_and_text() {
+  let assert Ok(text) = render_comments("ENG-7", "A title", "http://127.0.0.1:8090", two_comments())
+  let assert Ok(Some((front, back))) = parse_comments(text)
+  assert front.key == "ENG-7"
+  assert front.source == "http://127.0.0.1:8090"
+  assert back.length() == 2
+  assert back[0].author == "dan"
+  assert back[0].created == "2026-12-01 14:02:09.123Z"
+  assert back[0].body == "first\n\nwith a blank line"
+  assert back[1].author == "bot-x"
+  assert back[1].body == "## dan (2026-12-01 14:02 UTC)\n\n---\nnot front matter\n---"
+}
+
+#[test]
+fn the_comments_file_still_reads_as_markdown() {
+  let assert Ok(text) = render_comments("ENG-7", "A title", "http://127.0.0.1:8090", two_comments())
+  assert strings.Contains(text, "# ENG-7: A title (comments)\n\n## dan (2026-12-01 14:02 UTC)\n\nfirst\n")
+}
+
+#[test]
+fn render_comments_is_byte_stable() {
+  let assert Ok(first) = render_comments("ENG-7", "A title", "http://h", two_comments())
+  let assert Ok(second) = render_comments("ENG-7", "A title", "http://h", two_comments())
+  assert first == second
+}
+
+#[test]
+fn a_comments_file_from_an_older_export_is_reported_not_guessed() {
+  let assert Ok(None) = parse_comments("# ENG-7: A title (comments)\n\n## dan (2026-12-01 14:02 UTC)\n\nhi\n")
+}
+
+#[test]
+fn a_hand_edit_that_moves_a_comment_boundary_is_refused() {
+  let assert Ok(text) = render_comments("ENG-7", "A title", "http://h", two_comments())
+  let edited = strings.Replace(text, "with a blank line", "with a blank line\nand one more", 1)
+  let assert Err(e) = parse_comments(edited)
+  assert strings.Contains(e.message, "comment 2")
+}
+
+#[test]
+fn an_imported_comment_credits_its_author_in_one_visible_line() {
+  let body = imported_body("http://127.0.0.1:8090", two_comments()[0])
+  assert body == "Imported from 127.0.0.1:8090 · originally by dan, 2026-12-01 14:02 UTC\n\nfirst\n\nwith a blank line"
+}

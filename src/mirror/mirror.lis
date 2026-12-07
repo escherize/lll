@@ -215,3 +215,112 @@ fn cut(s: string, sep: string) -> Option<(string, string)> {
   if parts.length() < 2 { return None }
   Some((parts[0], parts[1]))
 }
+
+/// One comment in `KEY-N.comments.md`'s front matter (LLL-926). `lines` is
+/// the body's line count, so the importer splits comments by count rather
+/// than by searching for headings a body may itself contain.
+#[yaml]
+pub struct CommentFront {
+  pub author: string,
+  pub created: string,
+  pub lines: int,
+}
+
+/// The front matter of `KEY-N.comments.md`: the board it was exported from,
+/// for the credit line an import writes, and each comment's metadata in order.
+#[yaml]
+pub struct CommentsFront {
+  pub key: string,
+  pub source: string,
+  pub comments: Slice<CommentFront>,
+}
+
+/// A comment as the mirror carries it: author NAME, PocketBase timestamp, text.
+pub struct MirrorComment {
+  pub author: string,
+  pub created: string,
+  pub body: string,
+}
+
+fn comment_heading(c: MirrorComment) -> string {
+  f"## {c.author} ({display.absolute(c.created)})"
+}
+
+fn body_lines(body: string) -> Slice<string> {
+  if body == "" { return [] }
+  strings.Split(body, "\n")
+}
+
+/// The comments sidecar: front matter, then each comment as a heading and its
+/// text, so a person still reads it as Markdown. Byte-stable for a given input.
+pub fn render_comments(
+  key: string,
+  title: string,
+  source: string,
+  comments: Slice<MirrorComment>,
+) -> Result<string, pb.CliError> {
+  let mut fronts: Slice<CommentFront> = []
+  let mut lines = [f"# {key}: {title} (comments)", ""]
+  for c in comments {
+    let body = strings.TrimRight(strings.ReplaceAll(c.body, "\r\n", "\n"), "\n")
+    let text = body_lines(body)
+    fronts = fronts.append(CommentFront { author: c.author, created: c.created, lines: text.length() })
+    lines = lines.append(comment_heading(c))
+    lines = lines.append("")
+    for line in text { lines = lines.append(line) }
+    lines = lines.append("")
+  }
+  let Ok(encoded) = yaml.Marshal(CommentsFront { key, source, comments: fronts }) else {
+    return Err(pb.failed(f"encoding comment front matter for {key}"))
+  }
+  Ok(f"{FENCE}\n{encoded as string}{FENCE}\n\n{strings.Join(lines, "\n")}")
+}
+
+/// The inverse of render_comments. None for a file an older `lll export`
+/// wrote, which has no front matter and so no reliable comment boundaries.
+/// A file whose text no longer matches its front matter is refused, naming
+/// the first comment that does not line up.
+pub fn parse_comments(text: string) -> Result<Option<(CommentsFront, Slice<MirrorComment>)>, pb.CliError> {
+  let normalized = strings.ReplaceAll(text, "\r\n", "\n")
+  if !strings.HasPrefix(normalized, f"{FENCE}\n") { return Ok(None) }
+  let (head, rest) = split(normalized)?
+  let mut front = CommentsFront { .. }
+  if let Err(e) = yaml.Unmarshal(f"{head}\n".bytes(), &front) {
+    return Err(pb.failed(f"decoding comment front matter: {e}"))
+  }
+  if front.key == "" { return Err(pb.failed("comment front matter has no 'key'")) }
+  let lines = strings.Split(rest, "\n")
+  // lines[0] is the "# KEY: title (comments)" heading, lines[1] blank.
+  let mut at = 2
+  let mut out: Slice<MirrorComment> = []
+  for i in 0..front.comments.length() {
+    let meta = front.comments[i]
+    let n = i + 1
+    let probe = MirrorComment { author: meta.author, created: meta.created, body: "" }
+    let fits = meta.lines >= 0
+      && at + 2 + meta.lines <= lines.length()
+      && lines[at] == comment_heading(probe)
+      && lines[at + 1] == ""
+    if !fits {
+      return Err(pb.failed(f"comment {n} does not line up with the front matter; was the file edited by hand?"))
+    }
+    let body = strings.Join(lines[at + 2..at + 2 + meta.lines], "\n")
+    out = out.append(MirrorComment { author: meta.author, created: meta.created, body })
+    at = at + 3 + meta.lines
+  }
+  // Whatever follows the last comment must be blank: more text means a body
+  // grew lines its count does not know about.
+  if at < lines.length() && strings.TrimSpace(strings.Join(lines[at..], "\n")) != "" {
+    return Err(pb.failed(f"comment {front.comments.length()} does not line up with the front matter; was the file edited by hand?"))
+  }
+  Ok(Some((front, out)))
+}
+
+/// An imported comment's body: one visible line crediting the original
+/// author, time and board, then the original text. The importer posts it;
+/// this line is the only place the original author appears.
+pub fn imported_body(source: string, c: MirrorComment) -> string {
+  let mut board = strings.TrimPrefix(strings.TrimPrefix(source, "https://"), "http://")
+  board = strings.TrimRight(board, "/")
+  f"Imported from {board} · originally by {c.author}, {display.absolute(c.created)}\n\n{c.body}"
+}

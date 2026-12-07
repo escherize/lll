@@ -30,6 +30,26 @@ pub fn import_commands() -> Slice<flags.Command> {
       name: "dir",
       access: flags.Access.Write,
       summary: "rebuild the configured team from a directory 'lll export' wrote; refuses a team that already has issues unless --replace deletes them first",
+      page: "Usage:
+  lll import dir DIR [--replace] [--team KEY]
+
+Flags:
+  --replace  delete every issue in the team first, then import
+             (the only way to import into a team that is not empty)
+  --team     team for this invocation (overrides LLL_TEAM; never writes config)
+
+Comes along: issues (title, description, state, priority, emoji, assignee,
+project, labels, refs, origin, parent and blocked-by links), docs, attachment
+bytes, and comments. Issue numbers are kept only for a superuser's import.
+
+Comments are posted by you, the importing member, in their original order.
+Each one opens with a line crediting its original author and time:
+  Imported from HOST · originally by NAME, YYYY-MM-DD HH:MM UTC
+No comment claims another member wrote it here.
+
+Stays behind: claims, asks, activity history, members, and created/updated
+times. A --replace re-run deletes the team's issues and their comments first,
+so it never duplicates them.",
       spec: flags.with_team(dir_spec()),
       positional: "DIR",
       missing: "which directory?",

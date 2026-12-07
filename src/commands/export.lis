@@ -64,6 +64,7 @@ fn export_cmd(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let names = mirror.Names { issues: key_of, members: member_of }
 
   let comments_of = fetch_team_comments(ctx, team.id)?
+  let source = source_of(ctx)?
 
   let mut blobs = 0
   for issue in issues {
@@ -74,13 +75,13 @@ fn export_cmd(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
     // Comments go in their own file rather than under a heading in the
     // issue's: a description may itself contain '## Comments', and an
     // importer that had to find the boundary would silently truncate the
-    // first description that did. They are export-only — nothing can forge
-    // another member's authorship on the way back in.
+    // first description that did. `lll import dir` re-posts them as the
+    // importing member with a credit line (LLL-926).
     let comments = comments_of.get(issue.id).unwrap_or([])
     if !comments.is_empty() {
       write_file(
         filepath.Join(dir, "issues", f"{key}.comments.md"),
-        render_comments(key, issue.title, comments),
+        mirror.render_comments(key, issue.title, source, comments.map(mirror_comment))?,
       )?
     }
 
@@ -205,22 +206,22 @@ fn fetch_team_comments(ctx: pb.Client, team_id: models.TeamId) -> Result<Map<mod
   Ok(by_issue)
 }
 
-/// Comments as a sidecar file. Absolute timestamps (LLL-453) so re-exporting
-/// an unchanged comment cannot produce a diff.
-fn render_comments(
-  key: string,
-  title: string,
-  comments: Slice<models.Comment>,
-) -> string {
-  let mut lines = [f"# {key}: {title} (comments)", ""]
-  for cm in comments {
-    let author = if cm.author_kind == "system" { "system" } else { display.member_name(cm.author, cm.expand.author.name, "ghost") }
-    lines = lines.append(f"## {author} ({display.absolute(cm.created)})")
-    lines = lines.append("")
-    lines = lines.append(strings.TrimRight(cm.body, "\n"))
-    lines = lines.append("")
+/// A comment as the mirror carries it. Absolute timestamps (LLL-453) so
+/// re-exporting an unchanged comment cannot produce a diff.
+fn mirror_comment(cm: models.Comment) -> mirror.MirrorComment {
+  let author = if cm.author_kind == "system" { "system" } else { display.member_name(cm.author, cm.expand.author.name, "ghost") }
+  mirror.MirrorComment { author, created: cm.created, body: cm.body }
+}
+
+/// The board this export reads, as scheme://host/path: an imported comment
+/// credits it. Anything else in the configured URL (credentials, a query)
+/// stays out of a file that may be committed.
+fn source_of(ctx: pb.Client) -> Result<string, pb.CliError> {
+  let raw = ctx.url()?
+  match url.Parse(raw) {
+    Ok(u) => Ok(strings.TrimRight(f"{u.Scheme}://{u.Host}{u.Path}", "/")),
+    Err(_) => Ok(raw),
   }
-  strings.Join(lines, "\n")
 }
 
 fn doc_front(doc: models.Doc, key_of: Map<models.IssueId, string>) -> mirror.DocFront {
@@ -254,7 +255,8 @@ already has issues unless it is told to replace them. It is not a database
 backup either: it carries no record ids and no member accounts.
 
 - `issues/KEY-N.md`: front matter plus the description; this is what imports
-- `issues/KEY-N.comments.md`: export only, because authorship cannot be forged
+- `issues/KEY-N.comments.md`: the comments; import re-posts them as the
+  importing member, each crediting its original author and time
 - `issues/KEY-N/`: attachment bytes, when the issue has any
 "
 }
