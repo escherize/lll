@@ -61,7 +61,16 @@ type permissionMember struct {
 	LegacyManagement bool             `json:"legacy_management"`
 	DefaultRole      string           `json:"default_role"`
 	Teams            []permissionTeam `json:"teams"`
-	Revision         string           `json:"revision"`
+	// Project grants (LLL-547): single projects read without their team.
+	// Set by an operator; this API reports them and keeps them across a
+	// team-role change, and the revision covers them.
+	Projects []permissionProject `json:"projects"`
+	Revision string              `json:"revision"`
+}
+type permissionProject struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	TeamKey string `json:"team_key"`
 }
 type permissionPlan struct {
 	Before               permissionMember `json:"before"`
@@ -74,7 +83,12 @@ type permissionPlan struct {
 
 func permissionSnapshot(app core.App, member *core.Record) (permissionMember, error) {
 	own, eff := ownAccess(member), effectiveAccess(app, member)
-	out := permissionMember{ID: member.Id, Name: member.GetString("name"), Kind: member.GetString("kind"), Owner: member.GetString("owner"), CreatedBy: member.GetString("created_by"), WorkspaceRole: member.GetString("workspace_role"), All: own.all, DefaultRole: "none", Teams: []permissionTeam{}}
+	out := permissionMember{ID: member.Id, Name: member.GetString("name"), Kind: member.GetString("kind"), Owner: member.GetString("owner"), CreatedBy: member.GetString("created_by"), WorkspaceRole: member.GetString("workspace_role"), All: own.all, DefaultRole: "none", Teams: []permissionTeam{}, Projects: []permissionProject{}}
+	for _, p := range own.resolve(app).projects {
+		if project, err := app.FindRecordById("projects", p.id); err == nil {
+			out.Projects = append(out.Projects, permissionProject{ID: p.id, Name: project.GetString("name"), TeamKey: teamKey(app, p.team)})
+		}
+	}
 	if out.WorkspaceRole == "" {
 		out.WorkspaceRole = "member"
 	}
@@ -283,7 +297,19 @@ func (manager permissionManager) prepare(id string, change permissionChange) (*w
 						editors = append(editors, team.ID)
 					}
 				}
-				next = access{teams: readable, editors: editors}
+				// Project grants (LLL-547) are not a team role: keep them.
+				// They write under the uniform mode, which finite team roles
+				// drop. Keep it while every remaining team is Editor (the
+				// same authority); refuse a change that would silently make
+				// the project grants read-only.
+				old := next
+				next = access{teams: readable, editors: editors, projects: old.projects}
+				if len(old.projects) > 0 && old.rw {
+					if len(editors) != len(readable) {
+						return nil, withCode(router.NewBadRequestError("this member's project grants write under its read-write mode, which a Viewer team role would turn off; grant Editor, or remove the project grants first", nil), "project_grants_mode")
+					}
+					next.rw = true
+				}
 				updateAccess = true
 			}
 		}

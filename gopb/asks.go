@@ -61,7 +61,7 @@ func openAsk(app core.App, issueID, question, forMember string, by releaser) (*c
 		}
 		if forMember != "" {
 			target, err := tx.FindRecordById("members", forMember)
-			visible := err == nil && effectiveAccess(tx, target).sees(issue.GetString("team"))
+			visible := err == nil && effectiveAccess(tx, target).seesIssue(issue.GetString("team"), issue.GetString("project"))
 			if visible && by.memberID != "" {
 				asker, err := tx.FindRecordById("members", by.memberID)
 				visible = err == nil && rosterSees(tx, asker, target)

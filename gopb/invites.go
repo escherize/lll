@@ -276,7 +276,7 @@ func redeemInviteFor(app core.App, code, name, memberID string, now time.Time, e
 // mergeInviteAccess is the per-team union, preserving all/future-team
 // coverage and every unrelated role. A finite invite never grants future writes.
 func mergeInviteAccess(before access, grant inviteGrant) access {
-	out := access{all: before.all, teams: slices.Clone(before.teams), rw: before.rw}
+	out := access{all: before.all, teams: slices.Clone(before.teams), rw: before.rw, projects: slices.Clone(before.projects)}
 	// Do not activate a dormant/malformed Editor id when adding readability.
 	for _, id := range before.editors {
 		if before.writes(id) && !slices.Contains(out.editors, id) {
