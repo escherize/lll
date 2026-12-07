@@ -9,7 +9,7 @@ is open.
 
 ## How to get to it (user POV)
 
-`lll issue ask KEY "question"` opens an ask. The card for that issue grows a
+`lll issue ask KEY -b -` opens an ask. The card for that issue grows a
 `Needs human` badge whose title is the question. Open the issue page: a
 "Needs a human" block lists each open ask with who asked and an answer box.
 Type an answer and press Answer; the block and the badge go away.

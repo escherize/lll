@@ -88,6 +88,7 @@ with tempfile.TemporaryDirectory(prefix='lll-507-') as directory:
             assert f'export LLL_URL={origin}\n' in prompt, 'prompt used the API listener/default instead of browser origin'
             assert 'export LLL_TEAM=OTHER_TEAM\n' in prompt and 'export LLL_TEAM=BOOT' not in prompt
             assert 'lll skill get software-factory' in prompt and 'Claim an issue before' in prompt
+            assert 'Use -b - with a quoted heredoc or printf to prevent shell expansion of body text.' in prompt
             assert origin+'/t/OTHER_TEAM/' in prompt
             assert 'token = ' not in prompt and '.lll.toml' not in prompt
             assert '<script>' not in body and '&lt;script&gt;' in body, 'member name escaped incorrectly'

@@ -62,7 +62,7 @@ line. In the run for this page, the workers' commands produced these events:
 | `lll issue claim KEY` | `claims` `create`, then `issues` `update` | `assignee`, on the update |
 | `lll issue start KEY` | `issues` `update` | `state`: `todo` to `in-progress` |
 | `lll issue update KEY --state in-review` | `issues` `update` | `state`: `in-progress` to `in-review` |
-| `lll issue comment KEY -b "..."` | `comments` `create` | `body` |
+| `lll issue comment KEY -b -` | `comments` `create` | `body` |
 | `lll issue release KEY` | `claims` `delete`, then `issues` `update` | `assignee` cleared |
 | `lll issue close KEY` | `claims` `delete`, then `issues` `update` | `state`: `in-review` to `done` |
 
@@ -90,8 +90,8 @@ lll watch --activity --json --project Importer ${after:+--after "$after"} |
       claims/delete/*)   echo "$key claim released by $who" ;;
       issues/update/in-review)
         echo "$key in review, asking bot-review"
-        lll issue comment "$key" --idempotency-key "review-$cursor" \
-          -b "@bot-review $key is ready for review" < /dev/null ;;
+        printf '%s' "@bot-review $key is ready for review" |
+          lll issue comment "$key" --idempotency-key "review-$cursor" -b - ;;
       issues/update/done) echo "$key closed by $who" ;;
       comments/create/*)  [ "$who" = "$me" ] || echo "$key <$who> $body" ;;
     esac

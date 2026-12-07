@@ -6,6 +6,7 @@ which it could read. The old check only caught `../X/SKILL.md` links and
 backticked names, so a bare list inside the stage table passed it.
 """
 import unittest
+import re
 
 import sync_skills
 from sync_skills import DOCS, MIRROR, PORTABLE, RECIPES, SOURCE, leaks, page
@@ -54,6 +55,21 @@ class TreeTests(unittest.TestCase):
         repo_only = sorted(d.name for d in SOURCE.iterdir()
                            if (d/"SKILL.md").is_file() and d.name not in PORTABLE)
         self.assertEqual(leaks(sync_skills.wanted(), repo_only), [])
+
+    def test_body_examples_use_stdin(self):
+        root = sync_skills.ROOT
+        paths = [*SOURCE.rglob("*.md"), *MIRROR.rglob("*.md"),
+                 *DOCS.rglob("*.md"), *DOCS.rglob("*.html"),
+                 root / "README.md", root / "AGENTS.md", root / "CLAUDE.md",
+                 *[p for p in (root / "src" / "commands").glob("*.lis")
+                   if not p.name.endswith(".test.lis")],
+                 root / "src" / "tokens" / "tokens.lis",
+                 root / "src" / "serve" / "settings.lis"]
+        unsafe = re.compile(r'(?<![\w-])(?:-b|--body|--reason|--description(?:-append)?)(?:\s+|=)\\?"|\[\\?"(?:body|question|answer)\\?"\]|\blll issue (?:comment|ask|answer)\s+(?:[\w-]+|\{[^}\n]+\})\s+\\?"')
+        for path in paths:
+            with self.subTest(path=path.relative_to(root)):
+                self.assertNotRegex(path.read_text(), unsafe,
+                                    "Use -b - with a quoted heredoc or printf")
 
     def test_verify_gate_ships(self):
         self.assertIn("verify-gate", PORTABLE)

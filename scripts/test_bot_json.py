@@ -155,6 +155,7 @@ prompt = subprocess.run([binary, 'bot', 'create', 'bot-json-prompt-control', '--
                         env=no_admin, capture_output=True, text=True, timeout=30)
 assert prompt.returncode == 0
 assert 'paste this into the agent:' in prompt.stdout and 'lll attach --key JSONBOT' in prompt.stdout
+assert "Use -b - with a quoted heredoc or printf to prevent shell expansion of body text." in prompt.stdout
 assert not prompt.stderr
 
 # Lost one-time credentials remain an error with a same-format recovery
