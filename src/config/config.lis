@@ -230,8 +230,7 @@ impl Settings {
     if !held && cfg.token != "" { return Ok((cfg, src)) }
     // Before the server is asked, the board .lll.toml records stands in
     // for it; the request path checks the real one before sending (LLL-925).
-    let board = if self.server_board != "" { self.server_board } else { self.dir_board().map_or("", |(b, _)| b) }
-    if let Some(tok) = saved_login_on(self.logins, cfg.url, board) {
+    if let Some(tok) = self.login_for(cfg.url) {
       return Ok((
         Config { token: tok, ..cfg },
         Sources { token: Some(Source.HomeFile(self.logins.path)), ..src },
@@ -301,6 +300,14 @@ impl Settings {
     file_of(src.url)
   }
 
+  /// The logins.toml token for `url` on the board that answers there, or,
+  /// before the server is asked, the board .lll.toml records (LLL-925).
+  /// The request path checks the real board before sending.
+  fn login_for(self, url: string) -> Option<string> {
+    let board = if self.server_board != "" { self.server_board } else { self.dir_board().map_or("", |(b, _)| b) }
+    saved_login_on(self.logins, url, board)
+  }
+
   /// The effective configuration.
   pub fn config(self) -> Result<Config, string> {
     let (cfg, _) = self.traced()?
@@ -311,7 +318,7 @@ impl Settings {
   /// None when logins.toml holds a login for that url instead (LLL-726).
   pub fn withheld(self) -> Option<Withheld> {
     let Ok((cfg, src)) = self.loaded else { return None }
-    if saved_login(self.logins, cfg.url).is_some() { return None }
+    if self.login_for(cfg.url).is_some() { return None }
     withheld_token(cfg, src, self.home_url)
   }
 

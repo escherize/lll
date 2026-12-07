@@ -376,9 +376,10 @@ impl Client {
       Some(config.Source.RepoFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Env(_)) |
         Some(config.Source.Default) | None => false,
     }
-    if self.settings.url_file() == "" && !from_file && (had != "" || self.settings.login_board_for(cfg.url).is_none()) {
-      return ""
-    }
+    // No token and no login saved for this url: nothing would be sent, so
+    // the server is not contacted at all (the command refuses locally).
+    let no_login = had == "" && self.settings.login_board_for(cfg.url).is_none()
+    if no_login || (self.settings.url_file() == "" && !from_file) { return "" }
     let server = gopb.ServerBoard(cfg.url)
     if server == "" { return "" }
     match self.settings.dir_board() {
