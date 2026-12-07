@@ -134,6 +134,17 @@ this: `sync_skills.py` refuses a relative link or any repo-only skill name,
 bare or backticked, and `--check` fails when a mirrored copy or a recipe page
 differs from its source.
 
+## Changelog entries go in changelog.d/
+
+A change people would notice adds `changelog.d/<KEY>.md`: front matter
+`section: Added|Changed|Deprecated|Removed|Fixed|Security`, then `- ` list
+items ending in the issue key. The format is in `changelog.d/README.md`. Never
+add lines under `[Unreleased]` in `CHANGELOG.md`; that section stays empty and
+`python3 scripts/changelog.py check`, run by `mise run test` and so by the
+gate, fails when it is not. Two PRs that each add an entry file merge in either
+order without conflict (LLL-919). At release, `scripts/changelog.py assemble`
+writes the files into `CHANGELOG.md` and deletes them.
+
 ## Publishing this repo's CLI
 
 Use [the release checklist](../../../docs/release-checklist.md) for releases,
@@ -149,7 +160,8 @@ for a release using [the fleet procedure](../../../docs/agent-dx-fleet/how-to-ru
 Read every report against controller audits and REST ground truth.
 
 Update `lisette.toml` and `src/buildinfo/version.lis` together. Finalize the
-changelog after the requested work, regenerate shipped skills with
+changelog after the requested work with
+`python3 scripts/changelog.py assemble <version>`, regenerate shipped skills with
 `python3 scripts/sync_skills.py`, and verify the final main commit before
 pushing its tag. Verify downloaded assets outside any checkout and the actual
 Homebrew executable after publication. Installation verification is part of

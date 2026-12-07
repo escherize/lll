@@ -552,6 +552,11 @@ can actually scan.
 - **Check criteria against evidence you actually ran.** Not code presence, not
   grep output, not intent. If it is a UI change, look at it.
 - **One task per change.** If you find a second problem, file it.
+- **Add a changelog entry as its own file when the repository has an entry
+  folder.** Do not append to a shared "Unreleased" section: parallel PRs that
+  edit it conflict on almost every merge. Name the file after the issue key;
+  the release step assembles the files. The repository's release checklist or
+  contributing notes say where the folder is.
 
 When dividing work among reviewers or implementers, derive each task's file
 list from the current checkout. Search for its target symbols with `rg -n`,
