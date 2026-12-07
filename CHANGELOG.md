@@ -6,6 +6,25 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ## [Unreleased]
 
+### Changed
+
+- `lll issue next` breaks ties by what finishing an issue actually frees. It
+  used to count every open issue naming the candidate as a blocker, including
+  ones that still wait on another open blocker. It now ranks by transitive
+  unblocks (everything that becomes ready once the issue finishes, and in turn
+  what those free), then direct unblocks (open issues whose only open blocker
+  it is). A hidden or cross-team blocker that is not finished counts as open.
+  The ranking order is otherwise unchanged: unclaimed, priority, age, then
+  unblocks (LLL-900). Idea and reference implementation from
+  [visua-lll](https://github.com/dpsutton/visua-lll) by
+  [dpsutton](https://github.com/dpsutton).
+
+### Added
+
+- `lll issue next --json` adds `unblocks`: `{"direct": N, "transitive": M}`
+  for the chosen issue, so a client can show what finishing it frees without
+  rebuilding the blocker graph (LLL-887).
+
 ### Fixed
 
 - `lll issue block`, `unblock`, `ref`, `link`, `unlink`, `attach`, `detach`

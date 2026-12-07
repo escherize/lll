@@ -224,6 +224,13 @@ visible blockers, in `blocked_by` order. Keys use each blocker's own team.
 Hidden or deleted blockers are omitted from refs; their ids remain in
 `blocked_by`, so missing refs do not mean the issue is ready.
 
+`issue next --json` also adds `unblocks`, the counts the agenda ranked the
+issue by: `direct` (number), the unfinished issues (not done or cancelled)
+whose only unfinished blocker is this one, and `transitive` (number), those
+plus every unfinished issue freed in turn once they finish. Only issues in the configured team are
+counted. A blocker the reader cannot see, or another team's unfinished
+issue, counts as open. `issue view --json` does not carry it.
+
 They also add `evidence`: the issue's evidence entries, `[]` when there are
 none, in the order the server returns them. `lll issue evidence KEY --json`
 prints the same objects in the list envelope, oldest first, and

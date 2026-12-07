@@ -1,0 +1,183 @@
+import "models"
+
+// LLL-900: unblock counts. A board is a list of (id, state, blocker ids).
+// Every issue on it sees the blockers that are also on it, the way an expand
+// would; an id that is not on the board is a blocker the reader cannot see.
+
+fn node(id: string, state: string, blocked_by: Slice<string>) -> models.Issue {
+  models.Issue {
+    id: models.IssueId(id),
+    state_wire: state,
+    blocked_by: blocked_by.map(|b| models.IssueId(b)),
+    ..,
+  }
+}
+
+/// Each issue with its visible blockers expanded from `visible`.
+fn expanded(
+  issues: Slice<models.Issue>,
+  visible: Slice<models.Issue>,
+) -> Slice<models.Issue> {
+  issues.map(|i| {
+    let seen = visible.filter(|v| i.blocked_by.contains(v.id))
+    models.Issue { expand: models.IssueExpand { blocked_by: seen, .. }, ..i }
+  })
+}
+
+fn board(issues: Slice<models.Issue>) -> Slice<models.Issue> {
+  expanded(issues, issues)
+}
+
+fn direct(counts: Map<models.IssueId, Unblocks>, id: string) -> int {
+  counts.get(models.IssueId(id)).map_or(-1, |u| u.direct)
+}
+
+fn transitive(counts: Map<models.IssueId, Unblocks>, id: string) -> int {
+  counts.get(models.IssueId(id)).map_or(-1, |u| u.transitive)
+}
+
+#[test]
+fn a_chain_frees_one_directly_and_the_rest_transitively() {
+  // a <- b <- c <- d: d waits on c, c on b, b on a.
+  let counts = unblock_counts(board([
+    node("a", "todo", []),
+    node("b", "todo", ["a"]),
+    node("c", "todo", ["b"]),
+    node("d", "todo", ["c"]),
+  ]))
+  assert direct(counts, "a") == 1
+  assert transitive(counts, "a") == 3
+  assert direct(counts, "b") == 1
+  assert transitive(counts, "b") == 2
+  assert direct(counts, "c") == 1
+  assert transitive(counts, "c") == 1
+  assert direct(counts, "d") == 0
+  assert transitive(counts, "d") == 0
+}
+
+#[test]
+fn a_diamond_counts_the_join_once_and_only_from_the_root() {
+  // a blocks b and c; d waits on both b and c.
+  let counts = unblock_counts(board([
+    node("a", "todo", []),
+    node("b", "todo", ["a"]),
+    node("c", "todo", ["a"]),
+    node("d", "todo", ["b", "c"]),
+  ]))
+  assert direct(counts, "a") == 2
+  assert transitive(counts, "a") == 3
+  // Finishing b alone leaves d waiting on c.
+  assert direct(counts, "b") == 0
+  assert transitive(counts, "b") == 0
+  assert direct(counts, "c") == 0
+  assert transitive(counts, "c") == 0
+}
+
+#[test]
+fn an_issue_with_another_open_blocker_is_not_freed() {
+  let counts = unblock_counts(board([
+    node("x", "todo", []),
+    node("z", "in-progress", []),
+    node("y", "todo", ["x", "z"]),
+    node("after", "todo", ["y"]),
+  ]))
+  assert direct(counts, "x") == 0
+  assert transitive(counts, "x") == 0
+  assert direct(counts, "z") == 0
+  // The old count named every issue that lists x as a blocker; y still waits.
+}
+
+#[test]
+fn a_finished_blocker_does_not_hold_anything_back() {
+  let counts = unblock_counts(board([
+    node("x", "todo", []),
+    node("z", "done", []),
+    node("q", "cancelled", []),
+    node("y", "todo", ["x", "z", "q"]),
+    node("after", "backlog", ["y"]),
+  ]))
+  assert direct(counts, "x") == 1
+  assert transitive(counts, "x") == 2
+  // Finished issues get no count: there is nothing left to finish.
+  assert counts.get(models.IssueId("z")).is_none()
+  assert counts.get(models.IssueId("q")).is_none()
+}
+
+#[test]
+fn a_hidden_blocker_counts_as_open_and_stops_the_cascade() {
+  // c waits on b and on a blocker the reader cannot see.
+  let counts = unblock_counts(board([
+    node("a", "todo", []),
+    node("b", "todo", ["a"]),
+    node("c", "todo", ["b", "hidden"]),
+    node("d", "todo", ["c"]),
+  ]))
+  assert direct(counts, "a") == 1
+  assert transitive(counts, "a") == 1
+  assert direct(counts, "b") == 0
+  assert transitive(counts, "b") == 0
+  assert counts.get(models.IssueId("hidden")).is_none()
+}
+
+#[test]
+fn a_cross_team_blocker_counts_by_its_own_state() {
+  // q is another team's issue: visible in the expand, not in the scope.
+  let open_q = node("q", "todo", [])
+  let scope = [node("x", "todo", []), node("y", "todo", ["x", "q"])]
+  let held = unblock_counts(expanded(scope, scope.append(open_q)))
+  assert direct(held, "x") == 0
+  assert transitive(held, "x") == 0
+  assert held.get(models.IssueId("q")).is_none()
+
+  let done_q = node("q", "done", [])
+  let freed = unblock_counts(expanded(scope, scope.append(done_q)))
+  assert direct(freed, "x") == 1
+  assert transitive(freed, "x") == 1
+}
+
+#[test]
+fn a_cycle_terminates_and_counts_each_issue_once() {
+  // a and b block each other; c waits on a.
+  let counts = unblock_counts(board([
+    node("a", "todo", ["b"]),
+    node("b", "todo", ["a"]),
+    node("c", "todo", ["a"]),
+  ]))
+  assert direct(counts, "a") == 2
+  assert transitive(counts, "a") == 2
+  assert direct(counts, "b") == 1
+  assert transitive(counts, "b") == 2
+  assert direct(counts, "c") == 0
+}
+
+#[test]
+fn a_finished_dependent_is_not_counted() {
+  let counts = unblock_counts(board([
+    node("a", "todo", []),
+    node("shipped", "done", ["a"]),
+    node("dropped", "cancelled", ["a"]),
+    node("live", "in-review", ["a"]),
+  ]))
+  assert direct(counts, "a") == 1
+  assert transitive(counts, "a") == 1
+}
+
+#[test]
+fn a_repeated_blocker_id_is_one_blocker() {
+  let counts = unblock_counts(board([
+    node("a", "todo", []),
+    node("b", "todo", ["a", "a"]),
+  ]))
+  assert direct(counts, "a") == 1
+  assert transitive(counts, "a") == 1
+}
+
+#[test]
+fn an_issue_blocking_itself_does_not_free_itself() {
+  let counts = unblock_counts(board([
+    node("a", "todo", ["a"]),
+    node("b", "todo", ["a"]),
+  ]))
+  assert direct(counts, "a") == 1
+  assert transitive(counts, "a") == 1
+}

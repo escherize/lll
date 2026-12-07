@@ -410,9 +410,9 @@ fn agenda_item(id: string, assignee: string, priority: int, created: string) -> 
   models.Issue { id: models.IssueId(id), assignee: models.MemberId(assignee), priority_wire: priority, created, .. }
 }
 
-fn agenda_unblocks(pairs: Slice<(string, int)>) -> Map<models.IssueId, int> {
-  let mut m = Map.new<models.IssueId, int>()
-  for (id, n) in pairs { m[models.IssueId(id)] = n }
+fn agenda_unblocks(pairs: Slice<(string, int, int)>) -> Map<models.IssueId, records.Unblocks> {
+  let mut m = Map.new<models.IssueId, records.Unblocks>()
+  for (id, direct, transitive) in pairs { m[models.IssueId(id)] = records.Unblocks { direct, transitive } }
   m
 }
 
@@ -488,11 +488,61 @@ fn rank_agenda_prefers_the_issue_that_unblocks_more() {
     agenda_item("frees-one", "", 0, "2026-09-01 08:00:00.000Z"),
     agenda_item("frees-three", "", 0, "2026-09-01 08:00:00.000Z"),
   ]
-  let unblocks = agenda_unblocks([("frees-one", 1), ("frees-three", 3)])
+  let unblocks = agenda_unblocks([("frees-one", 1, 1), ("frees-three", 1, 3)])
   assert rank_agenda(items, unblocks)[0].id == "frees-three"
   // Missing entries count as zero, not a crash.
-  let partial = agenda_unblocks([("frees-one", 1)])
+  let partial = agenda_unblocks([("frees-one", 1, 1)])
   assert rank_agenda(items, partial)[0].id == "frees-one"
+  // The cascade decides first; direct breaks a tie in it.
+  let wide = agenda_unblocks([("frees-one", 2, 3), ("frees-three", 1, 3)])
+  assert rank_agenda(items, wide)[0].id == "frees-one"
+}
+
+/// LLL-887: next --json carries the counts it ranked by.
+#[test]
+fn next_json_adds_the_unblock_counts() {
+  let Ok(out) = with_unblocks("{\"key\":\"ENG-1\",\"blocked_by\":[]}", records.Unblocks { direct: 2, transitive: 5 }) else {
+    assert false
+    return
+  }
+  let mut back = Map.new<string, Unknown>()
+  let Ok(_) = json.Unmarshal(out.bytes(), &back) else {
+    assert false
+    return
+  }
+  assert out.contains("\"key\":\"ENG-1\"")
+  assert out.contains("\"unblocks\":{\"direct\":2,\"transitive\":5}")
+}
+
+/// LLL-900: next ranks by what finishing an issue actually frees. "named" is
+/// listed as a blocker by two issues that each wait on something else too, so
+/// the old count (every open issue naming it) gave it 2; it frees nothing.
+/// "chain" is named once but frees a two-issue cascade.
+#[test]
+fn rank_agenda_uses_the_unblock_counts_not_the_names() {
+  let mk = |id: string, blocked_by: Slice<string>| models.Issue {
+    id: models.IssueId(id),
+    state_wire: "todo",
+    created: "2026-09-01 08:00:00.000Z",
+    blocked_by: blocked_by.map(|b| models.IssueId(b)),
+    ..
+  }
+  let plain = [
+    mk("named", []),
+    mk("chain", []),
+    mk("other", []),
+    mk("w1", ["named", "other"]),
+    mk("w2", ["named", "other"]),
+    mk("c1", ["chain"]),
+    mk("c2", ["c1"]),
+  ]
+  let board = plain.map(|i| models.Issue {
+    expand: models.IssueExpand { blocked_by: plain.filter(|v| i.blocked_by.contains(v.id)), .. },
+    ..i
+  })
+  let counts = records.unblock_counts(board)
+  let ranked = rank_agenda([board[0], board[1]], counts)
+  assert ranked[0].id == "chain"
 }
 
 #[test]
