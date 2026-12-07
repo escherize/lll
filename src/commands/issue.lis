@@ -21,7 +21,7 @@ fn value_or_stdin(val: string, flag: string) -> Result<string, pb.CliError> {
   if let Ok(info) = os.Stdin.Stat() {
     if info.Mode() & os.ModeCharDevice != 0 {
       return Err(pb.failed(
-        f"{flag} - reads the body from stdin, but nothing is piped in (try: echo \"text\" | lll issue ... {flag} -)",
+        f"{flag} - reads the body from stdin, but nothing is piped in (try: printf '%s' 'text' | lll issue ... {flag} -)",
       ))
     }
   }
@@ -311,8 +311,10 @@ fn issue_delete_spec() -> Slice<flags.Flag> {
     flags.Flag {
       name: "--reason",
       value: true,
-      hint: "\"why\"",
-      help: "with --force over an open ask: why ('--reason -' reads stdin); required;\nthe audit log keeps it on the rows of the ask closing and the delete",
+      hint: "WHY",
+      help: "with --force over an open ask: why; required, and kept on the audit rows of
+the ask closing and the delete. Use a single-quoted reason to leave stdin for
+confirmation; --reason - reads stdin and requires --yes to confirm",
       ..,
     },
     agent_flag(),
@@ -413,7 +415,7 @@ fn reason_flag(verb: string) -> flags.Flag {
     name: "--reason",
     alias,
     value: true,
-    hint: "\"why\"",
+    hint: "WHY",
     help: "with --force: the reason, recorded in the comment ('--reason -' reads stdin);\n'issue release' also takes it as -b",
     ..,
   }
@@ -451,7 +453,7 @@ fn issue_comment_spec() -> Slice<flags.Flag> {
       name: "-b",
       alias: "--body",
       value: true,
-      hint: "\"body\"",
+      hint: "BODY",
       help: "comment body ('-b -' reads it from stdin)",
       ..,
     },
@@ -657,8 +659,8 @@ pub fn issue_commands() -> Slice<flags.Command> {
       summary: "add a comment (bare body or -b); 'comment KEY' lists them numbered; 'comment edit KEY N -b' and 'comment delete KEY N' change your own",
       verbs: comment_commands(),
       spec: issue_comment_spec(),
-      positional: "[KEY-123] [\"body\"]",
-      example: "lll issue comment DEMO-4 -b \"Repro: the redirect drops the query string\"",
+      positional: "[KEY-123] [BODY]",
+      example: "printf '%s' 'Repro: the redirect drops the query string' | lll issue comment DEMO-4 -b -",
       run: comment,
       ..,
     },
@@ -668,8 +670,8 @@ pub fn issue_commands() -> Slice<flags.Command> {
       summary: "open a question a person has to answer (bare question or -b; -b - reads stdin); the issue needs a human until 'lll issue answer'; --wait blocks for the answer; 'ask KEY' lists the issue's asks",
       spec: issue_ask_spec(),
       page: issue_ask_page(),
-      positional: "[KEY-123] [\"question\"]",
-      example: "lll issue ask DEMO-4 \"Ship behind a flag, or wait for the migration?\" --agent worker-1",
+      positional: "[KEY-123] [QUESTION]",
+      example: "printf '%s' 'Ship behind a flag, or wait for the migration?' | lll issue ask DEMO-4 -b - --agent worker-1",
       run: ask,
       ..,
     },
@@ -678,8 +680,8 @@ pub fn issue_commands() -> Slice<flags.Command> {
       access: flags.Access.Write,
       summary: "answer the issue's open ask (bare answer or -b), which closes it; the session that asked cannot answer its own; --ask ID picks one of several",
       spec: issue_answer_spec(),
-      positional: "[KEY-123] [\"answer\"]",
-      example: "lll issue answer DEMO-4 \"Ship behind the flag\"",
+      positional: "[KEY-123] [ANSWER]",
+      example: "printf '%s' 'Ship behind the flag' | lll issue answer DEMO-4 -b -",
       run: answer,
       ..,
     },

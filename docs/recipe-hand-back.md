@@ -10,8 +10,8 @@ who run them. `lll skill get backlog-loop` states the rule the commands serve.
 
 | A hand-back needs | lll command |
 |---|---|
-| What was tried and what is needed | `lll issue comment KEY -b "..."` |
-| A question a person must answer | `lll issue ask KEY "..."` |
+| What was tried and what is needed | `lll issue comment KEY -b -` |
+| A question a person must answer | `lll issue ask KEY -b -` |
 | The state returned, and a mark that keeps it out of the queue | `lll issue update KEY --state todo --add-label handed-back` |
 | The claim freed | `lll issue release KEY` |
 | Take work, skipping handed-back issues | `lll issue next --claim --exclude-label handed-back` |
@@ -46,8 +46,8 @@ another shell or run `unset LLL_URL LLL_TOKEN`.
 As the person:
 
 ```sh
-lll issue create "Import customers from the legacy CSV export" --priority high -b "Load exports/customers-2019.csv into the customers table. Acceptance: row count in the table equals row count in the file."
-lll issue create "Add a --dry-run flag to the importer" --priority low -b "Print what would be written and exit 0 without writing."
+printf '%s' 'Load exports/customers-2019.csv into the customers table. Acceptance: row count in the table equals row count in the file.' | lll issue create "Import customers from the legacy CSV export" --priority high -b -
+printf '%s' 'Print what would be written and exit 0 without writing.' | lll issue create "Add a --dry-run flag to the importer" --priority low -b -
 ```
 
 As `bot-importer`:
@@ -66,8 +66,8 @@ and the issue does not say what to do with them.
 As `bot-importer`:
 
 ```sh
-lll issue comment SCRAT-1 -b "Handing back. Tried: loaded exports/customers-2019.csv into a scratch table. 4,112 rows in the file, 4,071 distinct emails; 41 rows share an email with another row and customers.email is unique. Not done: nothing written to customers. Needed: a decision on the 41 duplicates (keep newest, keep oldest, or reject the file). Next action once decided: rerun the import with that rule and compare row counts."
-lll issue ask SCRAT-1 "41 rows share an email with another row. Keep the newest row per email, keep the oldest, or reject the file?"
+printf '%s' 'Handing back. Tried: loaded exports/customers-2019.csv into a scratch table. 4,112 rows in the file, 4,071 distinct emails; 41 rows share an email with another row and customers.email is unique. Not done: nothing written to customers. Needed: a decision on the 41 duplicates (keep newest, keep oldest, or reject the file). Next action once decided: rerun the import with that rule and compare row counts.' | lll issue comment SCRAT-1 -b -
+printf '%s' '41 rows share an email with another row. Keep the newest row per email, keep the oldest, or reject the file?' | lll issue ask SCRAT-1 -b -
 lll issue update SCRAT-1 --state todo --add-label handed-back
 lll issue release SCRAT-1
 ```
@@ -105,7 +105,7 @@ As the person:
 lll issue list --needs-human
 lll issue list --label handed-back
 lll issue ask SCRAT-1
-lll issue answer SCRAT-1 "Keep the newest row per email. Log the 41 dropped rows to exports/dropped.csv."
+printf '%s' 'Keep the newest row per email. Log the 41 dropped rows to exports/dropped.csv.' | lll issue answer SCRAT-1 -b -
 lll issue update SCRAT-1 --remove-label handed-back
 ```
 
@@ -134,8 +134,8 @@ file. It has claimed `SCRAT-1` but not started it, so the state is already
 `todo`. As `bot-second`:
 
 ```sh
-lll issue create "Restore read access to the exports bucket" -b "The service account for the importer gets 403 on exports/."
-lll issue comment SCRAT-1 -b "Handing back. exports/customers-2019.csv returns 403 for the service account, so the import cannot run. Filed SCRAT-3 for the access. Nothing written."
+printf '%s' 'The service account for the importer gets 403 on exports/.' | lll issue create "Restore read access to the exports bucket" -b -
+printf '%s' 'Handing back. exports/customers-2019.csv returns 403 for the service account, so the import cannot run. Filed SCRAT-3 for the access. Nothing written.' | lll issue comment SCRAT-1 -b -
 lll issue block SCRAT-1 SCRAT-3
 lll issue release SCRAT-1
 ```
@@ -172,16 +172,17 @@ lists the closed issue.
 
 ## What the commands print
 
-The scratch board ran lll built from main at 94ef763 (reports 1.9.0) on
-2026-11-30. The prompt names the actor: `importer$` and `second$` are the
-bots, and `$` is the person. Every command shown exited 0.
+On 2026-11-30 the scratch board ran lll built from main at 94ef763 (reports
+1.9.0). The examples pair its recorded output with stdin-based body commands.
+The prompt names the actor: `importer$` and `second$` are the bots, and `$` is
+the person. Every command shown exited 0.
 
 Steps 2 and 3:
 
 ```console
-importer$ lll issue ask SCRAT-1 "41 rows share an email with another row. Keep the newest row per email, keep the oldest, or reject the file?"
+importer$ printf '%s' '41 rows share an email with another row. Keep the newest row per email, keep the oldest, or reject the file?' | lll issue ask SCRAT-1 -b -
 Asked on SCRAT-1 as bot-importer: ask z4etjaoa2kgqrb7
-SCRAT-1 needs a human until it is answered: 'lll issue ask SCRAT-1 --wait 1h' blocks for the answer, 'lll issue answer SCRAT-1 "..."' gives it
+SCRAT-1 needs a human until it is answered: 'lll issue ask SCRAT-1 --wait 1h' blocks for the answer, 'lll issue answer SCRAT-1 -b -' gives it
 importer$ lll issue update SCRAT-1 --state todo --add-label handed-back
 Updated SCRAT-1: state=todo, labels+=handed-back
 importer$ lll issue release SCRAT-1
@@ -197,7 +198,7 @@ Steps 4 and 5:
 ```console
 $ lll issue list --needs-human
 SCRAT-1  ○ todo  !!  Import customers from the legacy CSV export    just now
-$ lll issue answer SCRAT-1 "Keep the newest row per email. Log the 41 dropped rows to exports/dropped.csv."
+$ printf '%s' 'Keep the newest row per email. Log the 41 dropped rows to exports/dropped.csv.' | lll issue answer SCRAT-1 -b -
 Answered ask z4etjaoa2kgqrb7 on SCRAT-1 as scratch
 second$ lll issue next --claim --exclude-label handed-back
 Claimed SCRAT-1 for bot-second
@@ -251,7 +252,7 @@ SCRAT-1  ● done  !!  Import customers from the legacy CSV export  bot-second  
   listed `SCRAT-4`, with no assignee, and `lll issue list --ready` listed
   only `SCRAT-2`. `lll issue update SCRAT-4 --state todo` returned it.
 - The asking member cannot answer. In step 2, between the ask and the update,
-  `lll issue answer SCRAT-1 "keep the newest"` as `bot-importer` exited 4 with
+  `printf '%s' 'keep the newest' | lll issue answer SCRAT-1 -b -` as `bot-importer` exited 4 with
   "You opened this ask, so you cannot answer it". The ask stayed open.
 - After step 7, `lll issue view SCRAT-1` printed nothing about the answered
   ask. The answer is in `lll issue ask SCRAT-1` and

@@ -54,7 +54,9 @@ directory from the script; the driver owns both.
 #!/usr/bin/env bash
 # target/verify/LLL-123/verify.sh
 set -euo pipefail
-lll issue create "repro" -b "the issue's own steps" | tee "$VERIFY_EVIDENCE/create.txt"
+lll issue create "repro" -b - <<'EOF' | tee "$VERIFY_EVIDENCE/create.txt"
+the issue's own steps
+EOF
 lll issue list | grep -q repro
 ```
 

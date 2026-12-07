@@ -20,6 +20,10 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
 
 ### Fixed
 
+- CLI help, recovery hints, agent prompts and documentation teach stdin
+  bodies with a quoted heredoc or fixed-format printf, so shell command
+  substitutions and variables in literal Markdown are not expanded before
+  lll receives the text (LLL-883).
 - `lll issue block`, `unblock`, `ref`, `link`, `unlink`, `attach`, `detach`
   and `pr` refused `--agent` with a usage error, so a session that passes
   `--agent` on every write had to leave it off these eight. They now take it:

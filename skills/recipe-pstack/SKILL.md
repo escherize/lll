@@ -211,7 +211,9 @@ comment and delete.
   Read `.key`.
   Then `lll issue ref KEY URL`.
 - **Update**: `lll issue update KEY --add-label NAME` and
-  `--description-append "text"` change only what they name.
+  `--description-append 'text'` change only what they name. The append flag
+  takes an argument, not stdin; use a single-quoted literal or a quoted
+  variable containing prepared text.
 - **Source link and recurrence note**: `lll issue ref KEY URL`, then
   `lll issue comment KEY -b -` with the note and the URL on stdin.
 - **Compensate**: `lll issue update KEY --state cancelled` keeps the record;

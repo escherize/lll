@@ -44,7 +44,7 @@ lll issue view KEY-12                  # read it FULLY before you touch anything
 lll issue claim KEY-12 --agent YOUR-SESSION  # refuses another session
 lll issue start KEY-12 --agent YOUR-SESSION
 # ... work ...
-lll issue comment KEY-12 --agent YOUR-SESSION -b "what changed and why"
+printf '%s' 'what changed and why' | lll issue comment KEY-12 --agent YOUR-SESSION -b -
 lll issue evidence KEY-12 --command "CMD" --exit-code 0 --agent YOUR-SESSION  # what you ran to check it
 lll issue close KEY-12 --agent YOUR-SESSION  # after delivery; releases your claim
 ```
@@ -75,7 +75,7 @@ already on.
 `--assignee` cannot move a claimed issue to anyone but the holder: the holder
 releases it first, or you force-release a dead hold (below). `--assignee none`
 releases the claim, so it follows the release rule: only the holder clears it
-without `--force`, and `lll issue update KEY-12 --assignee none --force --reason "why"`
+without `--force`, and `lll issue update KEY-12 --assignee none --force --reason -`
 leaves the same comment a forced release does.
 `lll whoami` shows the authenticated identity. `lll issue release KEY-12`
 gives your claim back and clears the assignee when it still matches the holder.
@@ -87,7 +87,7 @@ Do not follow a finish with `lll issue release`: it also clears the assignee.
 Releasing or closing over another member's claim, or a hold under a
 different agent label on your own token, is refused unless you add `--force`;
 a forced release leaves a comment on the issue naming both members and labels,
-with the reason from `--reason "why"` if you give one; it is the releaser's
+with the reason from stdin if you supply `--reason -`; it is the releaser's
 comment, and the server keeps it: nobody can edit it and no member can
 delete it. The note the server leaves when a claim expires carries author kind
 `system`. Only a comment's author edits or deletes it. Force
@@ -205,12 +205,15 @@ board URL. `lll issue view KEY-12 --raw` prints the issue as plain markdown,
 which is what you want in a prompt or a pipe. `--json` gives the raw record with
 relations expanded.
 
-**Pipe bodies in.** `-b -` reads from stdin, so generated text never
-needs a temp file:
+**Pipe bodies in.** Use `-b -` with a quoted heredoc or
+`printf '%s'` to keep the shell from expanding command substitutions,
+backticks or variables in body text. Generated text never needs a temp file:
 
 ```sh
 printf '%s' "$analysis" | lll issue create -t "Title" -b -
-git log --oneline -20 | lll issue comment KEY-12 -b -
+lll issue comment KEY-12 -b - <<'EOF'
+The body is literal Markdown, including `$HOME`.
+EOF
 ```
 
 **Set an emoji on every issue you create.** The board is scanned, not read, and an emoji
@@ -336,7 +339,7 @@ the CLI checks support before writing. Unkeyed creates remain independent.
 
 **Make retried comments idempotent the same way.** A comment can be saved
 while the client gives up waiting, and a plain retry posts it twice. Use
-`lll issue comment KEY-12 -b "..." --idempotency-key KEY` with a key derived
+`lll issue comment KEY-12 -b - --idempotency-key KEY` with a key derived
 from the intent, for example `handoff:2026-10-14`, and keep it for every retry.
 Keys are scoped per issue: the same key on another issue makes a separate
 comment. A matching retry reports `Reused the comment` (`reused: true` with
@@ -355,7 +358,7 @@ For one request, wait, act, reply:
 ```sh
 lll issue watch KEY-12 --until @agent --json --timeout 3600 | tail -n 1   # the matching comment
 # ... act on .record.body ...
-lll issue comment KEY-12 -b "what I did"
+printf '%s' 'what I did' | lll issue comment KEY-12 -b -
 ```
 
 `--until` exits 0 on the first comment containing the text and nonzero when
@@ -373,7 +376,7 @@ out=$(lll issue watch KEY-12 --until @agent --json --timeout 3600) || exit
 while :; do
   match=$(printf '%s\n' "$out" | tail -n 1)
   # ... act on the request in "$match" (.record.body) ...
-  lll issue comment KEY-12 -b "what I did"
+  printf '%s' 'what I did' | lll issue comment KEY-12 -b -
   after=$(printf '%s' "$match" | jq -r .record.id)
   out=$(lll issue watch KEY-12 --until @agent --json --timeout 3600 --after "$after") || break
 done
@@ -401,9 +404,9 @@ answer. While it is open the issue **needs a human**, in whatever state it
 is in. Nobody sets that flag; it is true exactly while an ask is open.
 
 ```sh
-echo "Ship behind a flag, or wait for the migration?" | lll issue ask KEY-12 -b - --agent YOUR-SESSION
+printf '%s' 'Ship behind a flag, or wait for the migration?' | lll issue ask KEY-12 -b - --agent YOUR-SESSION
 lll issue list --needs-human --json   # every issue waiting on a person, each with its open_asks
-lll issue answer KEY-12 "Ship behind the flag"   # a person, from the CLI; the board has a form too
+printf '%s' 'Ship behind the flag' | lll issue answer KEY-12 -b -   # a person, from the CLI; the board has a form too
 ```
 
 You cannot answer your own ask. The member and agent label that asked are
@@ -414,7 +417,7 @@ To block until the answer arrives, add `--wait`. stdout is the answer text
 and nothing else, so capture stdout only:
 
 ```sh
-answer=$(echo "Rename the column, or add a new one?" | lll issue ask KEY-12 -b - --wait 1h --agent YOUR-SESSION)
+answer=$(printf '%s' 'Rename the column, or add a new one?' | lll issue ask KEY-12 -b - --wait 1h --agent YOUR-SESSION)
 ```
 
 Exit 5 means the wait ended with no answer. The ask stays open:
@@ -424,14 +427,16 @@ was forced to done or cancelled over the ask, which closes it unanswered.
 `--for NAME` says who the ask is for.
 
 An issue with an open ask cannot move to done or cancelled: the refusal
-prints the question. Answer it first. `--force --reason "why"` on
+prints the question. Answer it first. `--force --reason -` (reason on stdin) on
 `lll issue close` or `lll issue update --state` overrides, closes the ask as
 unanswered and leaves a comment with the reason, so do that only when the
 question no longer matters. `--force` without `--reason` is refused there,
 and the output names what the force overrode. Deleting an issue with an open
-ask is refused the same way; `lll issue delete KEY-12 --force --reason "why"`
-closes the ask unanswered and deletes the issue; the audit log
-(`lll activity`) keeps the reason on those rows. Keep working on other issues while you wait; an
+ask is refused the same way; `lll issue delete KEY-12 --force --reason 'no longer needed'`
+closes the ask unanswered and deletes the issue after confirmation. A literal
+reason leaves stdin free for confirmation; the audit log (`lll activity`)
+keeps the reason on the rows of the ask closing and the delete.
+Keep working on other issues while you wait; an
 ask does not hold the claim open any longer than the claim's own expiry.
 
 ## Always document friction and feature requests

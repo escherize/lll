@@ -19,7 +19,7 @@ lll issue claim APP-2        # take it exclusively; non-zero if someone holds it
 lll issue start APP-2        # state -> in-progress; leaves Git untouched
 lll issue start APP-2 --branch  # also create or switch to that branch, and record the work site
 lll issue view                # APP-2, inferred from the git branch
-lll issue comment -b "done in abc123"   # markdown; renders on the web board
+printf '%s' 'done in abc123' | lll issue comment -b -   # markdown; renders on the web board
 lll issue ref APP-2 gh#42    # append once; also retries a failed PR-reference save
 lll issue close               # finish APP-2; release your claim and keep the assignee
 ```
@@ -52,30 +52,32 @@ An agent that needs a decision opens an ask on the issue instead of guessing.
 The issue needs a human until someone answers:
 
 ```sh
-lll issue ask APP-1 "Ship behind a flag, or wait for the migration?"
+printf '%s' 'Ship behind a flag, or wait for the migration?' | lll issue ask APP-1 -b -
 lll issue list --needs-human          # every issue with an open ask
-lll issue answer APP-1 "Ship behind the flag"   # closes the ask and stores the answer
+printf '%s' 'Ship behind the flag' | lll issue answer APP-1 -b -   # closes the ask and stores the answer
 lll issue ask APP-1                   # the issue's asks, with their answers
 ```
 
-`lll issue ask APP-1 "question" --wait 1h` blocks until the ask is answered
+`lll issue ask APP-1 -b - --wait 1h` blocks until the ask is answered
 and prints the answer alone on stdout; it exits 5 if the hour passes first.
 The board shows a "Needs human" badge on the card and an answer form on the
 issue page. The session that asked cannot answer its own ask: another
 member answers, or the same member under a different agent label.
 
 An issue with an open ask cannot move to done or cancelled: answer it, or
-pass `--force --reason "why"` to `lll issue close` or
+pass `--force --reason -` with the reason on stdin to `lll issue close` or
 `lll issue update --state`, which closes the ask unanswered and comments.
 `--force` without `--reason` is refused there. The command prints what it
 forced past: open asks, open descendants, or both.
 
 Deleting an issue with an open ask is refused the same way.
-`lll issue delete APP-1 --force --reason "why"` deletes it anyway and closes
+`lll issue delete APP-1 --force --reason 'no longer needed'` deletes it anyway and closes
 the ask unanswered first, so the audit log (`lll activity`) keeps the ask
 closing and the delete. The reason is required, and the audit log keeps it
 on those rows, since a comment would be deleted with the issue:
-`lll activity` ends their lines with `(reason: ...)`.
+`lll activity` ends their lines with `(reason: ...)`. Use a single-quoted
+literal so stdin stays available for the delete confirmation; reserve
+`--reason -` for `--yes`.
 
 ## Record what you ran
 

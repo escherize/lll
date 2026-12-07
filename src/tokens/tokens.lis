@@ -106,7 +106,8 @@ pub fn agent_prompt(url: string, team: string, tok: string) -> string {
   f"lll attach --key {shell_word(team)}\n" +
   prose("Read the workflow:") +
   "lll skill get software-factory\n" +
-  prose("Claim an issue before you edit code; record findings on the board.")
+  prose("Claim an issue before you edit code; record findings on the board.") +
+  prose("Use -b - with a quoted heredoc or printf to prevent shell expansion of body text.")
 }
 
 /// A prose line that every shell runs as a no-op: `true '<text>'`. `true`
