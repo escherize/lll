@@ -19,12 +19,6 @@ minors. Issue keys are on the project's own board (`lll issue view KEY`).
   [visua-lll](https://github.com/dpsutton/visua-lll) by
   [dpsutton](https://github.com/dpsutton).
 
-### Added
-
-- `lll issue next --json` adds `unblocks`: `{"direct": N, "transitive": M}`
-  for the chosen issue, so a client can show what finishing it frees without
-  rebuilding the blocker graph (LLL-887).
-
 ### Fixed
 
 - `lll issue block`, `unblock`, `ref`, `link`, `unlink`, `attach`, `detach`

@@ -478,30 +478,15 @@ fn issue_next_once(ctx: pb.Client, p: flags.Parsed) -> Result<output.Output, pb.
       return Err(pb.failed(f"decoding issue: {e}"))
     }
     let reads = begin_issue_view_reads(ctx, full, true, record)
-    let view = issue_view_json(
+    return Ok(out.then(output.json(issue_view_json(
       with_issue_tree(record, await_issue_view(reads.tree, "tree")?)?,
       await_issue_view(reads.comments, "comments")?,
       await_issue_view(reads.claim, "claim")?,
       await_issue_view(reads.docs, "docs")?,
       await_issue_view(reads.findings, "findings")?,
-    )?
-    let counts = unblocks.get(best.id).unwrap_or(records.Unblocks { .. })
-    return Ok(out.then(output.json(with_unblocks(view, counts)?)))
+    )?)))
   }
   Ok(out.line(key))
-}
-
-/// `issue next --json` adds `unblocks` to the view object (LLL-887): the
-/// counts the agenda ranked the issue by, so a client can show what finishing
-/// it frees without rebuilding the blocked_by graph.
-fn with_unblocks(view: string, u: records.Unblocks) -> Result<string, pb.CliError> {
-  let mut fields = Map.new<string, json.RawMessage>()
-  json.Unmarshal(view.bytes(), &fields).map_err(|e| pb.failed(f"decoding issue JSON: {e}"))?
-  fields["unblocks"] = f"{{\"direct\":{u.direct},\"transitive\":{u.transitive}}}".bytes() as json.RawMessage
-  match json.Marshal(fields) {
-    Ok(data) => Ok(data as string),
-    Err(e) => Err(pb.failed(f"encoding issue JSON: {e}")),
-  }
 }
 
 /// The caller's own held ready issue that `issue next --claim` hands back
@@ -666,7 +651,7 @@ fn page_of(items: Slice<models.Issue>, page: int, per_page: int) -> Slice<models
 
 /// What finishing each open issue in the team frees (LLL-900): the open
 /// issues in scope, expanded for blockers_of, through records.unblock_counts.
-/// A tie-break in rank_agenda, and the `unblocks` object in `issue next --json`.
+/// The last tie-break in rank_agenda.
 fn unblocks_map(ctx: pb.Client, scope: query.TeamScope) -> Result<Map<models.IssueId, records.Unblocks>, pb.CliError> {
   let team = query.filter(query.IssueFilter.over(scope))
   let open = "state != 'done' && state != 'cancelled'"

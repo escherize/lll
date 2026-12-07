@@ -498,22 +498,6 @@ fn rank_agenda_prefers_the_issue_that_unblocks_more() {
   assert rank_agenda(items, wide)[0].id == "frees-one"
 }
 
-/// LLL-887: next --json carries the counts it ranked by.
-#[test]
-fn next_json_adds_the_unblock_counts() {
-  let Ok(out) = with_unblocks("{\"key\":\"ENG-1\",\"blocked_by\":[]}", records.Unblocks { direct: 2, transitive: 5 }) else {
-    assert false
-    return
-  }
-  let mut back = Map.new<string, Unknown>()
-  let Ok(_) = json.Unmarshal(out.bytes(), &back) else {
-    assert false
-    return
-  }
-  assert out.contains("\"key\":\"ENG-1\"")
-  assert out.contains("\"unblocks\":{\"direct\":2,\"transitive\":5}")
-}
-
 /// LLL-900: next ranks by what finishing an issue actually frees. "named" is
 /// listed as a blocker by two issues that each wait on something else too, so
 /// the old count (every open issue naming it) gave it 2; it frees nothing.
