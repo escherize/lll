@@ -170,7 +170,7 @@ fn update(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let parent_set = p.given("--parent")
   let title_set = p.given("--title")
   // LLL-646: -b is the description, as on create. It used to be the reason
-  // for a forced clear, so '--assignee none --force -b why' would now quietly
+  // for a forced clear, so '--assignee none --force -b -' would now quietly
   // overwrite the description with the reason; that combination is refused
   // naming --reason instead.
   let force = p.given("--force")
@@ -604,7 +604,7 @@ fn delete_issue(input: flags.CommandInput) -> Result<output.Output, pb.CliError>
   if !asks.is_empty() && reason == "" {
     let questions = strings.Join(asks.map(|a| f"\"{a.question}\""), ", ")
     let unless = if p.given("--force") { "forcing the delete over an open ask needs a reason; " } else { "" }
-    return Err(pb.fail(pb.ErrorKind.Refused, f"{label} has {asks.length()} open ask(s): {questions}; {unless}'lll issue answer {label} \"...\"' answers it; 'lll issue delete {label} --force --reason \"why\"' deletes it anyway, closing the ask unanswered"))
+    return Err(pb.fail(pb.ErrorKind.Refused, f"{label} has {asks.length()} open ask(s): {questions}; {unless}'lll issue answer {label} -b -' answers it; 'lll issue delete {label} --force --reason \"why\"' deletes it anyway, closing the ask unanswered"))
   }
   if !p.given("--yes") && !confirmed(f"delete {label}?") {
     // D6: --force never skips the confirmation. A script that used it to
@@ -820,7 +820,7 @@ fn comments_output(comments: Slice<models.Comment>) -> output.Output {
   out
 }
 
-/// `lll issue comment edit KEY N -b "body"` and `... delete KEY N`. N is the
+/// `lll issue comment edit KEY N -b -` and `... delete KEY N`. N is the
 /// position 'comment KEY' prints. Your own comments only, unless --force:
 /// the author is the token's member. A superuser token may change anything.
 fn comment_commands() -> Slice<flags.Command> {
@@ -870,7 +870,7 @@ fn comment_mutate(ctx: pb.Client, verb: string, p: flags.Parsed) -> Result<outpu
     body = p.nth(2)
   }
   if strings.TrimSpace(body) == "" {
-    return Err(flags.usage_error(f"comment edit needs the new body: -b \"...\" (or '-b -' from stdin)\nusage: {usage}"))
+    return Err(flags.usage_error(f"comment edit needs the new body: '-b -' reads it from stdin\nusage: {usage}"))
   }
   writes.edit_comment(ctx, c.id, body)?
   Ok(output.line(f"Edited comment #{n} on {key}"))

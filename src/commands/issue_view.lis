@@ -226,7 +226,7 @@ fn view(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   // reads as it always did.
   let open = open_ask_lines(full.expand.asks_via_issue)
   if !open.is_empty() {
-    out = out.line(f"Needs human: {open.length()} open ask(s); 'lll issue answer {full.expand.team.key}-{full.number} \"...\"' answers")
+    out = out.line(f"Needs human: {open.length()} open ask(s); 'lll issue answer {full.expand.team.key}-{full.number} -b -' answers")
     for line in open { out = out.line(line) }
   }
   // The work-site slot (TASK-205), under the claim holder: the claim says

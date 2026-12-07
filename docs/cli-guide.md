@@ -19,7 +19,7 @@ lll issue claim APP-2        # take it exclusively; non-zero if someone holds it
 lll issue start APP-2        # state -> in-progress; leaves Git untouched
 lll issue start APP-2 --branch  # also create or switch to that branch, and record the work site
 lll issue view                # APP-2, inferred from the git branch
-lll issue comment -b "done in abc123"   # markdown; renders on the web board
+printf '%s' 'done in abc123' | lll issue comment -b -   # markdown; renders on the web board
 lll issue ref APP-2 gh#42    # append once; also retries a failed PR-reference save
 lll issue close               # finish APP-2; release your claim and keep the assignee
 ```
@@ -52,13 +52,13 @@ An agent that needs a decision opens an ask on the issue instead of guessing.
 The issue needs a human until someone answers:
 
 ```sh
-lll issue ask APP-1 "Ship behind a flag, or wait for the migration?"
+printf '%s' 'Ship behind a flag, or wait for the migration?' | lll issue ask APP-1 -b -
 lll issue list --needs-human          # every issue with an open ask
-lll issue answer APP-1 "Ship behind the flag"   # closes the ask and stores the answer
+printf '%s' 'Ship behind the flag' | lll issue answer APP-1 -b -   # closes the ask and stores the answer
 lll issue ask APP-1                   # the issue's asks, with their answers
 ```
 
-`lll issue ask APP-1 "question" --wait 1h` blocks until the ask is answered
+`lll issue ask APP-1 -b - --wait 1h` blocks until the ask is answered
 and prints the answer alone on stdout; it exits 5 if the hour passes first.
 The board shows a "Needs human" badge on the card and an answer form on the
 issue page. The session that asked cannot answer its own ask: another

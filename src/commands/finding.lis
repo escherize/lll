@@ -51,7 +51,7 @@ pub fn finding_commands() -> Slice<flags.Command> {
     flags.Command {
       name: "refute",
       access: flags.Access.Write,
-      summary: "mark a finding refuted and record why: -b why ('-b -' reads stdin)",
+      summary: "mark a finding refuted and record why: -b - reads stdin",
       spec: finding_refute_spec(),
       positional: "SLUG",
       run: finding_refute,
@@ -95,7 +95,7 @@ coordinates 'lll finding near' matches by.
 
 A finding is asserted (confirmed) unless you say otherwise: file a guess with
 '--confidence suspected', and settle it later with 'lll finding confirm SLUG'
-or 'lll finding refute SLUG -b why'. Suspected and refuted findings say so
+or 'lll finding refute SLUG -b -'. Suspected and refuted findings say so
 wherever they print: a guess must not read as fact."
 }
 
@@ -283,17 +283,17 @@ fn finding_confirm(input: flags.CommandInput) -> Result<output.Output, pb.CliErr
   doc_ending(ctx, p, d.id, f"Confirmed {d.slug}")
 }
 
-/// 'finding refute SLUG -b why' — the counterpart, and the only path that
+/// 'finding refute SLUG -b -' — the counterpart, and the only path that
 /// sets 'refuted': a refutation is a later agent's judgement with a reason,
 /// not a creation option.
 fn finding_refute(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let ctx = input.ctx
   let p = input.parsed
   let slug = p.first()
-  if slug == "" { return Err(flags.usage_error("usage: lll finding refute SLUG -b why")) }
+  if slug == "" { return Err(flags.usage_error("usage: lll finding refute SLUG -b -")) }
   let why = strings.TrimSpace(value_or_stdin(p.one("-b"), "-b")?)
   if why == "" {
-    return Err(pb.failed("a refutation needs the why: 'lll finding refute SLUG -b why' ('-b -' reads it from stdin)"))
+    return Err(pb.failed("a refutation needs the why: 'lll finding refute SLUG -b -' ('-b -' reads it from stdin)"))
   }
   let team = current_team(ctx)?
   let Some(d) = records.find_doc(ctx, team, slug)? else {

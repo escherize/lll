@@ -12,11 +12,11 @@ the board.
 | The exchange needs | lll command |
 |---|---|
 | A name for the agent | `lll bot create bot-NAME --env` |
-| Ask and block for the answer | `lll issue ask KEY "..." --wait DURATION` |
+| Ask and block for the answer | `lll issue ask KEY -b - --wait DURATION` |
 | Address the ask to one member | `--for NAME` |
 | See what waits on a person | `lll issue list --needs-human` |
 | Read the question | `lll issue view KEY`, `lll issue ask KEY` |
-| Answer | `lll issue answer KEY "..."`, or the form on the issue page |
+| Answer | `lll issue answer KEY -b -`, or the form on the issue page |
 | Wait again after a timeout | `lll issue ask KEY --wait DURATION` |
 
 ## Before you start
@@ -59,7 +59,7 @@ as the ask; see Limits for what that refusal does not cover.
 The agent runs this and captures stdout only.
 
 ```sh
-answer=$(lll issue ask SCRAT-1 "Rename orders.total in place, or add total_cents and backfill?" --for scratch --wait 5s)
+answer=$(printf '%s' 'Rename orders.total in place, or add total_cents and backfill?' | lll issue ask SCRAT-1 -b - --for scratch --wait 5s)
 echo "exit $?"
 ```
 
@@ -95,7 +95,7 @@ text area and an `Answer` button.
 ## 4. Answer
 
 ```sh
-lll issue answer SCRAT-1 "Add total_cents and backfill. Keep total until the March release."
+printf '%s' 'Add total_cents and backfill. Keep total until the March release.' | lll issue answer SCRAT-1 -b -
 ```
 
 The answer closes the ask. The issue leaves the `--needs-human` list when its
@@ -132,7 +132,7 @@ the agent's shell and `$` the person's.
 The step 2 wait timed out. The message went to stderr and `answer` was empty.
 
 ```console
-bot$ answer=$(lll issue ask SCRAT-1 "Rename orders.total in place, or add total_cents and backfill?" --for scratch --wait 5s)
+bot$ answer=$(printf '%s' 'Rename orders.total in place, or add total_cents and backfill?' | lll issue ask SCRAT-1 -b - --for scratch --wait 5s)
 Nothing to do: no answer to ask ewhj4jcidzkij4q on SCRAT-1 (waited 5s); it stays open: 'lll issue ask SCRAT-1 --wait 5s' waits again
 bot$ echo "exit $?"
 exit 5
@@ -147,7 +147,7 @@ SCRAT-1  ○ todo    Rename orders.total to orders.total_cents  bot-migrator, cl
 $ lll issue view SCRAT-1
 ...
 Claimed:   bot-migrator (just now)
-Needs human: 1 open ask(s); 'lll issue answer SCRAT-1 "..."' answers
+Needs human: 1 open ask(s); 'lll issue answer SCRAT-1 -b -' answers
   ewhj4jcidzkij4q by bot-migrator for scratch (just now): Rename orders.total in place, or add total_cents and backfill?
 ```
 
@@ -155,7 +155,7 @@ Before the answer, the agent tried to answer its own ask and to close the
 issue. Both exited 4.
 
 ```console
-bot$ lll issue answer SCRAT-1 "In place"
+bot$ printf '%s' 'In place' | lll issue answer SCRAT-1 -b -
 Error: SCRAT-1: You opened this ask, so you cannot answer it: someone else has to, another member or another session of this member under its own agent label.
 
 bot$ lll issue close SCRAT-1
@@ -166,7 +166,7 @@ The step 5 wait ran in the background. The person answered and the wait
 exited 0 within three seconds, with `Answered by scratch` on stderr.
 
 ```console
-$ lll issue answer SCRAT-1 "Add total_cents and backfill. Keep total until the March release."
+$ printf '%s' 'Add total_cents and backfill. Keep total until the March release.' | lll issue answer SCRAT-1 -b -
 Answered ask ewhj4jcidzkij4q on SCRAT-1 as scratch
 
 bot$ echo "exit $? answer=$answer"
