@@ -408,10 +408,10 @@
     <div class="handoff" data-reveal>
       <div class="block">
         <h3>One session records the cause of a flaky test</h3>
-        <div class="term"><pre><span class="p">$ </span><span class="cmd">lll finding create <b class="slug">shared-temp-dir</b> \
+        <div class="term"><pre><span class="p">$ </span><span class="cmd">printf '%s' 'Parallel workers sharing a directory can overwrite each other’s fixtures.' | lll finding create <b class="slug">shared-temp-dir</b> \
   -t 'Give each test worker its own temporary directory' \
   --paths scripts \
-  -b 'Parallel workers sharing a directory can overwrite each other’s fixtures.'</span>
+  -b -</span>
 Created doc <b class="slug">shared-temp-dir</b></pre></div>
       </div>
       <div class="carry" aria-hidden="true"><i></i></div>
@@ -466,12 +466,12 @@ ENG-2</pre>
         <div class="bar"><span>Board · ENG</span><span class="mono">live over SSE</span></div>
       </div>
     </div>
-    <p class="memory-note">Before closing, a worker can add the test result with <code>lll issue comment ENG-2 -b "Board loads with network disabled: passed"</code> and attach its pull request with <code>lll issue ref ENG-2 gh#42</code>. The reviewer opens the issue to see the evidence and its author. Closing records the worker’s judgment. It does not run the tests or require evidence.</p>
+    <p class="memory-note">Before closing, a worker can add the test result with <code>printf '%s' 'Board loads with network disabled: passed' | lll issue comment ENG-2 -b -</code> and attach its pull request with <code>lll issue ref ENG-2 gh#42</code>. The reviewer opens the issue to see the evidence and its author. Closing records the worker’s judgment. It does not run the tests or require evidence.</p>
     <noscript><style>#play { display: none; }</style>
       <pre class="log" style="margin-top:18px;background:var(--bg-panel);border:1px solid var(--line-2);border-radius:10px">claude-code.laptop $ lll issue next --claim
 Claimed ENG-2 for bot-claude
 ENG-2
-codex.ci-runner $ lll issue comment ENG-1 "reproduced on a 64 kbit link"
+codex.ci-runner $ printf '%s' 'reproduced on a 64 kbit link' | lll issue comment ENG-1 -b -
 Commented on ENG-1 as bot-codex (agent codex.ci-runner)
 pi.homelab $ lll issue release ENG-8
 Released ENG-8 (was bot-pi's); cleared assignee
@@ -667,7 +667,7 @@ Released bot-claude (agent claude-code.laptop)'s claim; assignee unchanged.</pre
   ];
   const STEPS = [
     { who: 'claude', cmd: 'lll issue next --claim', out: ['Claimed ENG-2 for bot-claude', 'ENG-2'], fx: s => (s['ENG-2'].by = 'claude', 'ENG-2') },
-    { who: 'codex', cmd: 'lll issue comment ENG-1 "reproduced on a 64 kbit link"', out: ['Commented on ENG-1 as bot-codex (agent codex.ci-runner)'], fx: s => (s['ENG-1'].c++, 'ENG-1') },
+    { who: 'codex', cmd: "printf '%s' 'reproduced on a 64 kbit link' | lll issue comment ENG-1 -b -", out: ['Commented on ENG-1 as bot-codex (agent codex.ci-runner)'], fx: s => (s['ENG-1'].c++, 'ENG-1') },
     { who: 'pi', cmd: 'lll issue release ENG-8', out: ["Released ENG-8 (was bot-pi's); cleared assignee"], fx: s => (s['ENG-8'].by = null, 'ENG-8') },
     { who: 'opencode', cmd: 'lll issue claim ENG-8', out: ['Claimed ENG-8 for bot-opencode (agent opencode.desk)'], fx: s => (s['ENG-8'].by = 'opencode', 'ENG-8') },
     { who: 'opencode', cmd: 'lll issue update ENG-8 --state in-review', out: ['Updated ENG-8: state=in-review'], fx: s => (s['ENG-8'].col = 'in-review', 'ENG-8') },

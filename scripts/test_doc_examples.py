@@ -111,7 +111,7 @@ HELP_SETUP = [
     'lll issue create -t "Retry failed webhooks"',
     'lll issue create -t "Document the API"',
     'lll issue create -t "Flaky e2e on CI"',
-    'lll issue comment DEMO-2 -b "LGTM"',
+    "printf '%s' 'LGTM' | lll issue comment DEMO-2 -b -",
     # LLL-910: the examples pass --agent, which a person's token refuses, so
     # they run as the worker's own bot, set up the way the docs say.
     'eval "$(lll bot create bot-worker-1 --team DEMO --env)"',
@@ -138,12 +138,15 @@ def help_blocks():
         assert paths, 'no verbs in lll help contract; did its table change?'
         blocks, found = [('help examples setup', HELP_SETUP, None)], set()
         for path in paths:
-            match = EXAMPLE.search(page(*path.split()[1:], '--help'))
+            help_text = page(*path.split()[1:], '--help')
+            assert not re.search(r'(?<![\w-])(?:-b|--body|--reason|--description(?:-append)?)(?:\s+|=)\\?"|\[\\?"(?:body|question|answer)\\?"\]|\blll issue (?:comment|ask|answer)\s+(?:[\w-]+|\{[^}\n]+\})\s+\\?"', help_text), f'{path} --help: use stdin for body examples'
+            match = EXAMPLE.search(help_text)
             if not match:
                 continue
             lines = [l.strip() for l in match.group(1).splitlines()]
             for line in lines:
-                assert line == path or line.startswith(path + ' '), f'{path} --help: its example runs another command: {line}'
+                command = line.split(' | ', 1)[-1] if line.startswith("printf '%s' ") else line
+                assert command == path or command.startswith(path + ' '), f'{path} --help: its example runs another command: {line}'
             blocks.append((f'{path} --help', lines, None))
             found.add(path)
     missing = sorted(HELP_REQUIRED - found)

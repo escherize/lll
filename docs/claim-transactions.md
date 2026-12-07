@@ -45,7 +45,8 @@ the trimmed `reason` if one was given. The releaser is the comment's author. A
 superuser token names no member, so it is never the holder: it needs force like
 anyone else, and its comment has no author and names "An administrator". The
 response's `forced` field is true when a comment was written. The CLI spelling
-is `lll issue release KEY --force [--reason "why"]`.
+is `lll issue release KEY --force [--reason -]`, with the reason on stdin
+when supplied.
 
 The expiry announcement, the one comment the server writes on its own,
 carries `author_kind: "system"` (LLL-654); every other comment has `""`. No
@@ -63,7 +64,7 @@ otherwise they say "a member outside this team" (LLL-633).
 Close releases the claim (D3, LLL-640). `lll issue close KEY` posts the hold
 it observed to `/close`: the holder's close releases it and leaves no
 comment, `--keep-claim` keeps it, and anyone else needs `--force` (CLI
-spelling `lll issue close KEY --force [--reason "why"]`) and leaves the
+spelling `lll issue close KEY --force [--reason -]`) and leaves the
 forced-release comment. Only the holder may keep a claim while closing. The
 assignee is kept, so a done issue still names who did it.
 
@@ -173,7 +174,7 @@ as `/release` (LLL-516): the holder clears it freely; another member, a
 superuser, or another agent label on the holder's token is refused naming the
 holder unless the request sends `"force": true`, and a forced clear writes the
 same comment a forced release writes, in the same transaction. The CLI
-spelling is `lll issue update KEY --assignee none --force [--reason "why"]`.
+spelling is `lll issue update KEY --assignee none --force [--reason -]`.
 The board's assignee editor never sends force (LLL-662): it clears only the
 viewer's own hold. The optional accompanying
 fields are `title`, `description`, `state`, `priority`, `emoji`, `project`, and

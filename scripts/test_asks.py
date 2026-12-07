@@ -11,6 +11,8 @@ and the blocking wait.
 from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
 import json
 import os
+import re
+import shlex
 import subprocess
 import sys
 import time
@@ -229,6 +231,11 @@ bare = refused(4, 'issue', 'delete', gone, '--yes')
 assert '"Keep the old API?"' in bare.stderr and '--force --reason' in bare.stderr and bare.stdout == '', bare
 bare = refused(4, 'issue', 'delete', gone, '--yes', '--force')
 assert 'needs a reason' in bare.stderr and '"Keep the old API?"' in bare.stderr and bare.stdout == '', bare
+# Run the printed recovery command after verifying it names only this fixture.
+match = re.search(rf"lll issue delete {re.escape(gone)} (.+?) deletes it anyway", bare.stderr)
+assert match, bare.stderr
+delete_hint = shlex.split(match[0].removesuffix(' deletes it anyway'))
+assert delete_hint == ['lll', 'issue', 'delete', gone, '--force', '--reason', 'no longer needed'], delete_hint
 assert 'add --force' in refused(2, 'issue', 'delete', gone, '--yes', '--reason', 'obsolete').stderr
 for query, why in (('', 'answer first'), ('?force=true', 'needs a reason')):
     status, body = api_call('DELETE', f'/api/collections/issues/records/{gone_id}{query}')
@@ -243,7 +250,11 @@ run('issue', 'claim', gone, '--agent', 'desk')
 refused(4, 'issue', 'delete', gone, '--yes', '--force', '--agent', 'desk')
 assert json.loads(run('issue', 'view', gone, '--json'))['claim']['agent'] == 'desk'
 run('issue', 'release', gone, '--agent', 'desk')
-out = run('issue', 'delete', gone, '--yes', '--force', '--reason', 'superseded', '--agent', 'desk')
+declined = refused(4, *delete_hint[1:], '--agent', 'desk', stdin='n\n')
+assert 'aborted: nothing was deleted' in declined.stderr and '[y/N]' in declined.stdout, declined
+assert gone in needing_human()
+out = run(*delete_hint[1:], '--agent', 'desk', stdin='y\n')
+assert '[y/N]' in out, out
 assert f'Deleted {gone}' in out and 'Forced past 1 open ask(s)' in out and '"Keep the old API?"' in out, out
 assert refused(3, 'issue', 'view', gone).stdout == ''
 # The audit log outlives the issue: the question as it was asked, the ask
