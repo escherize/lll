@@ -86,8 +86,13 @@ they must enforce equivalent access themselves (`effectiveAccess` and
 `issueWritable` in `gopb/team_scope.go`). Worker creation also respects its
 creating bot: `created_by` is server-owned, and `narrowCreated` cascades a
 creator's narrowing into its workers. Do not assume the owner rule alone
-implements that bound. Projects group records within a team; separate project
-access grants are not implemented.
+implements that bound. Projects group records within a team. A project
+grant (`members.projects`, LLL-547) reads one project's issues without the
+team: in Go ask `seesIssue(team, project)`, `seesProject` or `readsTeam`,
+never `sees(team)`, for anything a project grant reaches. In a rule, a
+project term must name a non-empty value (`project != "" && ...`):
+PocketBase compares a missing relation as "", so `@request.auth.projects.id
+?= project` alone admits every no-project issue to a member with no grants.
 
 Some mutations remain server-owned:
 
