@@ -73,9 +73,15 @@ A project grant admits:
 
 It admits nothing else of the team: not its other projects, their issues,
 issues with no project, documents or webhooks. Those answer like missing
-records. Writes to the project's issues follow the member's mode, as a team
-grant's do: `rw`, or an Editor role on the team. Team-level writes (labels,
-projects, documents, webhooks, the team itself) stay with team grants.
+records. A project-only member writes the project's issues only under mode
+`rw`; with mode `ro` it reads them. An Editor role needs the team itself, so it
+cannot make a project grant writable. A member that also holds the team writes
+as that team grant allows. Team-level writes (labels, projects, documents,
+webhooks, the team itself) stay with team grants.
+
+Activity rows keep the project their issue had when they were written. If an
+issue moves out of a granted project, the grantee keeps reading the rows from
+while it was there, and reads none written after the move.
 
 An issue in a granted project can move to another project, or out of a
 project, only when the caller and its owner can read the destination; a
