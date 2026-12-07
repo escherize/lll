@@ -16,7 +16,19 @@ mise run test      # unit tests
 mise run e2e       # full e2e: CLI + watch + web board + lll up
 mise run gate      # build, test and e2e: what a change must pass to land
 mise run verify -- target/verify/KEY/verify.py   # a check against a scratch board, cleaned up after
+mise run go-cache-trim   # delete Go build cache entries unused for 2 hours or more
 ```
+
+`build` and `test`, and so the gate, first run `disk-check`
+(`scripts/disk_preflight.py`). When the volume holding the Go build cache or
+the checkout has less than 10 GB free, it stops before anything compiles and
+says what to do. Set `GATE_MIN_FREE_GB` to change the threshold (`0` turns
+the check off). `GATE_FREE_GB` pretends a free-space figure, for testing the
+check without filling a disk. Worktrees share one Go build cache, so parallel
+gates grow it quickly; `mise run go-cache-trim` deletes only entries unused for
+2 hours or more and is safe while other gates run, unlike `go clean -cache`.
+On macOS a Time Machine local snapshot keeps deleted files' space in use until
+it is removed: `tmutil listlocalsnapshots /` lists them.
 
 Run these from any shell: each task clears inherited `LLL_*` settings and
 selects bundled Chromium when Google Chrome is not installed
