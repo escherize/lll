@@ -75,7 +75,7 @@ already on.
 `--assignee` cannot move a claimed issue to anyone but the holder: the holder
 releases it first, or you force-release a dead hold (below). `--assignee none`
 releases the claim, so it follows the release rule: only the holder clears it
-without `--force`, and `lll issue update KEY-12 --assignee none --force --reason "why"`
+without `--force`, and `lll issue update KEY-12 --assignee none --force --reason -`
 leaves the same comment a forced release does.
 `lll whoami` shows the authenticated identity. `lll issue release KEY-12`
 gives your claim back and clears the assignee when it still matches the holder.
@@ -87,7 +87,7 @@ Do not follow a finish with `lll issue release`: it also clears the assignee.
 Releasing or closing over another member's claim, or a hold under a
 different agent label on your own token, is refused unless you add `--force`;
 a forced release leaves a comment on the issue naming both members and labels,
-with the reason from `--reason "why"` if you give one; it is the releaser's
+with the reason from stdin if you supply `--reason -`; it is the releaser's
 comment, and the server keeps it: nobody can edit it and no member can
 delete it. The note the server leaves when a claim expires carries author kind
 `system`. Only a comment's author edits or deletes it. Force
@@ -427,12 +427,12 @@ was forced to done or cancelled over the ask, which closes it unanswered.
 `--for NAME` says who the ask is for.
 
 An issue with an open ask cannot move to done or cancelled: the refusal
-prints the question. Answer it first. `--force --reason "why"` on
+prints the question. Answer it first. `--force --reason -` (reason on stdin) on
 `lll issue close` or `lll issue update --state` overrides, closes the ask as
 unanswered and leaves a comment with the reason, so do that only when the
 question no longer matters. `--force` without `--reason` is refused there,
 and the output names what the force overrode. Deleting an issue with an open
-ask is refused the same way; `lll issue delete KEY-12 --force --reason "why"`
+ask is refused the same way; `lll issue delete KEY-12 --force --reason -`
 closes the ask unanswered and deletes the issue. Keep working on other issues while you wait; an
 ask does not hold the claim open any longer than the claim's own expiry.
 

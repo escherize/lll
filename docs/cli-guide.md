@@ -65,13 +65,13 @@ issue page. The session that asked cannot answer its own ask: another
 member answers, or the same member under a different agent label.
 
 An issue with an open ask cannot move to done or cancelled: answer it, or
-pass `--force --reason "why"` to `lll issue close` or
+pass `--force --reason -` with the reason on stdin to `lll issue close` or
 `lll issue update --state`, which closes the ask unanswered and comments.
 `--force` without `--reason` is refused there. The command prints what it
 forced past: open asks, open descendants, or both.
 
 Deleting an issue with an open ask is refused the same way.
-`lll issue delete APP-1 --force --reason "why"` deletes it anyway and closes
+`lll issue delete APP-1 --force --reason -` deletes it anyway and closes
 the ask unanswered first, so the audit log (`lll activity`) keeps the ask
 closing and the delete. The reason is required and not stored: a comment
 would be deleted with the issue.

@@ -72,7 +72,7 @@ fn issue_answer_spec() -> Slice<flags.Flag> {
 
 fn issue_ask_page() -> string {
   let spec = issue_ask_spec()
-  f"usage: {flags.usage("lll issue ask", spec, "[KEY-123] [\"question\"]")}{flags.section(spec)}
+  f"usage: {flags.usage("lll issue ask", spec, "[KEY-123] [QUESTION]")}{flags.section(spec)}
 
 An ask is a question a person has to answer. While it is open the issue
 needs a human: 'lll issue list --needs-human' lists it, the board shows a
@@ -208,7 +208,7 @@ fn asks_output(asks: Slice<models.IssueAsk>) -> output.Output {
 /// What to do about a finish the server refused over an open ask: `verb` is
 /// the command that was refused, repeated with the override.
 fn open_asks_hint(key: string, verb: string) -> string {
-  f"'lll issue answer {key} -b -' answers it; '{verb} --force --reason \"why\"' finishes anyway, closing the ask unanswered and commenting on the issue (the reason is required)"
+  f"'lll issue answer {key} -b -' answers it; '{verb} --force --reason -' finishes anyway, closing the ask unanswered and commenting on the issue (the reason is required)"
 }
 
 /// What a forced finish is about to override, read before the write, as

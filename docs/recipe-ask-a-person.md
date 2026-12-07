@@ -126,6 +126,9 @@ are allowed during the wait; `--state in-review` succeeded with the ask open.
 
 ## What the commands print
 
+The transcript commands use the current stdin form for bodies; the output
+is from the recorded run.
+
 The scratch board ran lll 1.9.0, built from main, on 2026-11-30. `bot$` marks
 the agent's shell and `$` the person's.
 
@@ -208,7 +211,7 @@ Released bot-migrator's claim; assignee unchanged.
   `lll issue ask KEY --wait 3s` printed the most recent answered ask's answer
   and exited 0. On an issue with no asks at all it exited 3. Keep one open ask
   per issue, and keep the answer from the wait that followed your question.
-- `--force --reason "why"` on `lll issue close` or `lll issue update --state`
+- `--force --reason -` on `lll issue close` or `lll issue update --state`
   moves the issue past an open ask and closes the ask unanswered. A wait on
   that ask then exits 4 with an empty stdout. `--force` without `--reason`
   exits 4. Treat exit 4 from a wait as "no answer will come".

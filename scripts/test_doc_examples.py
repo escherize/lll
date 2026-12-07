@@ -135,7 +135,7 @@ def help_blocks():
         blocks, found = [('help examples setup', HELP_SETUP, None)], set()
         for path in paths:
             help_text = page(*path.split()[1:], '--help')
-            assert not re.search(r'(?<!\w)-b\s+"', help_text), f'{path} --help: use stdin for body examples'
+            assert not re.search(r'(?<![\w-])(?:-b|--body|--reason|--description(?:-append)?)(?:\s+|=)\\?"|\[\\?"(?:body|question|answer)\\?"\]|\blll issue (?:comment|ask|answer)\s+(?:[\w-]+|\{[^}\n]+\})\s+\\?"', help_text), f'{path} --help: use stdin for body examples'
             match = EXAMPLE.search(help_text)
             if not match:
                 continue
