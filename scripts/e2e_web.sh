@@ -400,8 +400,9 @@ assert_contains "$mine" 'data-signals:flt="[&#34;assignee:e2e&#34;]"' \
 # issue outside the filter is absent from the fragment entirely — the
 # client-side $flt data-show guard exists for the SSE morphs, not the
 # first paint.
-assert_not_contains "$(column "$mine" todo)" "ENG-1" \
-  "a URL-filtered board filters its own columns"
+mine_todo=$(column "$mine" todo)
+assert_contains "$mine_todo" "Todo" "the URL-filtered board still renders its todo column"
+assert_not_contains "$mine_todo" "ENG-1" "a URL-filtered board filters its own columns"
 
 # A filter whose valid value matches nothing still renders its chip (active,
 # count 0) and the bar says so out loud — the rescue affordance lives
@@ -1261,9 +1262,9 @@ $_out"
   opt_style=$(pw_step "browser: filter option row style" eval \
     "() => { const m = [...document.querySelectorAll('.flt-menu')].find(x => x.offsetParent !== null); const a = m && m.querySelector('.flt-opt'); if (!a) return 'NO_OPTION'; const cs = getComputedStyle(a); return JSON.stringify({deco: cs.textDecorationLine, display: cs.display, color: cs.color}) }" \
     | sed -n '/### Result/{n;p;}' | tr -d '\\')
+  assert_contains "$opt_style" '"display":"flex"' "filter options lay out as menu rows"
   assert_not_contains "$opt_style" "NO_OPTION" "the Label dimension lists its options"
   assert_not_contains "$opt_style" "underline" "filter options are not raw underlined links"
-  assert_contains "$opt_style" '"display":"flex"' "filter options lay out as menu rows"
   assert_not_contains "$opt_style" "rgb(0, 0, 238)" "filter options do not use the UA link colour"
 
   # LLL-455: with enough labels the list ran past the bottom of the viewport
@@ -1576,8 +1577,8 @@ $_out"
   "$LIN" issue create --team ASGN -t "Claimed assignment browser" >/dev/null
   "$LIN" issue claim ASGN-1 >/dev/null
   assignment_browser=$(pw_step "browser: assignment (browser_assignment.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_assignment.js)")
-  assert_not_contains "$assignment_browser" "### Error" "assignment browser errors"
   assert_contains "$assignment_browser" "Assignment browser passed:" "assignment browser result"
+  assert_not_contains "$assignment_browser" "### Error" "assignment browser errors"
   "$LIN" issue view ASGN-1 --json | python3 -c 'import json,sys; row=json.load(sys.stdin); assert row["claim"] is None and row["assignee"] == ""'
 
   # LLL-837: an open ask is a badge on the card, in whatever column, and a
@@ -1592,8 +1593,8 @@ $_out"
   chmod 600 "$ASK_HOME/lll/lll.toml"
   env -u LLL_TOKEN LLL_CONFIG_HOME="$ASK_HOME" "$LIN" issue ask ASKB-1 "Ship behind a flag?" --agent wt-a >/dev/null
   asks_browser=$(pw_step "browser: asks (browser_asks.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_asks.js)")
-  assert_not_contains "$asks_browser" "### Error" "asks browser errors"
   assert_contains "$asks_browser" "Asks browser passed" "asks browser result"
+  assert_not_contains "$asks_browser" "### Error" "asks browser errors"
   "$LIN" issue view ASKB-1 --json | python3 -c 'import json,sys; row=json.load(sys.stdin); assert row["needs_human"] is False and row["open_asks"] == [] and row["state"] == "in-review", row'
   "$LIN" issue ask ASKB-1 --json | python3 -c 'import json,sys; ask=json.load(sys.stdin)["items"][0]; assert ask["status"] == "answered" and ask["answer"] == "Ship behind the flag." and ask["answered_by"], ask'
 
@@ -1620,8 +1621,8 @@ $_out"
   seq_goto "$WEB/t/ENG/issues"
   python3 "$REPO_ROOT/scripts/browser_saved_view_dialogs.py" "$BROWSER_SESSION" "$WEB/t/ENG/"
   saved_views_browser=$(pw_step "browser: saved views (browser_saved_views.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_saved_views.js)")
-  assert_not_contains "$saved_views_browser" "### Error" "saved views browser errors"
   assert_contains "$saved_views_browser" 'saved view deletion and project layouts browser passed' "browser: saved view deletion and project layouts"
+  assert_not_contains "$saved_views_browser" "### Error" "saved views browser errors"
   "$LIN" issue delete "$LAYOUT_KEY" --yes >/dev/null
   "$LIN" project delete "Layout browser project" --yes >/dev/null
 
@@ -1634,8 +1635,8 @@ $_out"
   "$LIN" team create --key PG0 -n "Grouping empty team" >/dev/null
   seq_goto "$WEB/t/ENG/projects"
   project_groups_browser=$(pw_step "browser: project grouping (browser_project_groups.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_project_groups.js)")
-  assert_not_contains "$project_groups_browser" "### Error" "project grouping browser errors"
   assert_contains "$project_groups_browser" 'project grouping passed:' "browser: project grouping and remembered collapse state"
+  assert_not_contains "$project_groups_browser" "### Error" "project grouping browser errors"
   for name in Alpha Beta Started Paused Completed Cancelled; do
     "$LIN" project delete "Grouping $name" --yes >/dev/null
   done
@@ -1806,6 +1807,7 @@ assert_contains "$in_review" "Table filter subject" "?state=in-review keeps the 
 assert_contains "$in_review" 'value="in-review" selected' "the state chooser reflects the URL"
 "$LIN" issue update "$subject" --state done >/dev/null
 gone=$(wcurl -sf "$WEB/issues?state=in-review")
+assert_contains "$gone" 'value="in-review" selected' "the refetched table still reflects the filter"
 assert_not_contains "$gone" "Table filter subject" "?state=in-review drops it once it moves on"
 
 # The count is honest rather than a bare row tally.
@@ -1978,9 +1980,13 @@ assert_contains "$pj_filtered" '<option value="Ship the board" selected>' \
   "the project chooser reflects the URL"
 assert_contains "$pj_filtered" 'href="/t/ENG/issues?project=Ship&#43;the&#43;board&amp;sort=-created"' \
   "a sort link keeps the project filter"
-assert_not_contains "$(wcurl -sf "$WEB/issues?project=Ship+the+board&state=done")" \
+pj_done=$(wcurl -sf "$WEB/issues?project=Ship+the+board&state=done")
+assert_contains "$pj_done" '<option value="Ship the board" selected>' "the composed filter keeps the project"
+assert_not_contains "$pj_done" \
   "Project member issue" "?project= composes with ?state= instead of replacing it"
-assert_not_contains "$(wcurl -sf "$WEB/issues?project=Ship+the+board")" \
+pj_only=$(wcurl -sf "$WEB/issues?project=Ship+the+board")
+assert_contains "$pj_only" "Project member issue" "?project= alone lists the project's issue"
+assert_not_contains "$pj_only" \
   "Table filter subject" "?project= drops issues in no project"
 
 # A stale bookmark degrades to the flash strip, never a 500 — same contract as
@@ -2029,6 +2035,7 @@ assert_not_contains "$raw_filtered" "Raw done subject" "filtered board raw drops
 
 # Hidden lanes honor ?hide= exactly as the HTML columns do.
 raw_hidden=$(wcurl -sf "$WEB/?hide=todo&raw") || fail "hidden-lane ?raw did not serve"
+assert_contains "$raw_hidden" "# Board" "hidden-lane raw is still the board"
 assert_not_contains "$raw_hidden" "## Todo" "a hidden lane gets no raw column"
 assert_not_contains "$raw_hidden" "Raw todo subject" "a hidden lane's cards are not listed"
 
@@ -2062,8 +2069,9 @@ assert_contains "$raw_projects" "Ship the board" "projects raw lists the project
 assert_contains "$raw_projects" "1 issue" "projects raw carries the issue count"
 raw_search=$(wcurl -sf "$WEB/search?q=Raw+todo&raw") || fail "search ?raw did not serve"
 assert_contains "$raw_search" "Raw todo subject" "search raw lists the hit"
-assert_not_contains "$(wcurl -sf "$WEB/search?q=zzzznope&raw")" "Raw todo subject" \
-  "a no-hit search raw lists nothing"
+raw_nohit=$(wcurl -sf "$WEB/search?q=zzzznope&raw") || fail "no-hit search ?raw did not serve"
+assert_contains "$raw_nohit" "zzzznope" "a no-hit search raw names the query"
+assert_not_contains "$raw_nohit" "Raw todo subject" "a no-hit search raw lists nothing"
 # LLL-446: ?raw answers for ONE section, like the page. An empty list now
 # means the section is empty rather than "not the section you asked for".
 raw_settings=$(wcurl -sf "$WEB/settings/identity?raw") || fail "settings ?raw did not serve"
@@ -2126,8 +2134,9 @@ assert_contains "$settings" 'href="/t/ENG/settings/members"' "the section nav li
 assert_contains "$settings" 'class="active" aria-current="page"' "the nav marks the open section"
 # Each section fetches only its own records: that is the point of the split.
 assert_not_contains "$settings" 'aria-label="Member name"' "identity does not carry the members list"
-assert_not_contains "$(wcurl -sf "$WEB/settings/members")" 'aria-label="Label name"' \
-  "members does not carry the labels list"
+members_page=$(wcurl -sf "$WEB/settings/members")
+assert_contains "$members_page" 'href="/t/ENG/settings/labels"' "the members section renders its nav"
+assert_not_contains "$members_page" 'aria-label="Label name"' "members does not carry the labels list"
 # An unknown section is a 404 that names the ones that exist. (The bare path
 # redirects first, like every other bare path, and 404s on the team route.)
 bogus=$(curl -s -o /dev/null -w '%{http_code}' -H "$BOARD_COOKIE" "$WEB/t/ENG/settings/nope")
@@ -2405,7 +2414,10 @@ STARRED_KEY=$("$LIN" issue list --json | jq -r '.items[] | select(.title=="Starr
 wcurl -s -o /dev/null -X POST "$WEB/favorite?key=$STARRED_KEY&on=true"
 assert_contains "$(favgroup "$(wcurl -sf "$WEB/")")" "Starred then deleted" "second star pinned"
 "$LIN" issue delete "$STARRED_KEY" --yes >/dev/null
-assert_not_contains "$(favgroup "$(wcurl -sf "$WEB/")")" "Starred then deleted" \
+# The whole page, not just the group: a deleted issue is nowhere on it.
+after_delete=$(wcurl -sf "$WEB/")
+assert_contains "$after_delete" 'id="rail-favorites"' "the rail still carries the favorites group"
+assert_not_contains "$after_delete" "Starred then deleted" \
   "deleting an issue cascades its star out of the rail"
 # ...and it is really gone from PB, not merely filtered out of the render:
 # cascadeDelete is what keeps the rail from accumulating dead links.
@@ -2491,11 +2503,18 @@ env LLL_TEAM=OPS "$LIN" label create -n foreign-label -c '#ff0000' >/dev/null
 env LLL_TEAM=OPS "$LIN" project create -n "Foreign Project" >/dev/null
 
 page=$(wcurl -sf "$WEB/issues")
+assert_contains "$page" 'value="Ship the board"' "/issues project chooser lists the team's project"
 assert_not_contains "$page" 'value="foreign-label"' "/issues label chooser is team-scoped"
 assert_not_contains "$page" 'value="Foreign Project"' "/issues project chooser is team-scoped"
-assert_not_contains "$(wcurl -sf "$WEB/settings/labels")" "foreign-label" "/settings is team-scoped"
-assert_not_contains "$(wcurl -sf "$WEB/projects")" "Foreign Project" "/projects is team-scoped"
-assert_not_contains "$(wcurl -sf "$WEB/issue/ENG-1")" "foreign-label" "issue page label chips are team-scoped"
+labels_page=$(wcurl -sf "$WEB/settings/labels")
+assert_contains "$labels_page" 'href="/t/ENG/settings/labels"' "/settings/labels renders"
+assert_not_contains "$labels_page" "foreign-label" "/settings is team-scoped"
+projects_page=$(wcurl -sf "$WEB/projects")
+assert_contains "$projects_page" "Ship the board" "/projects lists the team's project"
+assert_not_contains "$projects_page" "Foreign Project" "/projects is team-scoped"
+issue_page=$(wcurl -sf "$WEB/issue/ENG-1")
+assert_contains "$issue_page" 'id="issue-detail"' "the issue page renders"
+assert_not_contains "$issue_page" "foreign-label" "issue page label chips are team-scoped"
 
 # A posted id from the other team is as unknown as a deleted one, whatever
 # markup it came from.
@@ -2637,6 +2656,7 @@ ops_board=$(wcurl -sf "$WEB/t/OPS/")
 assert_contains "$ops_board" "Ops only card" "the routed team's cards render"
 assert_not_contains "$ops_board" "Web board issue" "another team's cards stay off the routed board"
 assert_contains "$ops_board" '<title>lll - OPS board</title>' "a routed board names its own team in the tab"
+assert_contains "$eng_board" '<title>lll - ENG board</title>' "the boot team's board renders"
 assert_not_contains "$eng_board" "Ops only card" "the boot team's board stays scoped too"
 code=$(wcurl -s -o /dev/null -w '%{http_code}' "$WEB/t/NOPE/")
 [ "$code" = "404" ] || fail "an unknown team key should 404, got $code"
@@ -2671,8 +2691,9 @@ assert_contains "$escaped_rail" '&lt;/text&gt;' "a markup mark is escaped in the
 assert_not_contains "$escaped_rail" '<span class="rt-emoji"></text>' \
   "a markup mark does not reach the page as markup"
 "$LIN" team set-emoji OPS "" >/dev/null || fail "team set-emoji did not clear"
-assert_not_contains "$(wcurl -sf "$WEB/t/ENG/")" 'rt-emoji' \
-  "clearing the glyph returns the switcher to what it was"
+eng_board=$(wcurl -sf "$WEB/t/ENG/")
+assert_contains "$eng_board" '<span class="rt-key">ENG</span>' "the switcher still lists the team"
+assert_not_contains "$eng_board" 'rt-emoji' "clearing the glyph returns the switcher to what it was"
 
 # LLL-426: the table, the projects list and settings answer for the team in
 # the URL. They used to take the CONFIGURED team, so on this very server -
@@ -2709,8 +2730,9 @@ web_post "POST t/OPS/settings/team" "$WEB/t/OPS/settings/team" \
   --data-urlencode "name=Operations" --data-urlencode "accent=#2ea043" >/dev/null
 assert_contains "$(wcurl -sf "$WEB/t/OPS/")" "--accent:#2ea043" \
   "an accent saved on the routed settings page reaches that team's board"
-assert_not_contains "$(wcurl -sf "$WEB/t/ENG/")" "--accent:#2ea043" \
-  "and not the configured team's board"
+eng_board=$(wcurl -sf "$WEB/t/ENG/")
+assert_contains "$eng_board" '<title>lll - ENG board</title>' "the configured team's board renders"
+assert_not_contains "$eng_board" "--accent:#2ea043" "and not the configured team's board"
 
 # The bare paths keep working, landing on the configured team.
 for bare in issues projects; do
@@ -2809,8 +2831,10 @@ ARCH_KEY=$(printf '%s' "$out" | sed -n 's/^Created \(OPS-[0-9]*\):.*/\1/p')
 env LLL_TEAM=OPS "$LIN" team archive OPS >/dev/null
 
 eng_board=$(wcurl -sf "$WEB/t/ENG/")
-assert_not_contains "$(rail "$eng_board")" 'href="/t/OPS/"' \
-  "an archived team leaves the rail switcher"
+assert_contains "$eng_board" '<title>lll - ENG board</title>' "the live team's board renders"
+eng_rail=$(rail "$eng_board")
+assert_contains "$eng_rail" '<span class="rt-key">ENG</span>' "the rail switcher still lists the live team"
+assert_not_contains "$eng_rail" 'href="/t/OPS/"' "an archived team leaves the rail switcher"
 assert_not_contains "$eng_board" 'id="archived-banner"' \
   "a live team's board wears no archive banner"
 ops_board=$(wcurl -sf "$WEB/t/OPS/") || fail "/t/OPS/ stopped rendering after archive"
