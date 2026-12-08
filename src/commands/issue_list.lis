@@ -144,7 +144,8 @@ fn list(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let mut items = fetched
   if let Some(ids) = subtree { items = items.filter(|i| ids.get(i.id).unwrap_or(false)) }
   let mut at = served
-  // LLL-175: --ready is what an agent can pick up now - open, and every
+  // LLL-175: --ready is what an agent can pick up now - todo (never
+  // backlog, LLL-929), and every
   // blocker done or cancelled; --blocked is the complement with at least
   // one open blocker. Decided here, after the fetch, because PocketBase
   // cannot filter on an expanded relation's state.
@@ -380,8 +381,12 @@ fn issue_next_page() -> string {
   f"usage: {flags.usage("lll issue next", spec, "")}{flags.section(spec)}
 
 stdout: the key (or, with --json, one JSON object) and nothing else.
+Ready means todo, unblocked, in a team that is not archived. Backlog
+issues are never offered: backlog means not yet. To make one available,
+'lll issue update KEY --state todo'.
 stderr: notices. Exit 5 when nothing can be offered: no ready issue, or
-every ready one assigned or claimed. With --claim, a ready issue you
+every ready one assigned or claimed. When backlog issues match, the exit-5
+message counts them. With --claim, a ready issue you
 already hold (same agent label, or an unlabelled hold) is printed with
 exit 0 before exit 5, and stderr says 'Resuming KEY'.
 With --wait, the command re-reads the board when an issue or claim in the
@@ -417,8 +422,8 @@ fn issue_next_once(ctx: pb.Client, p: flags.Parsed) -> Result<output.Output, pb.
   }
   let matched = matching_issues(ctx, resolve_filter_query(ctx, scope, filters)?)?
     .filter(|i| !i.labels.any(|l| excluded.contains(l)))
-  let candidates = matched.filter(|i| records.is_ready(i, i.expand.blocked_by))
   let unblocks = unblocks_map(ctx, scope)?
+  let ordered = ready_agenda(matched, unblocks)
   // A claimed ready issue is someone's work in progress, not an invitation -
   // including my own claims. The agenda is what an agent can pick up NOW.
   // The claims themselves are read, not only the assignee (LLL-662): the
@@ -426,7 +431,6 @@ fn issue_next_once(ctx: pb.Client, p: flags.Parsed) -> Result<output.Output, pb.
   // offered here that 'claim' then refuses is a lie to the loop.
   let team_claims = claims.for_team(ctx, scope)?
   let held = team_claims.map(|c| c.issue)
-  let ordered = rank_agenda(candidates, unblocks)
   let ranked = ordered.filter(|i| !held.contains(i.id))
   let agenda = ranked.filter(|i| i.assignee == "")
   let me = records.token_member(ctx.token())
@@ -439,7 +443,7 @@ fn issue_next_once(ctx: pb.Client, p: flags.Parsed) -> Result<output.Output, pb.
     None
   }
   if agenda.is_empty() && resumed.is_none() {
-    let idle = nothing_to_do(matched, candidates, ranked, team_claims, me)
+    let idle = nothing_to_do(matched, ordered, ranked, team_claims, me)
     return Err(pb.fail(pb.ErrorKind.NothingToDo, nothing_to_do_message(idle)))
   }
   let best = match resumed {
@@ -489,6 +493,16 @@ fn issue_next_once(ctx: pb.Client, p: flags.Parsed) -> Result<output.Output, pb.
   Ok(out.line(key))
 }
 
+/// The ready issues among `matched`, in agenda order: what `issue next`
+/// chooses from before claims and assignees. Ready is records.is_ready, so a
+/// backlog issue is never here, however it would rank (LLL-929).
+fn ready_agenda(
+  matched: Slice<models.Issue>,
+  unblocks: Map<models.IssueId, records.Unblocks>,
+) -> Slice<models.Issue> {
+  rank_agenda(matched.filter(|i| records.is_ready(i, i.expand.blocked_by)), unblocks)
+}
+
 /// The caller's own held ready issue that `issue next --claim` hands back
 /// (LLL-693), first in agenda order. Own means the token's member under the
 /// same agent label, or an unlabelled hold. Stricter than models.hold_of: an
@@ -533,6 +547,9 @@ struct Assigned {
 struct NothingToDo {
   reason: Idle,
   mine: Slice<string>,
+  /// Matching backlog issues in a live team: never offered (LLL-929), so a
+  /// loop that sees only "empty" is told they exist and how to offer one.
+  backlog: Slice<string>,
 }
 
 /// Why the agenda is empty. `matched` is every issue the filters match,
@@ -551,9 +568,12 @@ fn nothing_to_do(
   let held_by_others = holds.filter(|c| me != Some(c.member)).map(|c| c.issue)
   let mine = ready.filter(|i| held_by_me.contains(i.id)).map(key)
   let claimed = ready.filter(|i| held_by_others.contains(i.id)).map(key)
-  let blocked = matched
-    .filter(|i| i.state().map_or(false, |s| s.is_open()) && !i.expand.team.archived && records.blockers_of(i, i.expand.blocked_by).any())
+  let live = matched.filter(|i| !i.expand.team.archived)
+  // Blocked counts todo only: unblocking a backlog issue would not offer it.
+  let blocked = live
+    .filter(|i| i.state() == Some(models.IssueState.Todo) && records.blockers_of(i, i.expand.blocked_by).any())
     .map(key)
+  let backlog = live.filter(|i| i.state() == Some(models.IssueState.Backlog)).map(key)
   let reason = if !unclaimed.is_empty() {
     Idle.AllAssigned(unclaimed.map(|i| Assigned { key: key(i), to: i.expand.assignee.name }))
   } else if !claimed.is_empty() {
@@ -563,7 +583,7 @@ fn nothing_to_do(
   } else {
     Idle.Empty
   }
-  NothingToDo { reason, mine }
+  NothingToDo { reason, mine, backlog }
 }
 
 /// The one wording of an empty agenda.
@@ -588,8 +608,15 @@ fn nothing_to_do_message(idle: NothingToDo) -> string {
       f"no {other}ready issues; {n} {are} blocked ({first_three(keys)}): 'lll issue list --blocked' shows what they wait on"
     },
   }
-  if idle.mine.is_empty() { return why }
-  f"{why}; you hold claims on {strings.Join(idle.mine, ", ")}: close them, or 'lll issue release KEY' to offer them"
+  let n = idle.backlog.length()
+  let parked = if n == 0 {
+    why
+  } else {
+    let are = if n == 1 { "issue is" } else { "issues are" }
+    f"{why}; {n} backlog {are} not offered ({first_three(idle.backlog)}); move one to todo to make it available: 'lll issue update KEY --state todo'"
+  }
+  if idle.mine.is_empty() { return parked }
+  f"{parked}; you hold claims on {strings.Join(idle.mine, ", ")}: close them, or 'lll issue release KEY' to offer them"
 }
 
 /// Up to three names, then "..." for the rest.

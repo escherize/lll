@@ -89,6 +89,13 @@ lll issue next                              # or: the one ready, unclaimed issue
 lll issue view KEY --raw                    # read it FULLY, including comments
 ```
 
+`lll issue next` offers todo issues only. Backlog means "not yet": a person
+parks work there so agents leave it alone, and `issue next`, `issue list
+--ready` and `watch --ready` never offer it. When only backlog is left,
+`issue next` exits 5 and its stderr counts the backlog issues it skipped. Do
+not move a backlog issue to todo yourself to make work for the loop; that
+choice belongs to whoever parked it.
+
 `lll issue next --claim` picks and claims in one step. Use it only when you
 will apply the filter above to whatever it hands you, and release the issue
 with a comment if it fails. When nothing unclaimed is left it hands back a

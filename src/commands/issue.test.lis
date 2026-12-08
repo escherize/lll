@@ -623,7 +623,8 @@ fn readiness_counts_visible_open_blockers_and_ignores_finished_ones() {
   let cancelled = blocked("c", "cancelled", [])
   let open = blocked("o", "in-progress", [])
   assert records.is_ready(blocked("a", "todo", ["d", "c"]), [done, cancelled])
-  assert records.is_ready(blocked("a", "backlog", []), [])
+  // Backlog is "not yet" (LLL-929): never ready, blockers or no.
+  assert !records.is_ready(blocked("a", "backlog", []), [])
   let stuck = blocked("a", "todo", ["d", "o"])
   assert !records.is_ready(stuck, [done, open])
   assert records.blockers_of(stuck, [done, open]).open.length() == 1
@@ -668,7 +669,7 @@ fn assigned(number: int, to: string) -> models.Issue {
 }
 
 fn idle(reason: Idle) -> string {
-  nothing_to_do_message(NothingToDo { reason, mine: [] })
+  nothing_to_do_message(NothingToDo { reason, mine: [], backlog: [] })
 }
 
 /// The 1.0 fleet: four agents read "the agenda is empty" while every ready
@@ -728,6 +729,49 @@ fn an_empty_agenda_names_its_reason() {
   assert nothing_to_do_message(blocked_and_mine) == "no other ready issues; 1 open issue matches but is blocked (ENG-4): 'lll issue list --blocked' shows what they wait on; you hold claims on ENG-1: close them, or 'lll issue release KEY' to offer them"
   // A finished or in-progress issue is no reason at all.
   assert idle(nothing_to_do([blocker, agenda_issue("d", 5, "done")], [], [], [], me).reason) == idle(Idle.Empty)
+}
+
+/// LLL-929: backlog means "not yet". A backlog issue that would rank first
+/// on every count (urgent, oldest, unblocks two) is skipped; the todo issue
+/// is offered, and watch --ready agrees.
+#[test]
+fn issue_next_skips_a_backlog_issue_that_would_rank_first() {
+  let mut parked = agenda_item("parked", "", 1, "2026-01-01 00:00:00.000Z")
+  parked.state_wire = "backlog"
+  let mut chosen = agenda_item("chosen", "", 4, "2026-06-01 00:00:00.000Z")
+  chosen.state_wire = "todo"
+  let unblocks = agenda_unblocks([("parked", 2, 2)])
+  // Without the state rule, parked leads.
+  assert rank_agenda([chosen, parked], unblocks)[0].id == "parked"
+  let offered = ready_agenda([parked, chosen], unblocks)
+  assert offered.map(|i| i.id).equals([models.IssueId("chosen")])
+  let keys = ready_keys([parked, chosen])
+  assert !keys.contains("parked")
+  assert keys.contains("chosen")
+}
+
+/// LLL-929: with only backlog left, the exit-5 message counts the backlog
+/// issues it skipped and says how to offer one.
+#[test]
+fn an_agenda_of_only_backlog_counts_what_it_skipped() {
+  let me = Some(models.MemberId("me"))
+  let one = agenda_issue("i1", 1, "backlog")
+  let two = agenda_issue("i2", 2, "backlog")
+  let msg = nothing_to_do_message(nothing_to_do([one, two], [], [], [], me))
+  assert msg.starts_with("no unclaimed ready issues: the agenda is empty")
+  assert msg.contains("2 backlog issues are not offered (ENG-1, ENG-2); move one to todo to make it available: 'lll issue update KEY --state todo'")
+  let single = nothing_to_do_message(nothing_to_do([one], [], [], [], me))
+  assert single.contains("1 backlog issue is not offered (ENG-1)")
+  // A blocked backlog issue is counted as backlog, not as blocked work.
+  let blocker = agenda_issue("b", 3, "in-progress")
+  let mut waiting = agenda_issue("w", 4, "backlog")
+  waiting.blocked_by = [models.IssueId("b")]
+  waiting.expand.blocked_by = [blocker]
+  let parked = nothing_to_do_message(nothing_to_do([blocker, waiting], [], [], [], me))
+  assert parked.starts_with("no unclaimed ready issues: the agenda is empty")
+  assert parked.contains("1 backlog issue is not offered (ENG-4)")
+  // No backlog, no backlog sentence.
+  assert !idle(Idle.Empty).contains("backlog")
 }
 
 /// `issue next --help` states the output contract; --ready is accepted but
@@ -792,7 +836,7 @@ fn a_retry_command_swaps_in_the_current_stamp() {
 #[test]
 fn an_empty_agenda_names_my_own_held_claims() {
   assert idle(Idle.Empty) == "no unclaimed ready issues: the agenda is empty; 'lll issue list --ready' shows what is claimed, 'lll issue create' makes new work"
-  assert nothing_to_do_message(NothingToDo { reason: Idle.Empty, mine: ["FLEET-8", "FLEET-9"] }).contains("; you hold claims on FLEET-8, FLEET-9")
+  assert nothing_to_do_message(NothingToDo { reason: Idle.Empty, mine: ["FLEET-8", "FLEET-9"], backlog: [] }).contains("; you hold claims on FLEET-8, FLEET-9")
 }
 
 

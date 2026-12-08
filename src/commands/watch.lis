@@ -198,8 +198,9 @@ At startup the same refusal is the command's error. A token that is revoked
 or expires while the stream is up makes the server close the stream within 30
 seconds, and the reconnect's check reports it.
 
-With --ready, the stream shows only the ready agenda: open issues
-(todo or backlog) whose blockers are all done or cancelled. The agenda is
+With --ready, the stream shows only the ready agenda: todo issues whose
+blockers are all done or cancelled. Backlog issues are never on it; moving
+one to todo makes it ready. The agenda is
 live-only: it does not read the log, its events carry no cursor, and a
 reconnect does not replay what changed while disconnected. Readiness is
 computed client-side against a snapshot of the team's issues taken at startup

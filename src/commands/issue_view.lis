@@ -336,7 +336,12 @@ fn blocked_by_text(full: models.Issue) -> string {
   let blockers = records.blockers_of(full, full.expand.blocked_by)
   let open = blockers.open.length()
   // is_ready's archived rule (LLL-679): an archived team's issue is not ready.
-  let done = if full.expand.team.archived { "; all done, but the team is archived" } else { "; all done, ready" }
+  // Backlog is never ready (LLL-929): it is offered once moved to todo.
+  let done = if full.expand.team.archived {
+    "; all done, but the team is archived"
+  } else if full.state() == Some(models.IssueState.Backlog) {
+    "; all done, but it is in backlog"
+  } else { "; all done, ready" }
   let mut tail = if open == 0 { done } else { f"; {open} open, not ready" }
   if blockers.hidden > 0 {
     let counted = if open == 0 { "" } else { f"{open} open, " }

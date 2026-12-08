@@ -126,6 +126,7 @@ The commands an agent reaches for most. Each has
 ```sh
 lll issue next --claim             # take the next ready, unclaimed issue (prints its key);
                                    # with none left, resumes your own held one (same --agent)
+                                   # ready means todo: backlog is "not yet" and never offered
 lll search "claim expiry"          # issues, comments and docs, ranked
 lll finding near src/api           # traps already recorded for these paths
 
