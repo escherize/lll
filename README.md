@@ -132,7 +132,7 @@ starting point for your own process.
 
 - [lll](https://github.com/escherize/lll): tracked on its own board (team
   `LLL`). Its agents claim, review and close work there.
-- [Three Corners](https://escherize.netlify.app/triangle): a browser game.
+- <img src="docs/three-corners.svg" height="32" alt="Three Corners logo"> [Three Corners](https://escherize.netlify.app/triangle): a browser game.
 
 ## License
 
