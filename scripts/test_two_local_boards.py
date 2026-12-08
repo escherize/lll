@@ -110,7 +110,7 @@ with tempfile.TemporaryDirectory(prefix='lll-two-boards-') as directory:
                 # Reopened with the home login VIS's board issued: it is not
                 # used here, and the boot says why instead of "not valid".
                 assert 'is not valid' not in out, out
-                assert 'superuser' not in out or 'not using the token' in out, out
+                assert 'superuser' not in out or 'saved for another board' in out, out
             else:
                 # 'member invite' from a directory with no .lll.toml prints
                 # the board url, which the board check proves fronts the API

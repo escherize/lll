@@ -372,7 +372,11 @@ impl Client {
   pub fn check_board(self) -> Result<(), CliError> {
     let refusal = self.session.BoardCheck(|| {
       let (refusal, final) = self.board_refusal()
-      if let Ok(url) = self.url() { gopb.SetBoardVerdict(url, refusal) }
+      // Only a final answer is recorded: a server that did not answer yet
+      // (one this process is about to start, say) is asked again.
+      if final {
+        if let Ok(url) = self.url() { gopb.SetBoardVerdict(url, refusal) }
+      }
       (refusal, final)
     })
     if refusal != "" { return Err(fail(ErrorKind.Refused, refusal)) }
@@ -381,31 +385,43 @@ impl Client {
 
   /// The board check for `base`, another local address this client sends
   /// `tok` to (LLL-925): `lll up`'s own API, or the board's web url, which
-  /// fronts the same server. It must report the board `tok` was saved for,
-  /// or, for a token other than the client's own that no file records, the
-  /// board the client's url reports. With neither known it goes ahead, as
-  /// check_board does for a login with no board recorded. The answer is recorded for `base`.
+  /// fronts the same server. It must report the board `.lll.toml` records
+  /// beside that url, and the board `tok` was saved for; for a token other
+  /// than the client's own that no file records, the board the client's url
+  /// reports. With none known it goes ahead, as check_board does for a login
+  /// with no board recorded. The answer is recorded for `base`, but a
+  /// refusal already recorded there is never replaced by a pass.
   pub fn check_base(self, base: string, tok: string) -> Result<(), CliError> {
-    if tok == "" || !config.is_loopback(base) { return Ok(()) }
+    if !config.is_loopback(base) { return Ok(()) }
+    // A refusal already recorded for `base` stands: this check never turns
+    // it into a pass.
+    let (recorded, checked) = gopb.BoardVerdict(base)
+    if checked && recorded != "" { return Err(fail(ErrorKind.Refused, recorded)) }
     let Ok((cfg, _)) = self.settings.traced() else { return Ok(()) }
-    let mut want = self.settings.board_of_login(cfg.url, tok)
-    let mut named = "the saved login"
+    // What `base` must be: the board recorded beside the url when `base` is
+    // that url (.lll.toml's), then the board `tok` was saved for.
+    let mut wants: Slice<(string, string)> = []
+    if config.same_url(cfg.url, base) {
+      if let Some(recorded) = self.settings.dir_board() { wants = wants.append(recorded) }
+    }
+    let login = self.settings.board_of_login(cfg.url, tok)
+    if login != "" { wants = wants.append((login, "the saved login")) }
     // A token no file records (the superuser's, for an invite) was issued
     // by the server at the client's url, checked first.
-    if want == "" && tok != self.token() && config.is_loopback(cfg.url) && !config.same_url(cfg.url, base) {
+    if wants.is_empty() && tok != "" && tok != self.token() && config.is_loopback(cfg.url) && !config.same_url(cfg.url, base) {
       self.check_board()?
-      want = gopb.ServerBoard(cfg.url)
-      named = cfg.url
+      let issuer = gopb.ServerBoard(cfg.url)
+      if issuer != "" { wants = wants.append((issuer, cfg.url)) }
     }
-    let server = gopb.ProbeBoard(base).unwrap_or("")
-    let refusal = if want == "" {
-      ""
-    } else if server == "" {
-      unidentified_board(base, want, named)
-    } else if server != want {
-      wrong_board(base, server, want, named, cfg.team)
-    } else {
-      ""
+    let server = if wants.is_empty() { "" } else { gopb.ProbeBoard(base).unwrap_or("") }
+    let mut refusal = ""
+    for (want, named) in wants {
+      if refusal != "" { break }
+      if server == "" {
+        refusal = unidentified_board(base, want, named)
+      } else if server != want {
+        refusal = wrong_board(base, server, want, named, cfg.team)
+      }
     }
     gopb.SetBoardVerdict(base, refusal)
     if refusal != "" { return Err(fail(ErrorKind.Refused, refusal)) }

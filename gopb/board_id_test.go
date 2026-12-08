@@ -41,3 +41,52 @@ func TestServerBoardReadsTheHeader(t *testing.T) {
 		t.Fatalf("an older server reports no board, got %q", got)
 	}
 }
+
+// ProbeBoard tells "answered without an id" (an older server) apart from
+// "did not answer" (LLL-925): only the first is a final answer.
+func TestProbeBoardSaysWhetherTheServerAnswered(t *testing.T) {
+	marked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(BoardHeader, "b-one")
+	}))
+	defer marked.Close()
+	if board, answered := ProbeBoard(marked.URL); board != "b-one" || !answered {
+		t.Fatalf("marked server: %q %v", board, answered)
+	}
+	old := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer old.Close()
+	if board, answered := ProbeBoard(old.URL); board != "" || !answered {
+		t.Fatalf("server with no id: %q %v", board, answered)
+	}
+	gone := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	url := gone.URL
+	gone.Close()
+	if board, answered := ProbeBoard(url); board != "" || answered {
+		t.Fatalf("closed server: %q %v", board, answered)
+	}
+}
+
+// BoardCheck keeps only a final answer: a refusal for a server that did not
+// answer is asked again on the next request, so a long-lived process
+// recovers; a final answer is kept and the check does not run again.
+func TestBoardCheckKeepsOnlyAFinalAnswer(t *testing.T) {
+	s := NewSession("")
+	calls := 0
+	answers := []struct {
+		refusal string
+		final   bool
+	}{{"no answer", false}, {"", true}, {"wrong board", true}}
+	check := func() (string, bool) {
+		a := answers[calls]
+		calls++
+		return a.refusal, a.final
+	}
+	if got := s.BoardCheck(check); got != "no answer" {
+		t.Fatalf("first: %q", got)
+	}
+	if got := s.BoardCheck(check); got != "" {
+		t.Fatalf("second, after a non-final answer: %q", got)
+	}
+	if got := s.BoardCheck(check); got != "" || calls != 2 {
+		t.Fatalf("third: %q after %d checks; a final answer must be kept", got, calls)
+	}
+}
