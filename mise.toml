@@ -185,6 +185,7 @@ python3 -m unittest discover -s scripts -p 'test_verify.py'
 python3 -m unittest discover -s scripts -p 'test_tool_pins.py'
 python3 -m unittest discover -s scripts -p 'test_disk_preflight.py'
 python3 -m unittest discover -s scripts -p 'test_changelog.py'
+python3 -m unittest discover -s scripts -p 'test_claude_hooks.py'
 python3 scripts/check_assets.py
 """
 

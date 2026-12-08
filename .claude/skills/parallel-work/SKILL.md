@@ -42,6 +42,14 @@ git rev-list --left-right --count main...origin/main   # left = local-only
 
 ## What a worktree does NOT isolate
 
+Hooks in `.claude/settings.json` enforce the rules below for Claude Code
+sessions: `.claude/hooks/bash_guard.py` refuses `git stash`, force-pushes,
+pushes to `main`, `pkill` of lll, `go clean -cache`, `gh pr merge
+--delete-branch` and path-less `lis format`; `.claude/hooks/edit_guard.py`
+refuses edits in the primary checkout, outside your worktree, under
+`.private/`, and under `target/` other than `target/verify/`. Other agents
+(Codex, pi) do not run them, so the rules still apply as written.
+
 - **The stash stack is shared.** Every worktree and every session pops the same
   stack. Never `git stash`. To set work aside, make a WIP commit on your own
   branch. If you truly must stash, `git stash push -u -m "<unique-tag>"`, record
