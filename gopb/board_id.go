@@ -48,13 +48,20 @@ func boardID(dataDir string) (string, error) {
 // It sends no credential. The header is read from any status and any
 // responder: this tells honest boards apart, it does not authenticate one.
 func ServerBoard(base string) string {
+	board, _ := ProbeBoard(base)
+	return board
+}
+
+// ProbeBoard is ServerBoard, and whether the server answered at all: a
+// server that sends no id is a fact, one that did not answer may next time.
+func ProbeBoard(base string) (string, bool) {
 	client := http.Client{Timeout: 2 * time.Second}
 	resp, err := client.Get(strings.TrimRight(base, "/") + "/api/health")
 	if err != nil {
-		return ""
+		return "", false
 	}
 	resp.Body.Close()
-	return resp.Header.Get(BoardHeader)
+	return resp.Header.Get(BoardHeader), true
 }
 
 // boardVerdicts is this process's answer, per base url, to "may a token go

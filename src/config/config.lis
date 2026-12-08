@@ -946,8 +946,13 @@ pub fn set_key(path: string, key: string, value: string, private: bool) -> Resul
     out += line + "\n"
   }
   if private { return write_private(path, out) }
-  // Replaced, not truncated in place (LLL-925): a board id is learned on an
-  // ordinary command, so another process may be reading .lll.toml now.
+  write_keeping_mode(path, out)
+}
+
+/// Replace `path` with `out` by temp file and rename, keeping its mode (0644
+/// for a new file). Not truncated in place (LLL-925): a board id is learned
+/// on an ordinary command, so another process may be reading .lll.toml now.
+pub fn write_keeping_mode(path: string, out: string) -> Result<(), string> {
   let mode = match os.Stat(path) {
     Ok(info) => info.Mode().Perm(),
     Err(_) => 0o644 as os.FileMode,

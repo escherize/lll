@@ -106,6 +106,22 @@ with tempfile.TemporaryDirectory(prefix='lll-two-boards-') as directory:
             proc, out = boot(first)
             procs.append(proc)
             assert 'WARNING' not in out, out
+            if order == ('APR', 'VIS'):
+                # Reopened with the home login VIS's board issued: it is not
+                # used here, and the boot says why instead of "not valid".
+                assert 'is not valid' not in out, out
+                assert 'superuser' not in out or 'not using the token' in out, out
+            else:
+                # 'member invite' from a directory with no .lll.toml prints
+                # the board url, which the board check proves fronts the API
+                # (review 2, item 2).
+                web = re.search(r'board  (http\S+)', out).group(1).rstrip('/')
+                plain0 = root / 'plain0'
+                plain0.mkdir(exist_ok=True)
+                r = subprocess.run([binary, *confirm_admin(('member', 'invite', 'bob', '--email', 'bob@example.invalid'))],
+                                   cwd=plain0, env=env, text=True, capture_output=True, timeout=30)
+                assert r.returncode == 0, r.stdout + r.stderr
+                assert f'lll login --url {web} ' in r.stdout, (web, r.stdout, r.stderr)
             proc, out = boot(second)
             procs.append(proc)
             # The second board moved, said so, and rewrote its own .lll.toml.
@@ -163,6 +179,17 @@ with tempfile.TemporaryDirectory(prefix='lll-two-boards-') as directory:
         finally:
             for proc in procs:
                 stop(proc)
+
+    # Review 2, item 1: one board, stopped and reopened, keeps the CLI's
+    # token. Its own API passes the board check, so there is no superuser boot.
+    env.update(LLL_CONFIG_HOME=str(root / 'config-solo'))
+    dirs['SOLO'] = root / 'solo'
+    dirs['SOLO'].mkdir()
+    proc, out = boot('SOLO')
+    stop(proc)
+    proc, out = boot('SOLO')
+    stop(proc)
+    assert 'auth ' not in out and 'cli    unchanged' in out, out
 
     # A board that did not issue a login never receives it, by any path. A
     # fresh config, so nothing above (the home login) changes the answer.

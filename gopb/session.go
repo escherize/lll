@@ -22,7 +22,8 @@ type sessionState struct {
 	token        string
 	probed       string
 	subscription string
-	boardOnce    sync.Once
+	boardMu      sync.Mutex
+	boardDone    bool
 	boardRefusal string
 }
 
@@ -79,11 +80,22 @@ func (h Session) LockProbe() { h.s.probeMu.Lock() }
 // UnlockProbe releases LockProbe.
 func (h Session) UnlockProbe() { h.s.probeMu.Unlock() }
 
-// BoardCheck runs check once per session and returns its answer every
-// time: "" when requests may go ahead, else the refusal (LLL-925). Requests
-// that arrive while it runs wait for it, so none sends a token before the
-// board that answers is known, and a refusal a caller ignored still stands.
-func (h Session) BoardCheck(check func() string) string {
-	h.s.boardOnce.Do(func() { h.s.boardRefusal = check() })
-	return h.s.boardRefusal
+// BoardCheck runs check until it gives a final answer and returns that
+// answer every time after: "" when requests may go ahead, else the refusal
+// (LLL-925). Requests that arrive while it runs wait for it, so none sends a
+// token before the board that answers is known, and a refusal a caller
+// ignored still stands. An answer check marks not final (a server that did
+// not answer in time) is returned but not kept: the next request asks again,
+// so a long-lived process is not refused for good by one slow moment.
+func (h Session) BoardCheck(check func() (string, bool)) string {
+	h.s.boardMu.Lock()
+	defer h.s.boardMu.Unlock()
+	if h.s.boardDone {
+		return h.s.boardRefusal
+	}
+	refusal, final := check()
+	if final {
+		h.s.boardDone, h.s.boardRefusal = true, refusal
+	}
+	return refusal
 }

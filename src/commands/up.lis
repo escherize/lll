@@ -315,7 +315,16 @@ check what is configured with 'lll config list'"),
   // LLL-726: a named board's API is its own, so a token saved for another
   // url (the home config's hosted login) is not tried against it either.
   let foreign = share_bind != "" || (named.is_some() && !config.same_url(cfg.url, db_url))
-  let mut using_token = !foreign && cfg.token != "" && pb.token_usable(db_url, cfg.token)
+  // LLL-925: a token for another board is not tried here, and says why.
+  let (usable, other_board) = if foreign || cfg.token == "" {
+    (false, None)
+  } else {
+    match ctx.token_usable(db_url, cfg.token) {
+      Ok(ok) => (ok, None),
+      Err(e) => (false, Some(e.message)),
+    }
+  }
+  let mut using_token = usable
   // The in-process board (and its PB client) must talk to the db we chose.
   let mut ctx = ctx.with_url(db_url)
   if !using_token {
@@ -325,6 +334,10 @@ check what is configured with 'lll config list'"),
         if cfg.token != "" && foreign {
           fmt.Println(
             "auth   ignoring the inherited token for this new local board",
+          )
+        } else if let Some(why) = other_board {
+          fmt.Println(
+            f"auth   not using the token from {config.origin(src.token)}: {why}\nauth   booting on the superuser credentials instead; the cli line below says what the CLI does",
           )
         } else if cfg.token != "" {
           fmt.Println(
@@ -337,7 +350,7 @@ check what is configured with 'lll config list'"),
         )
       },
       Err(e) => {
-        if cfg.token == "" || foreign {
+        if cfg.token == "" || foreign || other_board.is_some() {
           return Err(
             e.with_message(f"could not authenticate as the server administrator at {db_url}: {e.message}
 collection rules now refuse unauthenticated requests, so the boot cannot even

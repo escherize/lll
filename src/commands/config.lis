@@ -143,10 +143,7 @@ fn drop_key_in(path: string, key: string, private: bool) -> Result<(), pb.CliErr
   let out = strings.Join(lines, "\n")
   if out == data as string { return Ok(()) }
   if private { return write_home_config(path, out) }
-  if let Err(e) = os.WriteFile(path, out.bytes(), 0o644) {
-    return Err(pb.failed(f"writing {path}: {e}"))
-  }
-  Ok(())
+  config.write_keeping_mode(path, out).map_err(pb.failed)
 }
 
 /// Set a machine-level key in ~/.config/lll/lll.toml, creating the directory

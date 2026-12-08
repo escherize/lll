@@ -75,7 +75,8 @@ credential) and checks it against the id it recorded:
 - A saved login records the board that issued it: `board` in the home
   config, and a `"url#board"` key in `logins.toml`.
 
-A different id, or no id from a server where one is recorded, is refused
+A different id, or no id from a server where one is recorded (including a
+server that does not answer `/api/health` within 2 seconds), is refused
 with exit 4 before any token is sent. The message names both boards and the
 file to fix. A file or login with no id recorded learns the id the first
 time it is used, after the login is accepted. If `lll up` or `lll new` finds
