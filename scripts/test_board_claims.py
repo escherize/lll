@@ -6,9 +6,8 @@ import json
 import os
 from pathlib import Path
 import queue
-import shutil
 import subprocess
-from browser_session import new_session, open_session, require_result
+from browser_session import new_session, open_session, require_result, require_browser
 import sys
 import threading
 import urllib.error
@@ -143,7 +142,7 @@ assert note['body'] == actor + " force-released Board claim holder's claim.\n\nR
 assert note.get('author_kind', '') == '', note
 print('Board claims: the Release button refuses another member\'s claim without a reason and forces it with one; the comment names the board member (' + actor + ') and the reason')
 
-if shutil.which('playwright-cli'):
+if require_browser('board claims browser check'):
     session = new_session()
     try:
         open_session(session, board + '/?board_token=' + os.environ['LLL_TEST_BOARD_TOKEN'])

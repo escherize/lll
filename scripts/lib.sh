@@ -147,6 +147,21 @@ assert_not_contains() { # haystack needle label
 $1" || true
 }
 
+# Gate a browser section on playwright-cli (LLL-945). A missing tool used to
+# print "skipped" to stderr and let the suite exit 0, so a gate without it
+# said green after skipping every realtime DOM check. Missing now fails;
+# LLL_SKIP_BROWSER=1 is the deliberate skip, it prints SKIPPED and returns 1,
+# and `mise run gate` refuses to run with it. browser_session.require_browser
+# is the Python twin.
+have_browser() { # section -> 0 when playwright-cli can run it
+  command -v playwright-cli >/dev/null 2>&1 && return 0
+  if [ "${LLL_SKIP_BROWSER:-}" = 1 ]; then
+    echo "SKIPPED: $1 (LLL_SKIP_BROWSER=1 and playwright-cli not found); this run proves nothing about the browser" >&2
+    return 1
+  fi
+  fail "$1: playwright-cli not found. Install it (mise install), or set LLL_SKIP_BROWSER=1 to skip browser checks knowingly; the gate refuses that."
+}
+
 # --- TASK-181: every collection rule is authenticated-only now --------------
 # PocketBase answers nothing useful to a tokenless request, so every suite
 # drives the server with a member token. pb_superuser_token is the admin API

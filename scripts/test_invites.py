@@ -462,9 +462,8 @@ with tempfile.TemporaryDirectory(prefix='lll-invites-') as directory:
             proxy.shutdown()
             proxy.server_close()
             thread.join(timeout=5)
-        import shutil
-        if shutil.which('playwright-cli'):
-            from browser_session import new_session, open_session, require_result
+        from browser_session import new_session, open_session, require_result, require_browser
+        if require_browser('invites browser check'):
             evidence = Path(os.environ.get('LLL_INVITE_EVIDENCE', str(root / 'browser-evidence')))
             evidence.mkdir(parents=True, exist_ok=True)
             path = invite('--team', 'ALPHA')

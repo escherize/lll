@@ -1,9 +1,33 @@
 """Launch an owned browser session and retain actionable, redacted failures."""
 import json
 import os
+import shutil
 import subprocess
+import sys
 import urllib.parse
 import uuid
+
+
+SKIP_ENV = 'LLL_SKIP_BROWSER'
+
+
+def require_browser(section):
+    """True when playwright-cli can drive `section` (LLL-945).
+
+    A missing playwright-cli used to skip the browser half of a test quietly,
+    and a gate without it said green after skipping every realtime DOM
+    check. Missing now fails. LLL_SKIP_BROWSER=1 is the deliberate skip: it
+    returns False after a SKIPPED line on stderr, and `mise run gate` refuses
+    to run with it set.
+    """
+    if shutil.which('playwright-cli'):
+        return True
+    if os.environ.get(SKIP_ENV) == '1':
+        print(f'SKIPPED: {section} ({SKIP_ENV}=1 and playwright-cli not found); '
+              'this run proves nothing about the browser', file=sys.stderr)
+        return False
+    raise AssertionError(f'{section}: playwright-cli not found. Install it (mise install), '
+                         f'or set {SKIP_ENV}=1 to skip browser checks knowingly; the gate refuses that.')
 
 
 def new_session():

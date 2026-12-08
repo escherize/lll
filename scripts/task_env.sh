@@ -5,12 +5,13 @@
 #    LLL_TOKEN, LLL_AGENT and LLL_CONFIG_HOME; env outranks every config file,
 #    so one leaked value steers an assertion (LLL-885: LLL_AGENT changed the
 #    comment byline the e2e suite checks). Clear every LLL_* rather than a
-#    list, which is how LLL_AGENT got past the old one. Kept: the two harness
-#    knobs that name a directory and are not lll settings.
+#    list, which is how LLL_AGENT got past the old one. Kept: the harness
+#    knobs that are not lll settings (two name a directory; LLL_SKIP_BROWSER
+#    is the deliberate browser skip, LLL-945).
 #    XDG_CONFIG_HOME goes too: config.lis reads it before HOME (LLL-619).
 for _lll_var in $(env | sed -n 's/^\(LLL_[A-Za-z0-9_]*\)=.*/\1/p'); do
   case "$_lll_var" in
-    LLL_DEMO_DIR | LLL_INVITE_EVIDENCE) ;;
+    LLL_DEMO_DIR | LLL_INVITE_EVIDENCE | LLL_SKIP_BROWSER) ;;
     *) unset "$_lll_var" ;;
   esac
 done

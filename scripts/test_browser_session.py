@@ -1,9 +1,11 @@
+import io
 import os
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
-from browser_session import diagnostic, new_session, open_session, require_result
+from browser_session import diagnostic, new_session, open_session, require_browser, require_result
 
 
 class BrowserSessionTests(unittest.TestCase):
@@ -69,3 +71,50 @@ class BrowserSessionTests(unittest.TestCase):
         result = diagnostic('start' + 'x' * 20000 + 'end', 'http://localhost/', [])
         self.assertTrue(result.startswith('start') and result.endswith('end'))
         self.assertLess(len(result), 12100)
+
+
+class RequireBrowserTests(unittest.TestCase):
+    """LLL-945: a missing playwright-cli fails unless the skip is deliberate."""
+
+    lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lib.sh')
+
+    def without_tool(self, **extra):
+        env = {k: v for k, v in os.environ.items() if k != 'LLL_SKIP_BROWSER'}
+        # A PATH with bash and the coreutils but no playwright-cli.
+        env['PATH'] = '/usr/bin:/bin'
+        env.update(extra)
+        return env
+
+    def test_python_missing_tool_fails(self):
+        with patch.dict(os.environ, self.without_tool(), clear=True), self.assertRaises(AssertionError) as caught:
+            require_browser('probe section')
+        self.assertIn('probe section: playwright-cli not found', str(caught.exception))
+        self.assertIn('LLL_SKIP_BROWSER=1', str(caught.exception))
+
+    def test_python_deliberate_skip_says_skipped(self):
+        with patch.dict(os.environ, self.without_tool(LLL_SKIP_BROWSER='1'), clear=True), \
+                patch('sys.stderr', new_callable=io.StringIO) as err:
+            self.assertFalse(require_browser('probe section'))
+        self.assertIn('SKIPPED: probe section', err.getvalue())
+
+    def test_python_present_tool_runs(self):
+        with patch('shutil.which', return_value='/bin/playwright-cli'):
+            self.assertTrue(require_browser('probe section'))
+
+    def shell(self, env):
+        with tempfile.TemporaryDirectory() as data:
+            env = dict(env, DATA_DIR=data)
+            return subprocess.run(['/bin/bash', '-c',
+                                   'set -euo pipefail; source "$1"; if have_browser "probe section"; then echo RAN; else echo NOT-RAN; fi',
+                                   'probe', self.lib], env=env, capture_output=True, text=True, timeout=30)
+
+    def test_shell_missing_tool_fails(self):
+        result = self.shell(self.without_tool())
+        self.assertEqual(result.returncode, 1, result)
+        self.assertIn('probe section: playwright-cli not found', result.stderr)
+        self.assertNotIn('RAN', result.stdout)
+
+    def test_shell_deliberate_skip_says_skipped(self):
+        result = self.shell(self.without_tool(LLL_SKIP_BROWSER='1'))
+        self.assertEqual((result.returncode, result.stdout.strip()), (0, 'NOT-RAN'), result)
+        self.assertIn('SKIPPED: probe section', result.stderr)

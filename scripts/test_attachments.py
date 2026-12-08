@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
-from browser_session import new_session, open_session, require_result
+from browser_session import new_session, open_session, require_result, require_browser
 import sys
 import tempfile
 import urllib.error
@@ -139,8 +139,7 @@ print('Attachments: append/concurrency, protected byte-exact downloads, HTML dow
 print('Attachment browser fixture:', key)
 
 # Browser checks use the same database and fixture, with an isolated session.
-import shutil
-if shutil.which('playwright-cli'):
+if require_browser('attachments browser check'):
     session = new_session()
     Path('/tmp/lll-35-browser-upload.txt').write_text('Browser attachment fixture\n')
     try:
