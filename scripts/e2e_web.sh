@@ -1053,7 +1053,7 @@ curl -s -D - -o /dev/null -H "Cookie: lll_board=$BOARD_TOKEN; lll_view_ENG=done"
   | grep -qi "^set-cookie: lll_view_ENG=;" || fail "a ?project= URL did not clear the saved view"
 
 # --- browser-level: CLI create appears on an open board without reload ---
-if command -v playwright-cli >/dev/null 2>&1; then
+if have_browser "browser-level realtime, filter and /search checks"; then
   "$LIN" member create --confirm-admin -n "A very long member name that should fit inside the full create dialog on a mobile screen" >/dev/null
   "$LIN" project create -n "A very long project name that should fit inside the full create dialog on a mobile screen" >/dev/null
   # Read the page, and read it again until it says what we are waiting for.
@@ -1704,8 +1704,6 @@ $_out"
   playwright-cli -s="$BROWSER_SESSION" close >/dev/null 2>&1 || true
   echo "e2e_web: browser-level realtime check passed"
   echo "e2e_web: browser-level /search live-typing check passed"
-else
-  echo "e2e_web: playwright-cli not found — skipped browser-level check" >&2
 fi
 
 # --- issue descriptions render markdown, like comments (task-21) ---
@@ -2294,7 +2292,7 @@ for page in "/" "/issue/ENG-1" "/settings/identity" "/issues" "/search" "/projec
   assert_not_contains "$html" 'fill=%27%23f0883e%27' "$page's favicon is not the default orange"
 done
 
-if command -v playwright-cli >/dev/null 2>&1; then
+if have_browser "browser team-accent and docs-index checks"; then
   open_out=$(playwright-cli -s="$BROWSER_SESSION" open "$WEB/search?board_token=$BOARD_TOKEN" 2>&1) \
     || fail "playwright: open search for team accent verification: ${open_out//$BOARD_TOKEN/[redacted]}"
   accent_browser=$(pw_step "browser: team accent/favicon" run-code "async page => {

@@ -17,7 +17,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import socket
 import subprocess
 import sys
@@ -26,7 +25,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from board_startup import wait_for_endpoints
-from browser_session import new_session, open_session, require_result
+from browser_session import new_session, open_session, require_result, require_browser
 
 binary = str(Path(sys.argv[1]).resolve())
 source = Path(__file__).resolve().parent.parent / 'src' / 'serve'
@@ -177,8 +176,8 @@ with tempfile.TemporaryDirectory(prefix='lll-630-') as directory:
         # A real browser still submits the two forms served outside the gate:
         # the sign-in confirm page and an invite's name form. Under
         # Referrer-Policy no-referrer their POSTs carried Origin: null.
-        browser = 'skipped (no playwright-cli)'
-        if shutil.which('playwright-cli'):
+        browser = 'browser check skipped (LLL_SKIP_BROWSER=1)'
+        if require_browser('board origin browser check'):
             code, minted = call(api, '/api/lll/invites', {'teams': [alpha['id']], 'mode': 'ro'}, member_tok)
             assert code == 200, minted
             script = (Path(__file__).resolve().parent / 'browser_join_login.js').read_text()

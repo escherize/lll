@@ -9,10 +9,9 @@ import os
 from pathlib import Path
 import queue
 import re
-import shutil
 import socket
 import subprocess
-from browser_session import new_session, open_session, require_result
+from browser_session import new_session, open_session, require_result, require_browser
 import sys
 import tempfile
 import threading
@@ -208,7 +207,7 @@ with tempfile.TemporaryDirectory(prefix='lll-board-pages-') as directory:
         server.shutdown()
         server.server_close()
 
-if shutil.which('playwright-cli'):
+if require_browser('board pagination browser check'):
     session = new_session()
     try:
         open_session(session, board + '/?board_token=' + os.environ['LLL_TEST_BOARD_TOKEN'])

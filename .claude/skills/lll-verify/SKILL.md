@@ -82,10 +82,11 @@ Prefer a driver that already exists. [features/](features/README.md) maps each
 user-facing feature to the script that proves it.
 
 The whole web suite is part of the gate (`mise run e2e-web` runs it alone).
-Pass `--require-browser` (`mise run e2e-web -- --require-browser`) when the
-browser sections are your proof: without it they skip silently when
-`playwright-cli` is missing, and a suite that skipped the only section covering
-your change still exits 0.
+The browser sections fail when `playwright-cli` is missing (LLL-945).
+`LLL_SKIP_BROWSER=1` skips them deliberately and prints `SKIPPED:` for each
+one; `mise run gate` refuses to run with it set, so a skipped run is never a
+green gate. `--require-browser` checks for `playwright-cli` before the suite
+starts.
 
 Individual drivers are Playwright page functions under `scripts/browser_*.js`,
 run through `scripts/browser_session.py`, which owns the session and redacts

@@ -97,13 +97,12 @@ else
   skip_target "no board url (pass --web or export LLL_WEB_URL)"
 fi
 
-# 4. playwright-cli, because its absence makes browser sections SKIP rather
-#    than fail. A suite that skipped the only section covering your change
-#    still exits 0.
+# 4. playwright-cli, because without it every browser section fails (or,
+#    with LLL_SKIP_BROWSER=1, skips; LLL-945).
 if command -v playwright-cli >/dev/null 2>&1; then
   ok "playwright-cli present (browser sections will run)"
 else
-  bad "playwright-cli missing - browser drives will SKIP, not fail; use --require-browser to make that loud"
+  bad "playwright-cli missing - browser sections will FAIL (LLL_SKIP_BROWSER=1 skips them, and the gate refuses that)"
 fi
 
 if [ "$FAILED" -eq 0 ] && [ "$SKIPPED_TARGET" -ge 2 ]; then

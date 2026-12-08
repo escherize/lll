@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import queue
-import shutil
 import subprocess
 import sys
 import threading
@@ -13,7 +12,7 @@ import time
 import urllib.request
 import urllib.parse
 
-from browser_session import new_session, open_session, require_result
+from browser_session import new_session, open_session, require_result, require_browser
 
 binary, api, board = sys.argv[1:]
 assert all(urllib.parse.urlsplit(url).hostname == '127.0.0.1' for url in (api, board)), 'requires isolated loopback listeners'
@@ -102,7 +101,7 @@ finally:
     for stream in streams:
         stream.response.close()
 
-if shutil.which('playwright-cli'):
+if require_browser('issue tree stream browser check'):
     session = new_session()
     try:
         open_session(session, board + '/?board_token=' + os.environ['LLL_TEST_BOARD_TOKEN'])

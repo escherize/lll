@@ -266,7 +266,15 @@ hide = true
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
 depends = ["build", "test", "e2e"]
 dir = "{{config_root}}"
-run = "echo 'gate green'"
+# LLL-945: LLL_SKIP_BROWSER=1 lets e2e skip its browser checks; a gate that
+# skipped them is not green.
+run = """
+if [ "${LLL_SKIP_BROWSER:-}" = 1 ]; then
+  echo 'gate: LLL_SKIP_BROWSER=1 skipped the browser checks; refusing to call this green' >&2
+  exit 1
+fi
+echo 'gate green'
+"""
 
 # LLL-620: the automated half of a release (docs/release-checklist.md steps
 # 2-4), then the checklist itself. `mise run release-check CUT=<sha>`. Reads
