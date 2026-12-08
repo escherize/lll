@@ -20,7 +20,17 @@ gate ran five per push until LLL-814 and concurrent runs were cancelled
 unstarted.
 
 A job named `gate` passes only when every part, the macOS job and the
-deployment context pass.
+deployment context pass, with one exception: when GitHub assigns no hosted
+macOS runner, it cancels the macOS job after 15 minutes before any step runs.
+The `gate` job reads that job through the Actions API. If the job was
+cancelled with no runner and no steps, the gate passes and shows a warning.
+A macOS job that started and then failed or was cancelled still fails the
+gate (LLL-932). Between 2026-12-06 and 2026-12-08, 11 of 100 macOS attempts
+ended this way, 5 of them on main.
+
+A release still needs a passing macOS job. `mise run release-check` requires
+every job of the CUT commit's main run to succeed, so rerun the macOS job
+(`gh run rerun RUN --failed`) before you tag a commit where it was cancelled.
 
 The browser cache has an explicit job-local path so fixture HOME isolation
 does not hide it. `scripts/browser-ci.json` selects that browser. Missing browser tooling
@@ -41,7 +51,9 @@ and the other browser, draft, claim and attachment regressions. It needs
 no Lisette installation. A failure blocks deployment.
 
 Successful main pushes deploy that same source context to Fly, after the
-`gate` job and the container job both pass. PRs never
+`gate` job and the container job both pass. The deploy does not wait for a
+macOS rerun after a cancel for lack of a runner, because the Fly image is
+built on Linux. PRs never
 deploy. Main runs are serialized so a newer push cannot cancel a rollout.
 Fly rebuilds the verified context on its remote builder.
 
