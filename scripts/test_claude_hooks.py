@@ -160,6 +160,118 @@ class EditGuard(Repos):
         )
 
 
+class BashGuard(Repos):
+    def bash(self, command, cwd=None):
+        return run_hook(
+            "bash_guard.py",
+            {
+                "hook_event_name": "PreToolUse",
+                "tool_name": "Bash",
+                "cwd": str(cwd or self.mine),
+                "tool_input": {"command": command},
+            },
+        )
+
+    def assertRefused(self, command, cwd=None):
+        self.assertTrue(denied(self.bash(command, cwd)), f"not refused: {command!r}")
+
+    def assertAllowed(self, command, cwd=None):
+        self.assertIsNone(self.bash(command, cwd), f"refused: {command!r}")
+
+    def test_stash_is_refused(self):
+        for c in (
+            "git stash",
+            "git stash pop",
+            "git stash push -u -m tag",
+            "git -C /tmp/x stash",
+            "cd web && git stash",
+            "echo $(git stash)",
+            "bash -c 'git stash pop'",
+            "FOO=1 git stash",
+        ):
+            self.assertRefused(c)
+
+    def test_stash_read_only_is_allowed(self):
+        self.assertAllowed("git stash list --format='%H %gs'")
+        self.assertAllowed("git stash show -p stash@{0}")
+
+    def test_force_push_is_refused(self):
+        for c in (
+            "git push --force origin feat/mine",
+            "git push -f origin feat/mine",
+            "git push -uf origin feat/mine",
+            "git push --force-with-lease origin feat/mine",
+            "git push origin +feat/mine",
+            "git push --mirror origin",
+        ):
+            self.assertRefused(c)
+
+    def test_push_to_main_is_refused(self):
+        for c in (
+            "git push origin main",
+            "git push origin HEAD:main",
+            "git push origin feat/mine:refs/heads/main",
+            "git push origin --delete main",
+            "git push origin :main",
+            "git push --all origin",
+        ):
+            self.assertRefused(c)
+
+    def test_bare_push_on_main_is_refused(self):
+        self.assertRefused("git push", cwd=self.primary)
+        self.assertRefused("git push origin HEAD", cwd=self.primary)
+
+    def test_feature_branch_push_is_allowed(self):
+        for c in (
+            "git push",
+            "git push -u origin feat/mine",
+            "git push -u origin HEAD",
+            "git push origin feat/mine:feat/mine",
+            "git push origin --delete feat/old",
+        ):
+            self.assertAllowed(c)
+
+    def test_hq_worktree_workflow_is_allowed(self):
+        for c in (
+            "git worktree add .claude/worktrees/lll-1 -b feat/x origin/main",
+            "git worktree remove .claude/worktrees/lll-1",
+            "git worktree prune",
+            "git fetch origin && git rev-list --left-right --count main...origin/main",
+            "gh pr merge 12 --merge",
+        ):
+            self.assertAllowed(c, cwd=self.primary)
+
+    def test_pkill_lll_is_refused(self):
+        self.assertRefused('pkill -f "bin/lll up"')
+        self.assertRefused("killall lll")
+        self.assertAllowed("kill 12345")
+
+    def test_go_clean_cache_is_refused(self):
+        self.assertRefused("go clean -cache")
+        self.assertRefused("go -C gopb clean -modcache")
+        self.assertAllowed("go clean -testcache")
+        self.assertAllowed("go -C gopb test ./...")
+
+    def test_gh_merge_delete_branch_is_refused(self):
+        self.assertRefused("gh pr merge 12 --merge --delete-branch")
+        self.assertRefused("gh pr merge 12 -d")
+
+    def test_pathless_lis_format_is_refused(self):
+        self.assertRefused("lis format")
+        self.assertRefused("lis format --check")
+        self.assertAllowed("lis format src/commands/issue.lis")
+        self.assertAllowed("lis format src/a.lis --check")
+
+    def test_mentions_in_data_are_allowed(self):
+        for c in (
+            'git commit -m "Refuse git stash and git push --force"',
+            "grep -rn 'git stash' .claude/skills",
+            "echo 'never pkill -f bin/lll up'",
+            "git commit -F - <<'EOF'\nNever git stash.\ngit push origin main\nEOF\n",
+        ):
+            self.assertAllowed(c)
+
+
 class SessionFreshness(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -228,7 +340,7 @@ class Settings(unittest.TestCase):
     def test_settings_wire_each_hook(self):
         settings = json.loads((REPO / ".claude" / "settings.json").read_text())
         commands = json.dumps(settings["hooks"])
-        for name in ("session_freshness.py", "edit_guard.py"):
+        for name in ("session_freshness.py", "edit_guard.py", "bash_guard.py"):
             self.assertIn(name, commands)
             self.assertTrue((HOOKS / name).is_file())
 
