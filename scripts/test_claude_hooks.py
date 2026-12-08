@@ -91,6 +91,75 @@ class Repos(unittest.TestCase):
         self.outside.mkdir()
 
 
+class EditGuard(Repos):
+    def edit(self, cwd, path, tool="Edit", **env):
+        key = "notebook_path" if tool == "NotebookEdit" else "file_path"
+        return run_hook(
+            "edit_guard.py",
+            {
+                "hook_event_name": "PreToolUse",
+                "tool_name": tool,
+                "cwd": str(cwd),
+                "tool_input": {key: str(path)},
+            },
+            **env,
+        )
+
+    def test_edit_in_own_worktree_is_allowed(self):
+        self.assertIsNone(self.edit(self.mine, self.mine / "src" / "main.lis"))
+        self.assertIsNone(self.edit(self.mine, "src/main.lis", tool="Write"))
+
+    def test_edit_outside_the_repo_is_allowed(self):
+        self.assertIsNone(self.edit(self.mine, self.outside / "notes.md"))
+
+    def test_lll_413_edit_in_primary_from_a_worktree_is_refused(self):
+        # LLL-413: a subagent in a worktree wrote release.yml in the main checkout.
+        target = self.primary / ".github" / "workflows" / "release.yml"
+        result = self.edit(self.mine, target)
+        self.assertTrue(denied(result))
+        reason = result["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn(str(self.mine), reason)
+
+    def test_edit_in_a_sibling_worktree_is_refused(self):
+        self.assertTrue(denied(self.edit(self.mine, self.other / "src" / "x.lis")))
+
+    def test_relative_escape_is_refused(self):
+        self.assertTrue(denied(self.edit(self.mine, "../other/src/x.lis")))
+
+    def test_symlink_into_primary_is_refused(self):
+        link = self.mine / "link"
+        link.symlink_to(self.primary)
+        self.assertTrue(denied(self.edit(self.mine, link / "AGENTS.md")))
+
+    def test_edit_in_the_primary_checkout_is_refused(self):
+        result = self.edit(self.primary, self.primary / "AGENTS.md")
+        self.assertTrue(denied(result))
+        self.assertIn("worktree", result["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_primary_session_may_still_write_outside_the_repo(self):
+        self.assertIsNone(self.edit(self.primary, self.outside / "plan.md"))
+
+    def test_private_sidecar_is_refused(self):
+        self.assertTrue(denied(self.edit(self.mine, self.mine / ".private" / "notes.md")))
+
+    def test_target_is_refused_except_verify(self):
+        self.assertTrue(denied(self.edit(self.mine, self.mine / "target" / "main.go")))
+        self.assertTrue(denied(self.edit(self.mine, self.mine / "target" / "verifyx.txt")))
+        self.assertIsNone(
+            self.edit(self.mine, self.mine / "target" / "verify" / "LLL-941" / "log.txt")
+        )
+
+    def test_notebook_edit_is_checked(self):
+        self.assertTrue(
+            denied(self.edit(self.mine, self.other / "n.ipynb", tool="NotebookEdit"))
+        )
+
+    def test_guard_can_be_turned_off(self):
+        self.assertIsNone(
+            self.edit(self.primary, self.primary / "AGENTS.md", LLL_EDIT_GUARD="off")
+        )
+
+
 class SessionFreshness(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -159,7 +228,7 @@ class Settings(unittest.TestCase):
     def test_settings_wire_each_hook(self):
         settings = json.loads((REPO / ".claude" / "settings.json").read_text())
         commands = json.dumps(settings["hooks"])
-        for name in ("session_freshness.py",):
+        for name in ("session_freshness.py", "edit_guard.py"):
             self.assertIn(name, commands)
             self.assertTrue((HOOKS / name).is_file())
 
