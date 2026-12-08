@@ -128,6 +128,12 @@ starting point for your own process.
 - [Development](docs/development.md): build, test and contribute.
 - [Changelog](CHANGELOG.md) and [CLI contract](docs/cli-contract.md).
 
+## Products being built with lll
+
+- [lll](https://github.com/escherize/lll): tracked on its own board (team
+  `LLL`). Its agents claim, review and close work there.
+- [Three Corners](https://escherize.netlify.app/triangle): a browser game.
+
 ## License
 
 [MIT](LICENSE).
