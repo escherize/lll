@@ -51,7 +51,7 @@ jobs:
       - name: Trust repo config
         run: mise trust
 
-      # Provisions go 1.27 and jq from mise.toml.
+      # Provisions go 1.27.4 and jq from mise.toml.
       - name: Install tools
         run: mise install
 
