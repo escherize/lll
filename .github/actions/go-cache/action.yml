@@ -1,0 +1,33 @@
+name: Cache Go builds
+description: >-
+  Restore and save the Go build and module caches (LLL-948). A cold `lis build`
+  compiles PocketBase and modernc sqlite from scratch in every job. Run after
+  `mise install`, so `go env` names the pinned toolchain's directories.
+inputs:
+  key:
+    description: >-
+      Which compile this job does. Jobs that compile the same packages share a
+      key; a job that also builds test binaries gets its own, so it saves them.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Locate the Go caches
+      id: dirs
+      shell: bash
+      run: |
+        echo "build=$(mise exec -- go env GOCACHE)" >> "$GITHUB_OUTPUT"
+        echo "mod=$(mise exec -- go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+    # The key changes with the Go dependency set (lisette.toml and every go.sum)
+    # and with the toolchain pins (lis, go) in mise.toml. A miss restores the
+    # newest cache of the same kind: Go's build cache is content-addressed, so
+    # stale entries are unused rather than wrong, and Go trims entries unused
+    # for five days.
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ${{ steps.dirs.outputs.build }}
+          ${{ steps.dirs.outputs.mod }}
+        key: go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.key }}-${{ hashFiles('lisette.toml', '**/go.sum', 'mise.toml') }}
+        restore-keys: |
+          go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.key }}-
