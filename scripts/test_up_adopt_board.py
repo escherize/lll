@@ -43,16 +43,10 @@ def value(text, name):
 
 with tempfile.TemporaryDirectory(prefix='lll-up-adopt-') as directory:
     root = Path(directory)
-    shared = f'http://127.0.0.1:{free_port()}'
     base_env = {k: v for k, v in os.environ.items()
                 if not k.startswith(('LLL_', 'XDG_')) and k != 'HOME'}
     base_env.update(HOME=str(root / 'home'), USER='adopt-owner')
-    env = dict(base_env, LLL_CONFIG_HOME=str(root / 'config'), LLL_URL=shared,
-               LLL_ADMIN_EMAIL='adopt@example.invalid', LLL_ADMIN_PASSWORD='adopt-password-1234')
-    home = root / 'config/lll/lll.toml'
-    dirs = {'AAA': root / 'a', 'BBB': root / 'b'}
-    for d in dirs.values():
-        d.mkdir()
+    env, dirs = {}, {}  # set per variant below
 
     def up(key, run_env=None, cwd=None):
         """Boot `lll up`; (process, output) once the board is up or it exited."""
@@ -91,39 +85,53 @@ with tempfile.TemporaryDirectory(prefix='lll-up-adopt-') as directory:
         with opener.open(req, timeout=10) as r:
             return {t['key'] for t in json.load(r)['items']}
 
-    # A boots at the shared address and its login learns A's board.
-    proc, out = up('AAA')
-    try:
-        assert 'board  http' in out, out
-        board_a = board_of(shared)
-        assert board_a.startswith('b-'), board_a
-        r = subprocess.run([binary, 'issue', 'create', '-t', 'from a'], cwd=dirs['AAA'],
-                           env=dict(env, LLL_TEAM='AAA'), text=True, capture_output=True, timeout=30)
-        assert r.returncode == 0, r.stdout + r.stderr
-        assert value(home.read_text(), 'board') == board_a, home.read_text()
-    finally:
-        stop(proc)
+    # Twice: with a CLI command between the boots, and with none (the data
+    # directory's board_id alone must stop the adoption).
+    for variant, with_command in (('command', True), ('bare', False)):
+        shared = f'http://127.0.0.1:{free_port()}'
+        env = dict(base_env, LLL_CONFIG_HOME=str(root / f'config-{variant}'), LLL_URL=shared,
+                   LLL_ADMIN_EMAIL='adopt@example.invalid', LLL_ADMIN_PASSWORD='adopt-password-1234')
+        home = root / f'config-{variant}/lll/lll.toml'
+        dirs = {'AAA': root / f'a-{variant}', 'BBB': root / f'b-{variant}'}
+        for d in dirs.values():
+            d.mkdir()
 
-    # B starts its own server there. The home login is A's: one line says
-    # so, without the wrong-board advice meant for an adopted server.
-    proc_b, out = up('BBB')
-    try:
-        assert 'board  http' in out, out
-        board_b = board_of(shared)
-        assert board_b.startswith('b-') and board_b != board_a, (board_a, board_b)
-        lines = [l for l in out.splitlines() if 'saved for another board' in l]
-        assert len(lines) == 1 and lines[0].startswith('auth   '), out
-        assert 'another local board has this address' not in out, out
-
-        # A again, while B runs: B is not adopted. Exit 4, both boards
-        # named, and no team AAA on B.
+        # A boots at the shared address and its login learns A's board.
         proc, out = up('AAA')
-        assert proc.wait(timeout=30) == 4, (proc.returncode, out)
-        assert board_a in out and board_b in out, out
-        assert 'created team' not in out and 'superuser' not in out, out
-        assert 'AAA' not in teams(shared), teams(shared)
-    finally:
-        stop(proc_b)
+        try:
+            assert 'board  http' in out, out
+            board_a = board_of(shared)
+            assert board_a.startswith('b-'), board_a
+            # lll up records the board with the login it saves.
+            assert value(home.read_text(), 'board') == board_a, home.read_text()
+            if with_command:
+                r = subprocess.run([binary, 'issue', 'create', '-t', 'from a'], cwd=dirs['AAA'],
+                                   env=dict(env, LLL_TEAM='AAA'), text=True, capture_output=True, timeout=30)
+                assert r.returncode == 0, r.stdout + r.stderr
+        finally:
+            stop(proc)
+
+        # B starts its own server there. The home login is A's: one line says
+        # so, without the wrong-board advice meant for an adopted server.
+        proc_b, out = up('BBB')
+        try:
+            assert 'board  http' in out, out
+            board_b = board_of(shared)
+            assert board_b.startswith('b-') and board_b != board_a, (board_a, board_b)
+            lines = [l for l in out.splitlines() if 'saved for another board' in l]
+            assert len(lines) == 1 and lines[0].startswith('auth   '), out
+            assert 'another local board has this address' not in out, out
+            assert 'is not valid' not in out, out
+
+            # A again, while B runs: B is not adopted. Exit 4, both boards
+            # named, and no team AAA on B.
+            proc, out = up('AAA')
+            assert proc.wait(timeout=30) == 4, (proc.returncode, out)
+            assert board_a in out and board_b in out, out
+            assert 'created team' not in out and 'superuser' not in out, out
+            assert 'AAA' not in teams(shared), teams(shared)
+        finally:
+            stop(proc_b)
 
     # A fake board at the configured address: no token, and no superuser
     # sign-in with the directory's administrator password.

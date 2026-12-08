@@ -223,9 +223,17 @@ endpoints=$(python3 "$REPO_ROOT"/scripts/board_startup.py --endpoints "$EXT_LOG"
   || fail "external owned process did not announce its endpoints"
 EXT_PORT=$(jq -r '.db_url | split(":")[-1]' <<<"$endpoints")
 wait_ok "http://127.0.0.1:$EXT_PORT/api/health" || fail "the external PB never came up"
+# LLL-925: a data directory that is another board (pb_data booted above)
+# does not adopt the external server: exit 4, and nothing is sent to it.
+refused_rc=0
+env -u LLL_TOKEN LLL_URL="http://127.0.0.1:$EXT_PORT" LLL_TEAM=E2E HOME="$E2E_HOME" \
+  "$LLL" up --no-open --port "$WEB_PORT" --pb-dir "$DATA_DIR/pb_data" >"$UP_LOG" 2>&1 || refused_rc=$?
+[ "$refused_rc" = 4 ] || fail "lll up adopted a server that is another board (exit $refused_rc): $(cat "$UP_LOG")"
+grep -q "did not adopt it" "$UP_LOG" || fail "the adoption refusal did not say why: $(cat "$UP_LOG")"
+# The reuse path proper: the server's own data directory, so it is this board.
 set -m
 env -u LLL_TOKEN LLL_URL="http://127.0.0.1:$EXT_PORT" LLL_TEAM=E2E HOME="$E2E_HOME" \
-  "$LLL" up --no-open --port "$WEB_PORT" --pb-dir "$DATA_DIR/pb_data" >"$UP_LOG" 2>&1 &
+  "$LLL" up --no-open --port "$WEB_PORT" --pb-dir "$DATA_DIR/ext_pb_data" >"$UP_LOG" 2>&1 &
 UP_PID=$!
 set +m
 endpoints=$(python3 "$REPO_ROOT"/scripts/board_startup.py --endpoints "$UP_LOG") \

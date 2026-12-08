@@ -413,7 +413,8 @@ impl Client {
       let issuer = gopb.ServerBoard(cfg.url)
       if issuer != "" { wants = wants.append((issuer, cfg.url)) }
     }
-    let server = if wants.is_empty() { "" } else { gopb.ProbeBoard(base).unwrap_or("") }
+    let probed = if wants.is_empty() { Some("") } else { gopb.ProbeBoard(base) }
+    let server = probed.unwrap_or("")
     let mut refusal = ""
     for (want, named) in wants {
       if refusal != "" { break }
@@ -423,7 +424,9 @@ impl Client {
         refusal = wrong_board(base, server, want, named, cfg.team)
       }
     }
-    gopb.SetBoardVerdict(base, refusal)
+    // As check_board: only a final answer is recorded, so a server that did
+    // not answer in time is asked again.
+    if probed.is_some() { gopb.SetBoardVerdict(base, refusal) }
     if refusal != "" { return Err(fail(ErrorKind.Refused, refusal)) }
     Ok(())
   }

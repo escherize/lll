@@ -87,3 +87,14 @@ func BoardVerdict(base string) (string, bool) {
 	refusal, ok := boardVerdicts.byBase[strings.TrimRight(base, "/")]
 	return refusal, ok
 }
+
+// StoredBoardID is the board id kept in dataDir, "" when it has none yet. It
+// creates nothing: `lll up` reads it to tell whether a server already running
+// at its address is this directory's board (LLL-925).
+func StoredBoardID(dataDir string) string {
+	data, err := os.ReadFile(filepath.Join(dataDir, "board_id"))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
+}

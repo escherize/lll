@@ -218,7 +218,12 @@ check what is configured with 'lll config list'"),
     }
     // LLL-925: a running server is adopted only if it is the board this
     // directory and its login record. Another board at this address gets
-    // nothing: no token, no superuser sign-in, no writes (exit 4).
+    // nothing: no token, no superuser sign-in, no writes (exit 4). The data
+    // directory's own board_id says which board this is with no earlier
+    // CLI command; the files and the login are checked after it.
+    if let Some(why) = adopted_other_board(db_url, pb_dir) {
+      return Err(pb.fail(pb.ErrorKind.Refused, why))
+    }
     ctx.check_base(db_url, cfg.token)?
   }
 
@@ -327,7 +332,16 @@ check what is configured with 'lll config list'"),
   } else {
     match ctx.token_usable(db_url, cfg.token) {
       Ok(ok) => (ok, None),
-      Err(_) => (false, Some(f"the token from {config.origin(src.token)} was saved for another board, not the one this boot started")),
+      Err(e) => {
+        // Another board's login, or a server that did not identify itself
+        // in time: say which, from the refusal itself.
+        let why = if gopb.ServerBoard(db_url) != "" {
+          f"the token from {config.origin(src.token)} was saved for another board, not the one this boot started"
+        } else {
+          f"the token from {config.origin(src.token)} was not sent: " + e.message.split("\n")[0]
+        }
+        (false, Some(why))
+      },
     }
   }
   let mut using_token = usable
@@ -451,6 +465,7 @@ password in its own data directory's .lll-admin.json."),
         home_token: home.token,
         home_url: home.url,
         db_url,
+        other_board: other_board.is_some(),
       },
     )
     // LLL-726: a named board logs in this directory below, so another
@@ -656,6 +671,23 @@ fn server_key(url: string) -> string {
 ///
 /// The way out leads with removing the repo's url: the listener may be
 /// someone else's, and adopting it hands over the admin credentials.
+/// Why a server already running at `db_url` is not this directory's board,
+/// or None (LLL-925): `<pb_dir>/board_id` names this directory's board once
+/// it has booted, and the server must report that id. A data directory with
+/// no id yet decides nothing.
+fn adopted_other_board(db_url: string, pb_dir: string) -> Option<string> {
+  let mine = gopb.StoredBoardID(pb_dir)
+  if mine == "" { return None }
+  let server = gopb.ServerBoard(db_url)
+  if server == mine { return None }
+  let serving = if server == "" { "a server that does not say which board it is" } else { f"board {server}" }
+  Some(
+    f"{db_url} is already serving {serving}, but this directory's data ({pb_dir}) is board {mine}
+another local board has this address, so lll up sent it nothing and did not adopt it
+stop that board and rerun, or start this one at another address: LLL_URL=http://127.0.0.1:PORT lll up",
+  )
+}
+
 fn adopt_refusal(db_url: string, source: Option<config.Source>, home_url: string) -> Option<string> {
   if config.same_url(db_url, home_url) { return None }
   match source {
@@ -720,6 +752,9 @@ struct CliState {
   home_url: string,
   /// This boot's API url.
   db_url: string,
+  /// The configured token was saved for another board than this one
+  /// (LLL-925): not invalid, just not this board's.
+  other_board: bool,
 }
 
 /// What a boot does about the CLI's own login (LLL-648).
@@ -771,6 +806,11 @@ fn cli_login_plan(s: CliState) -> CliLogin {
     },
     Some(config.Source.HomeFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Default) | None => (),
   }
+  if s.home_token != "" && s.other_board {
+    return CliLogin.Keep(
+      "the home config's login is another board's: to log in here instead, run 'lll logout', then restart lll up",
+    )
+  }
   if s.home_token != "" {
     return CliLogin.Keep(
       "the token in the home config is not valid for this server: to log in here instead, run 'lll logout', then restart lll up",
@@ -803,6 +843,10 @@ fn log_cli_in(
     CliLogin.Save => {
       let _ = set_home_key(ctx.settings, "url", db_url)?
       let path = set_home_key(ctx.settings, "token", ctx.token())?
+      // LLL-925: the login records the board it was saved on, as 'lll login'
+      // and 'lll new' do, so a later boot can tell another board apart.
+      let board = gopb.ServerBoard(db_url)
+      if board != "" { let _ = set_home_key(ctx.settings, "board", board)? }
       let _ = clear_home_key(ctx.settings, "agents")? // LLL-910: another login's setting must not carry over
       let mut lines = [f"cli    logged in as {name}; url and token saved to {path}"]
       match token_source {

@@ -90,3 +90,14 @@ func TestBoardCheckKeepsOnlyAFinalAnswer(t *testing.T) {
 		t.Fatalf("third: %q after %d checks; a final answer must be kept", got, calls)
 	}
 }
+
+func TestStoredBoardIDReadsWithoutCreating(t *testing.T) {
+	dir := t.TempDir()
+	if got := StoredBoardID(dir); got != "" {
+		t.Fatalf("empty dir: %q", got)
+	}
+	id, _ := boardID(dir)
+	if got := StoredBoardID(dir); got != id {
+		t.Fatalf("stored %q, read %q", id, got)
+	}
+}

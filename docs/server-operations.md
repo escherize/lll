@@ -79,7 +79,11 @@ A different id, or no id from a server where one is recorded (including a
 server that does not answer `/api/health` within 2 seconds), is refused
 with exit 4 before any token is sent. The message names both boards and the
 file to fix. A file or login with no id recorded learns the id the first
-time it is used, after the login is accepted. If `lll up` or `lll new` finds
+time it is used, after the login is accepted; until then lll cannot tell
+another board at that address apart. `lll login`, `lll new` and `lll up`
+record the id with the login they save, and `lll up` also refuses (exit 4)
+to adopt a running server whose id differs from its data directory's
+`board_id`. If `lll up` or `lll new` finds
 the port taken, it starts on another port and prints a `WARNING` with the
 `.lll.toml` line to change.
 
