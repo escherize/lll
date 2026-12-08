@@ -37,8 +37,10 @@ The evidence directory is the script's own directory when it is under
 - It runs in the scratch directory, outside any checkout, so no repo
   `.lll.toml` applies.
 - Every inherited `LLL_*` and XDG_CONFIG_HOME is gone, and LLL_CONFIG_HOME
-  names the scratch config. Plain `lll issue create ...` writes to the scratch
-  board as its member, never to the hosted one.
+  names the scratch config. Plain `lll issue create ...` runs this checkout's
+  build (the driver puts it first on PATH) and writes to the scratch board as
+  its member, never to the hosted one. Outside the driver, plain `lll` is the
+  installed release (LLL-940).
 - `SCRATCH_API`, `SCRATCH_WEB`, `SCRATCH_LOGIN_URL` (with the board token),
   `SCRATCH_BOARD_TOKEN`, `SCRATCH_TEAM`, `SCRATCH_ADMIN_EMAIL`,
   `SCRATCH_ADMIN_PASSWORD` and `SCRATCH_DIR` describe the board.
