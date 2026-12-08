@@ -97,6 +97,7 @@ fn state(rides: bool, source: Option<config.Source>, home_token: string, home_ur
     home_token,
     home_url,
     db_url: "http://127.0.0.1:8090",
+    other_board: false,
   }
 }
 
@@ -131,6 +132,18 @@ fn the_cli_login_is_written_only_into_an_empty_slot() {
   // A --pb-dir boot and a non-loopback bind never touch the CLI.
   assert plan_kind(cli_login_plan(CliState { throwaway: true, ..state(false, None, "", "") })) == "untouched"
   assert plan_kind(cli_login_plan(CliState { loopback: false, ..state(false, None, "", "") })) == "untouched"
+}
+
+// LLL-925: a home login another board issued is kept, and named as that,
+// not as "not valid".
+#[test]
+fn a_home_login_from_another_board_is_not_called_invalid() {
+  let home = Some(config.Source.HomeFile("/h/lll.toml"))
+  let CliLogin.Keep(why) = cli_login_plan(CliState { other_board: true, ..state(false, home, "tok", "http://127.0.0.1:8090") }) else {
+    assert false
+    return
+  }
+  assert why.contains("another board") && !why.contains("not valid")
 }
 
 // LLL-648, LLL-676: the banner names a proven generated administrator and

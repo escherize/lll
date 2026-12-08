@@ -138,6 +138,8 @@ fn the_identity_probe_is_remembered_once_per_session_server_and_token() {
   defer server.Close()
   let tok = live_token()
   let session = gopb.NewSession(tok)
+  // A local url gets a token only after the board check (LLL-925).
+  gopb.SetBoardVerdict(server.URL, "")
   assert verdict(server.URL, tok, session) == "valid"
   assert verdict(server.URL, tok, session) == "valid"
   // One request for two verdicts: the second was remembered.
@@ -484,4 +486,31 @@ fn a_refused_connection_keeps_the_is_it_running_hint_and_the_network_kind() {
   let err = unreachable("http://127.0.0.1:9", errors.New("connect: connection refused"))
   assert err.kind == ErrorKind.Network
   assert strings.Contains(err.message, "cannot reach the lll server at http://127.0.0.1:9")
+}
+
+/// LLL-925: authorize is the one place a token is put on a request. A local
+/// url whose board check did not run, or refused, gets no Authorization
+/// header at all; one whose check passed gets it.
+#[test]
+fn a_token_reaches_a_local_url_only_after_its_board_check_passed() {
+  let seen = Channel.buffered<string>(8)
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
+    let _ = seen.send(r.Header.map_or("", |h| h.Get("Authorization")))
+    let _ = w.Write("{}".bytes())
+  })))
+  defer server.Close()
+  let unchecked = request(server.URL, "GET", "/api/health", "", bearer("t1"), None)
+  let assert Err(e) = unchecked
+  assert e.message.contains("did not check which board")
+  gopb.SetBoardVerdict(server.URL, "wrong board")
+  let assert Err(e) = request(server.URL, "GET", "/api/health", "", bearer("t2"), None)
+  assert e.message == "wrong board"
+  gopb.SetBoardVerdict(server.URL, "")
+  let assert Ok(_) = request(server.URL, "GET", "/api/health", "", bearer("t3"), None)
+  // Only the request after the passed check arrived, and it carried t3.
+  let assert Some(auth) = seen.receive()
+  assert auth == "Bearer t3"
+  let assert Ok(_) = request(server.URL, "GET", "/api/health", "", "", None)
+  let assert Some(none) = seen.receive()
+  assert none == ""
 }

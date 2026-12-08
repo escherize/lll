@@ -157,7 +157,8 @@ fn member_invite(input: flags.CommandInput) -> Result<output.Output, pb.CliError
   let (cfg, src) = ctx.settings.traced().map_err(pb.failed)?
   let home = ctx.settings.load_home().map_err(pb.failed)?
   let own_board = board_for_server(cfg.web_url, src.web_url, cfg.url, home.url)
-  let base = invite_base(p.one("--url"), cfg.url, same_server_board(own_board, su))
+  let (proven, unproven) = same_server_board(ctx, own_board, su)
+  let base = invite_base(p.one("--url"), cfg.url, proven)
   let keys = p.all("--team").map(records.normalize_team_key).filter(|k| k != "")
   let mode = if p.given("--read-only") { models.Mode.ReadOnly } else { models.Mode.ReadWrite }
   if keys.is_empty() && !mode.writes() {
@@ -168,6 +169,7 @@ fn member_invite(input: flags.CommandInput) -> Result<output.Output, pb.CliError
   // (fleet case 11: 8 of 10 agents retyped the handoff, password included,
   // because the status lines were mixed into it).
   let mut out = output.none()
+  if unproven != "" { out = out.notice(unproven) }
   if keys.is_empty() {
     let created = create_member_as(ctx, su, name, email, password, [], None)?
     out = out.notice(f"invited {created.name} <{email}>: {describe_access(models.Access { reach: models.Reach.Every, mode: models.Mode.ReadWrite, .. }, [])}")
@@ -445,10 +447,19 @@ fn invite_lines(
 /// board must prove it: the invite's own token, asked through the board's
 /// /api/, identifies itself only on the server that signed it. The probe
 /// sends that token to the configured web_url, a host the user chose.
-fn same_server_board(web_url: string, tok: string) -> string {
+///
+/// The board's web url is a second local address, so it is board-checked
+/// first (LLL-925): it must front the board the API url reports. A web url
+/// that fails the check, or the token, is not printed.
+/// The second value is the notice for a web url the board check refused.
+fn same_server_board(ctx: pb.Client, web_url: string, tok: string) -> (string, string) {
   let board = strings.TrimRight(strings.TrimSpace(web_url), "/")
-  if board == "" || !pb.token_usable(board, tok) { return "" }
-  board
+  if board == "" { return ("", "") }
+  match ctx.token_usable(board, tok) {
+    Ok(true) => (board, ""),
+    Ok(false) => ("", ""),
+    Err(e) => ("", f"note: the login line names the API url, not {board}: {e.message}"),
+  }
 }
 
 /// Pure. The web_url this invite may send a token to or print, or "" (LLL-688).

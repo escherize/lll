@@ -4,6 +4,7 @@ import "go:crypto/sha256"
 import "go:encoding/hex"
 import "go:encoding/json"
 import "go:errors"
+import "go:fmt"
 import "go:io"
 import "go:net"
 import "go:net/http"
@@ -194,6 +195,7 @@ impl Client {
     match caller {
       Caller.Process => self.patch_with_stamp(path, payload, stamp),
       Caller.Member(tok) => {
+        self.check_board()?
         let (cfg, src) = self.settings.traced().map_err(failed)?
         request_content(cfg.url, "PATCH", path, payload, bearer(tok), src.url, "application/json", stamp, Budget.Request)
       },
@@ -216,12 +218,14 @@ impl Client {
   /// GET riding `tok` instead of the configured token — for flows that act as
   /// a specific actor (token create's superuser-gated member lookup).
   pub fn get_as(self, path: string, tok: string) -> Result<string, CliError> {
+    self.check_board()?
     let (cfg, src) = self.settings.traced().map_err(failed)?
     request(cfg.url, "GET", path, "", bearer(tok), src.url)
   }
 
   /// POST riding `tok` instead of the configured token (impersonation).
   pub fn post_as(self, path: string, payload: string, tok: string) -> Result<string, CliError> {
+    self.check_board()?
     let (cfg, src) = self.settings.traced().map_err(failed)?
     request(cfg.url, "POST", path, payload, bearer(tok), src.url)
   }
@@ -230,6 +234,7 @@ impl Client {
   /// stand on a just-verified credential (member set-password, the settings
   /// Access section's re-auth), not whatever identity the process holds.
   pub fn patch_as(self, path: string, payload: string, tok: string) -> Result<string, CliError> {
+    self.check_board()?
     let (cfg, src) = self.settings.traced().map_err(failed)?
     request(cfg.url, "PATCH", path, payload, bearer(tok), src.url)
   }
@@ -237,6 +242,7 @@ impl Client {
   /// DELETE riding `tok` instead of the configured token — superuser-gated
   /// removals (member remove), which a member token must not be able to make.
   pub fn delete_as(self, path: string, tok: string) -> Result<string, CliError> {
+    self.check_board()?
     let (cfg, src) = self.settings.traced().map_err(failed)?
     request(cfg.url, "DELETE", path, "", bearer(tok), src.url)
   }
@@ -284,6 +290,7 @@ impl Client {
     match caller {
       Caller.Process => self.send_content_options(method, path, payload, content_type, "", "", budget),
       Caller.Member(tok) => {
+        self.check_board()?
         let (cfg, src) = self.settings.traced().map_err(failed)?
         request_content(cfg.url, method, path, payload, bearer(tok), src.url, content_type, "", budget)
       },
@@ -305,6 +312,7 @@ impl Client {
     method: string, path: string, payload: string, content_type: string,
     stamp: string, key: string, budget: Budget,
   ) -> Result<string, CliError> {
+    self.check_board()?
     let (cfg, src) = self.settings.traced().map_err(failed)?
     let token = self.token()
     if token == "" && (strings.HasPrefix(path, "/api/collections/") || strings.HasPrefix(path, "/api/lll/")) {
@@ -344,6 +352,183 @@ impl Client {
       }
     }
     Ok(body)
+  }
+
+  /// Which board answers, checked once per session before the first
+  /// request (LLL-925). Local boards share addresses, so for a loopback url
+  /// the server's board id is read from /api/health, with no credential:
+  ///
+  /// - a board recorded beside the url (`.lll.toml`) that differs refuses,
+  ///   naming both, before anything is sent;
+  /// - the token sent is the login saved for the board that answered; a
+  ///   file login saved for another board is not sent;
+  /// - a file or login with no board recorded learns this one.
+  ///
+  /// A server that reports no board (an older one) changes nothing.
+  ///
+  /// The answer is also recorded for the url, process-wide: authorize, the
+  /// one place a token is put on a request, sends none to a local url whose
+  /// check did not pass, so a new request path cannot skip this one.
+  pub fn check_board(self) -> Result<(), CliError> {
+    let refusal = self.session.BoardCheck(|| {
+      let (refusal, final) = self.board_refusal()
+      // Only a final answer is recorded: a server that did not answer yet
+      // (one this process is about to start, say) is asked again.
+      if final {
+        if let Ok(url) = self.url() { gopb.SetBoardVerdict(url, refusal) }
+      }
+      (refusal, final)
+    })
+    if refusal != "" { return Err(fail(ErrorKind.Refused, refusal)) }
+    Ok(())
+  }
+
+  /// The board check for `base`, another local address this client sends
+  /// `tok` to (LLL-925): `lll up`'s own API, or the board's web url, which
+  /// fronts the same server. It must report the board `.lll.toml` records
+  /// beside that url, and the board `tok` was saved for; for a token other
+  /// than the client's own that no file records, the board the client's url
+  /// reports. With none known it goes ahead, as check_board does for a login
+  /// with no board recorded. The answer is recorded for `base`, but a
+  /// refusal already recorded there is never replaced by a pass.
+  pub fn check_base(self, base: string, tok: string) -> Result<(), CliError> {
+    if !config.is_loopback(base) { return Ok(()) }
+    // A refusal already recorded for `base` stands: this check never turns
+    // it into a pass.
+    let (recorded, checked) = gopb.BoardVerdict(base)
+    if checked && recorded != "" { return Err(fail(ErrorKind.Refused, recorded)) }
+    let Ok((cfg, _)) = self.settings.traced() else { return Ok(()) }
+    // What `base` must be: the board recorded beside the url when `base` is
+    // that url (.lll.toml's), then the board `tok` was saved for.
+    let mut wants: Slice<(string, string)> = []
+    if config.same_url(cfg.url, base) {
+      if let Some(recorded) = self.settings.dir_board() { wants = wants.append(recorded) }
+    }
+    let login = self.settings.board_of_login(cfg.url, tok)
+    if login != "" { wants = wants.append((login, "the saved login")) }
+    // A token no file records (the superuser's, for an invite) was issued
+    // by the server at the client's url, checked first.
+    if wants.is_empty() && tok != "" && tok != self.token() && config.is_loopback(cfg.url) && !config.same_url(cfg.url, base) {
+      self.check_board()?
+      let issuer = gopb.ServerBoard(cfg.url)
+      if issuer != "" { wants = wants.append((issuer, cfg.url)) }
+    }
+    let probed = if wants.is_empty() { Some("") } else { gopb.ProbeBoard(base) }
+    let server = probed.unwrap_or("")
+    let mut refusal = ""
+    for (want, named) in wants {
+      if refusal != "" { break }
+      if server == "" {
+        refusal = unidentified_board(base, want, named)
+      } else if server != want {
+        refusal = wrong_board(base, server, want, named, cfg.team)
+      }
+    }
+    // As check_board: only a final answer is recorded, so a server that did
+    // not answer in time is asked again.
+    if probed.is_some() { gopb.SetBoardVerdict(base, refusal) }
+    if refusal != "" { return Err(fail(ErrorKind.Refused, refusal)) }
+    Ok(())
+  }
+
+  /// Whether `tok` authenticates against `base` right now, after the board
+  /// check for `base`: a refusal is the error, never a "not valid". For a
+  /// caller that holds BETTER credentials and only wants to know whether to
+  /// bother with this one - `lll up`, which owns the superuser pair
+  /// (LLL-443). Everything else wants `refused_token`'s verdict, which names
+  /// WHY and can re-mint.
+  ///
+  /// An opaque token counts as usable, matching the policy in `verdict`:
+  /// a credential this client cannot model is left alone rather than accused,
+  /// so an unreadable-but-working token is not silently traded for another.
+  pub fn token_usable(self, base: string, tok: string) -> Result<bool, CliError> {
+    if tok == "" { return Ok(false) }
+    self.check_base(base, tok)?
+    let v = verdict(base, tok, gopb.NewSession(""))
+    Ok(v == "valid" || v == "opaque")
+  }
+
+  /// check_board's one check: "" to go ahead, else why not. Nothing is
+  /// recorded in a file until the answer is "go ahead": a refused command
+  /// must not pin the wrong board.
+  fn board_refusal(self) -> (string, bool) {
+    let Ok((cfg, _)) = self.settings.traced() else { return ("", true) }
+    if !config.is_loopback(cfg.url) { return ("", true) }
+    // Only a file records boards: with the url and the token both from a
+    // flag, the environment or a boot, there is nothing to check or learn.
+    let had = self.token()
+    let from_file = match self.token_source {
+      Some(config.Source.HomeFile(_)) => true,
+      Some(config.Source.RepoFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Env(_)) |
+        Some(config.Source.Default) | None => false,
+    }
+    // No token and no login saved for this url: nothing would be sent, so
+    // the server is not contacted at all (the command refuses locally).
+    let no_login = had == "" && self.settings.login_board_for(cfg.url).is_none()
+    if no_login || (self.settings.url_file() == "" && !from_file) { return ("", true) }
+    // None: no answer in time, which may change; "": an answer with no id.
+    let probed = gopb.ProbeBoard(cfg.url)
+    let answered = probed.is_some()
+    let server = probed.unwrap_or("")
+    let recorded = self.settings.dir_board()
+    let had_board = if from_file { self.settings.board_of_login(cfg.url, had) } else { "" }
+    if server == "" {
+      // No id, or no answer in time. With an id recorded, the directory's
+      // board is one that sends it, so this is some other (older) server.
+      if let Some((want, path)) = recorded { return (unidentified_board(cfg.url, want, path), answered) }
+      if had_board != "" { return (unidentified_board(cfg.url, had_board, "the saved login"), answered) }
+      return ("", true)
+    }
+    if let Some((want, path)) = recorded {
+      if want != server { return (wrong_board(cfg.url, server, want, path, cfg.team), true) }
+    }
+    let refusal = self.login_refusal(cfg.url, server, had, had_board, from_file)
+    if refusal != "" { return (refusal, true) }
+    // Accepted: a file naming the url with no board learns this one.
+    let path = self.settings.url_file()
+    if recorded.is_none() && path != "" {
+      let private = self.settings.home_path().unwrap_or("") == path
+      learned(config.set_key(path, "board", server, private).err(), server, path)
+    }
+    ("", true)
+  }
+
+  /// board_refusal's login half, once `server` answered as the board the
+  /// directory expects (or it records none): the token sent is the login
+  /// saved for `server`, and a file login saved for another board is not
+  /// sent. A login with no board recorded learns this one.
+  fn login_refusal(self, url: string, server: string, had: string, had_board: string, from_file: bool) -> string {
+    // Only a token a file supplied, or none, is re-chosen: LLL_TOKEN, and a
+    // token a boot handed over, are the caller's choice.
+    if !from_file && had != "" { return "" }
+    // A token these settings did not supply ('lll login' verifying the one
+    // it just saved) is not theirs to re-choose.
+    let Ok((before, _)) = self.settings.traced() else { return "" }
+    if had != "" && before.token != had { return "" }
+    let settings = self.settings.with_server_board(server)
+    let Ok((now, src)) = settings.traced() else { return "" }
+    if now.token == "" {
+      let other = if had != "" { had_board } else { settings.login_board_for(url).unwrap_or("") }
+      if had != "" || other != "" { return foreign_login(url, server, other) }
+      return ""
+    }
+    if now.token != had { self.renew_to(now.token) }
+    // Learn the board of the login in use.
+    let logins = settings.logins_path().unwrap_or("")
+    match src.token {
+      Some(config.Source.HomeFile(path)) => {
+        if path == logins {
+          if !settings.has_board_login(url, server) {
+            learned(config.mark_login_board(path, url, server).err(), server, path)
+          }
+        } else if settings.home_login_board() == "" {
+          learned(config.set_key(path, "board", server, true).err(), server, path)
+        }
+      },
+      Some(config.Source.RepoFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Env(_)) |
+        Some(config.Source.Default) | None => (),
+    }
+    ""
   }
 
   /// The answer for a token the server did not honour, by verdict: corrupted
@@ -580,6 +765,39 @@ pub fn bearer(tok: string) -> string {
   f"Bearer {tok}"
 }
 
+/// The one line a failed board-learning write prints (LLL-925): with the
+/// id unrecorded, the next command learns again instead of checking.
+fn learned(failed: Option<string>, server: string, path: string) {
+  if let Some(e) = failed {
+    let _ = fmt.Fprintln(os.Stderr, f"note: could not record board {server} in {path}: {e}")
+  }
+}
+
+/// Put `auth` (an Authorization value, "" for none) on `req` for `base`:
+/// the one place lll sends a credential (LLL-925). A local url gets it only
+/// when this process's board check for that url ran and did not refuse
+/// (Client.check_board, Client.check_base);
+/// with no check recorded, nothing is sent. Local boards share addresses, so
+/// a path that skipped the check could hand a token to a board that did not
+/// issue it.
+pub fn authorize(req: mut Ref<http.Request>, base: string, auth: string) -> Result<(), CliError> {
+  if auth == "" { return Ok(()) }
+  if config.is_loopback(base) {
+    let (refusal, checked) = gopb.BoardVerdict(base)
+    if !checked {
+      return Err(
+        fail(ErrorKind.Refused, f"lll did not check which board answers at {base}, so it sent no token there\nthis is a bug in lll: report the command you ran"),
+      )
+    }
+    if refusal != "" { return Err(fail(ErrorKind.Refused, refusal)) }
+  }
+  if let Some(h) = req.Header {
+    let mut h = h
+    h.Set("Authorization", auth)
+  }
+  Ok(())
+}
+
 /// Whom a request runs as (LLL-545). `Process` is the client's token, with
 /// the renewal and refusal handling every command gets. `Member` is a board
 /// viewer's own member token: PocketBase checks that member's teams and mode
@@ -684,20 +902,6 @@ fn probe_key(base: string, tok: string) -> string {
   hex.EncodeToString(sum.to_slice())
 }
 
-/// Whether `tok` authenticates against `base` right now. For a caller that
-/// holds BETTER credentials and only wants to know whether to bother with
-/// this one - `lll up`, which owns the superuser pair (LLL-443). Everything
-/// else wants `refused_token`'s verdict, which names WHY and can re-mint.
-///
-/// An opaque token counts as usable, matching the policy in `verdict`:
-/// a credential this client cannot model is left alone rather than accused,
-/// so an unreadable-but-working token is not silently traded for another.
-pub fn token_usable(base: string, tok: string) -> bool {
-  if tok == "" { return false }
-  let v = verdict(base, tok, gopb.NewSession(""))
-  v == "valid" || v == "opaque"
-}
-
 /// The record id a PocketBase auth JWT names, from its payload. None when the
 /// token is not three base64url segments carrying an `id`, which is not a
 /// judgement about validity - a token this cannot read is left alone.
@@ -791,10 +995,7 @@ pub fn refresh_token(base: string, tok: string) -> Result<string, CliError> {
     Ok(r) => r,
     Err(e) => return Err(failed(f"{what}: {e}")),
   }
-  if let Some(h) = req.Header {
-    let mut h = h
-    h.Set("Authorization", bearer(tok))
-  }
+  authorize(req, base, bearer(tok))?
   let client = http.Client { Timeout: 2 * time.Second, ..http_client(Budget.Request) }
   let resp = match client.Do(req) {
     Ok(r) => r,
@@ -993,7 +1194,6 @@ fn request_options(
   if let Some(h) = req.Header {
     let mut h = h
     if payload != "" { h.Set("Content-Type", content_type) }
-    if auth != "" { h.Set("Authorization", auth) }
     // LLL-399: the optimistic-write precondition, "" for none.
     if stamp != "" { h.Set("If-Unmodified-Since", stamp) }
     if key != "" { h.Set("Idempotency-Key", key) }
@@ -1001,6 +1201,7 @@ fn request_options(
     if agent != "" { h.Set("X-LLL-Agent", agent) }
     if let Ok(host) = os.Hostname() { h.Set("X-LLL-Origin-Host", host) }
   }
+  authorize(req, base, auth)?
   let resp = match http_client(budget).Do(req) {
     Ok(r) => r,
     Err(e) => return Err(unreachable_hint(base, url_origin, e)),
@@ -1186,4 +1387,31 @@ fn wrong_port_hint(what: string, status: int, body: string) -> string {
   if !strings.Contains(what, "/api/") { return "" }
   if strings.HasPrefix(strings.TrimSpace(body), "{") { return "" }
   "\nthis host answers but is not serving the API. A current lll serves it at the same address as the board, so this is usually an older deployment - try https://host:8091, and check 'lll config list'"
+}
+
+/// The refusal when the board at `url` is not the one `path` records
+/// (LLL-925). Nothing was sent to it.
+pub fn wrong_board(url: string, server: string, want: string, path: string, team: string) -> string {
+  let team_part = if team == "" { "" } else { f" (team {team})" }
+  f"{url} is serving board {server}, but {path} names board {want}{team_part}
+another local board has this address, so lll sent it nothing
+if this directory's board is running on another port, set url in {path} to that address; otherwise start it ('lll new' or 'lll up' in this directory) and rerun"
+}
+
+/// The refusal when `url` does not say which board it is (no Lll-Board
+/// header, or no answer within two seconds) while `path` records board
+/// `want` for it (LLL-925). The directory's board sends its id, so this is
+/// another server, likely an older lll. Nothing was sent.
+pub fn unidentified_board(url: string, want: string, path: string) -> string {
+  f"{url} did not say which board it is, but {path} names board {want}
+the server there is not that board (an older lll, or one that did not answer within 2 seconds), so lll sent it nothing
+if this directory's board is running on another port, set url in {path} to that address; otherwise start it ('lll new' or 'lll up' in this directory) and rerun"
+}
+
+/// The refusal when the only saved login for `url` was issued by another
+/// board than the one answering (LLL-925). The token was not sent.
+pub fn foreign_login(url: string, server: string, login_board: string) -> string {
+  let issued = if login_board == "" { "another board" } else { f"board {login_board}" }
+  f"the login saved for {url} was issued by {issued}, but {url} is serving board {server}; lll did not send it
+log in to this board: lll login --url {url}"
 }

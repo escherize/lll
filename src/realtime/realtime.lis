@@ -282,6 +282,8 @@ fn connect(
   topics: Slice<string>,
 ) -> Result<(mut Ref<bufio.Reader>, Ref<time.Timer>), ConnectFailure> {
   let base_url = ctx.url().map_err(ConnectFailure.Other)?
+  // LLL-925: which board answers is checked before the token is sent.
+  ctx.check_board().map_err(ConnectFailure.Other)?
   let auth = pb.bearer(ctx.token())
   let mut req = match http.NewRequest(
     "GET",
@@ -291,13 +293,7 @@ fn connect(
     Ok(r) => r,
     Err(e) => return Err(ConnectFailure.Other(pb.failed(f"GET /api/realtime: {e}"))),
   }
-  if auth != "" {
-    // NewRequest always populates Header; the unwrap is the Option field's toll.
-    if let Some(h) = req.Header {
-      let mut h = h
-      h.Set("Authorization", auth)
-    }
-  }
+  pb.authorize(req, base_url, auth).map_err(ConnectFailure.Other)?
   let resp = match pb.http_client(pb.Budget.Transfer).Do(req) {
     Ok(r) => r,
     Err(e) => return Err(ConnectFailure.Other(pb.unreachable(base_url, e))),
@@ -350,8 +346,8 @@ fn connect(
   if let Some(h) = sub_req.Header {
     let mut h = h
     h.Set("Content-Type", "application/json")
-    if auth != "" { h.Set("Authorization", auth) }
   }
+  pb.authorize(sub_req, base_url, auth).map_err(ConnectFailure.Other)?
   let sub_resp = match pb.http_client(pb.Budget.Request).Do(sub_req) {
     Ok(r) => r,
     Err(e) => return Err(ConnectFailure.Other(pb.unreachable(base_url, e))),
@@ -402,13 +398,7 @@ fn check_token(base_url: string, auth: string) -> Result<(), ConnectFailure> {
     Ok(r) => r,
     Err(e) => return Err(ConnectFailure.Other(pb.failed(f"token check: {e}"))),
   }
-  if auth != "" {
-    // NewRequest always populates Header; the unwrap is the Option field's toll.
-    if let Some(h) = req.Header {
-      let mut h = h
-      h.Set("Authorization", auth)
-    }
-  }
+  pb.authorize(req, base_url, auth).map_err(ConnectFailure.Other)?
   let resp = match pb.http_client(pb.Budget.Request).Do(req) {
     Ok(r) => r,
     Err(e) => return Err(ConnectFailure.Other(pb.unreachable(base_url, e))),

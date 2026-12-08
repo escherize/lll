@@ -1,3 +1,4 @@
+import "go:encoding/json"
 import "go:github.com/BurntSushi/toml"
 import "go:os"
 import "go:os/exec"
@@ -12,6 +13,9 @@ pub struct Config {
   pub sort: string,
   pub web_url: string,
   pub token: string,
+  /// The board id of the server at `url` (LLL-925), "" when not recorded.
+  /// Local boards share addresses; the id says which board a file means.
+  pub board: string,
 }
 
 /// Whether agents may use a saved login (LLL-910). Only `lll login` writes
@@ -49,6 +53,7 @@ pub struct Sources {
   pub sort: Option<Source>,
   pub web_url: Option<Source>,
   pub token: Option<Source>,
+  pub board: Option<Source>,
 }
 
 /// One layer of the precedence `resolve` applies (LLL-687). Every message
@@ -174,12 +179,18 @@ pub struct Settings {
   /// The url the home config names, "" for none: the server its token was
   /// saved for (LLL-688).
   home_url: string,
+  /// The board the home config's login was saved for, "" when unknown.
+  home_board: string,
+  /// The board the server at the url reported (LLL-925), "" when unknown.
+  server_board: string,
   /// Tokens saved for other servers (LLL-726).
   logins: Logins,
 }
 
 /// Logins saved per server (LLL-726): logins.toml beside the home config,
-/// one `"url" = "token"` line per server. `lll new` saves its board's token
+/// one `"url" = "token"` line per server. A login whose board is known is
+/// keyed `"url#board"` (LLL-925), so boards that share an address keep
+/// their own logins. `lll new` saves its board's token
 /// here, so a directory whose .lll.toml names that board's url reaches it
 /// while the home config keeps the user's other login. 0600, like the home
 /// config, and never in .lll.toml, which is committed.
@@ -200,7 +211,9 @@ impl Settings {
     if let Ok(home) = self.load_home() {
       if same_url(home.url, url) && home.token != "" { tokens = tokens.append(home.token) }
     }
-    if let Some(token) = saved_login(self.logins, url) { tokens = tokens.append(token) }
+    for (server, tok) in self.logins.tokens {
+      if tok != "" && same_url(login_url(server), url) { tokens = tokens.append(tok) }
+    }
     tokens
   }
 
@@ -213,9 +226,11 @@ impl Settings {
   /// the server it was saved for, as the home config's token does.
   pub fn traced(self) -> Result<(Config, Sources), string> {
     let (cfg, src) = self.loaded?
-    let held = withheld_token(cfg, src, self.home_url).is_some()
+    let held = withheld_token(cfg, src, self.home_url).is_some() || self.home_login_elsewhere(src)
     if !held && cfg.token != "" { return Ok((cfg, src)) }
-    if let Some(tok) = saved_login(self.logins, cfg.url) {
+    // Before the server is asked, the board .lll.toml records stands in
+    // for it; the request path checks the real one before sending (LLL-925).
+    if let Some(tok) = self.login_for(cfg.url) {
       return Ok((
         Config { token: tok, ..cfg },
         Sources { token: Some(Source.HomeFile(self.logins.path)), ..src },
@@ -225,6 +240,87 @@ impl Settings {
       return Ok((Config { token: "", ..cfg }, Sources { token: None, ..src }))
     }
     Ok((cfg, src))
+  }
+
+  /// Whether the effective token is the home config's and that login was
+  /// saved for another board than the one answering, or for an unknown one
+  /// while logins.toml holds a login for this board (LLL-925).
+  fn home_login_elsewhere(self, src: Sources) -> bool {
+    let from_home = match src.token {
+      Some(Source.HomeFile(_)) => true,
+      Some(Source.Env(_)) | Some(Source.RepoFile(_)) | Some(Source.Flag(_)) | Some(Source.Default) | None => false,
+    }
+    if !from_home || self.server_board == "" || self.home_board == self.server_board { return false }
+    // An unmarked home login may be any board's; one saved for this board wins.
+    self.home_board != "" || self.has_board_login(self.home_url, self.server_board)
+  }
+
+  /// These settings knowing which board the server at the url is
+  /// (LLL-925): the token chosen is then the one saved for that board.
+  pub fn with_server_board(self, board: string) -> Settings {
+    let mut out = self
+    out.server_board = board
+    out
+  }
+
+  /// The board the home config's login was saved for, "" when unknown.
+  pub fn home_login_board(self) -> string {
+    self.home_board
+  }
+
+  /// The logins.toml entry for `url` on `board`: true when one is keyed
+  /// with that board, false when only an unmarked one (or none) is.
+  pub fn has_board_login(self, url: string, board: string) -> bool {
+    self.logins.tokens.get(strings.TrimRight(url, "/") + "#" + board).is_some()
+  }
+
+  /// The board of a logins.toml login saved for `url` on some board, or
+  /// None: what to name when no login fits the board that answered.
+  pub fn login_board_for(self, url: string) -> Option<string> {
+    for (server, tok) in self.logins.tokens {
+      let parts = strings.SplitN(server, "#", 2)
+      if tok != "" && parts.length() == 2 && same_url(parts[0], url) { return Some(parts[1]) }
+    }
+    None
+  }
+
+  /// The board the saved login `tok` for `url` was issued by: the home
+  /// config's `board`, or the `#board` of its logins.toml key. "" when it
+  /// is unmarked or not a saved login (LLL-925).
+  pub fn board_of_login(self, url: string, tok: string) -> string {
+    if tok == "" { return "" }
+    if let Ok(home) = self.load_home() {
+      if same_url(home.url, url) && home.token == tok { return self.home_board }
+    }
+    for (server, saved) in self.logins.tokens {
+      let parts = strings.SplitN(server, "#", 2)
+      if saved == tok && parts.length() == 2 && same_url(parts[0], url) { return parts[1] }
+    }
+    ""
+  }
+
+  /// The board id recorded beside the effective url, and the file holding
+  /// both, or None (LLL-925). A board from one file next to a url from
+  /// another layer names some other server, so it does not count.
+  pub fn dir_board(self) -> Option<(string, string)> {
+    let Ok((cfg, src)) = self.loaded else { return None }
+    let file = file_of(src.url)
+    if cfg.board == "" || file == "" || file != file_of(src.board) { return None }
+    Some((cfg.board, file))
+  }
+
+  /// The config file the effective url came from, "" when none did.
+  pub fn url_file(self) -> string {
+    let Ok((_, src)) = self.loaded else { return "" }
+    file_of(src.url)
+  }
+
+  /// The logins.toml token for `url` on the board that answers there, or,
+  /// before the server is asked, the board .lll.toml records (LLL-925).
+  /// The request path checks the real board before sending.
+  fn login_for(self, url: string) -> Option<string> {
+    let board = if self.server_board != "" { self.server_board } else { self.dir_board().map_or("", |(b, _)| b) }
+    saved_login_on(self.logins, url, board)
   }
 
   /// The effective configuration.
@@ -237,7 +333,7 @@ impl Settings {
   /// None when logins.toml holds a login for that url instead (LLL-726).
   pub fn withheld(self) -> Option<Withheld> {
     let Ok((cfg, src)) = self.loaded else { return None }
-    if saved_login(self.logins, cfg.url).is_some() { return None }
+    if self.login_for(cfg.url).is_some() { return None }
     withheld_token(cfg, src, self.home_url)
   }
 
@@ -417,14 +513,16 @@ pub fn no_overrides() -> Overrides {
 /// than shadow: each supplies the keys it names, so a committed repo file can
 /// carry `team` alone and still inherit `url` and `token` from the machine.
 pub fn resolve(env: Env, overrides: Overrides) -> Settings {
-  let home_url = home_file(env).map_or("", |path| read_config(path, Config { .. }).map_or("", |c| c.url))
+  let home = home_file(env).map_or(Config { .. }, |path| read_config(path, Config { .. }).unwrap_or(Config { .. }))
+  let home_url = home.url
+  let home_board = home.board
   // A logins.toml that does not parse fails like a config file that does
   // not: at the points that ask for configuration, naming the file.
   let (logins, loaded) = match read_logins(env) {
     Ok(logins) => (logins, apply_overrides(layered(env), overrides)),
     Err(e) => (no_logins(), Err(e)),
   }
-  Settings { env, overrides, loaded, home_url, logins }
+  Settings { env, overrides, loaded, home_url, home_board, server_board: "", logins }
 }
 
 /// Pure. The setting an `agents` value names; "" is Unset and anything
@@ -458,6 +556,40 @@ fn read_logins(env: Env) -> Result<Logins, string> {
   Ok(Logins { path, tokens })
 }
 
+/// Pure. The token saved for `url` on `board` (LLL-925): the login keyed
+/// `"url#board"`, else an unmarked one for `url`, whose board is not known
+/// yet. With no board known, the only login saved for `url`: a client that
+/// sends to a local url checks the board that answers first.
+pub fn saved_login_on(logins: Logins, url: string, board: string) -> Option<string> {
+  if board != "" {
+    if let Some(tok) = logins.tokens.get(strings.TrimRight(url, "/") + "#" + board) {
+      if tok != "" { return Some(tok) }
+    }
+  }
+  if let Some(tok) = saved_login(logins, url) { return Some(tok) }
+  // No board known: the only login saved for this url, whichever board.
+  // Two are ambiguous, and neither is chosen.
+  if board != "" { return None }
+  let mut found: Slice<string> = []
+  for (server, tok) in logins.tokens {
+    if tok != "" && same_url(login_url(server), url) { found = found.append(tok) }
+  }
+  if found.length() == 1 { Some(found[0]) } else { None }
+}
+
+/// Pure. The url part of a logins.toml key, without its `#board`.
+pub fn login_url(key: string) -> string {
+  strings.SplitN(key, "#", 2)[0]
+}
+
+/// Pure. The path of a file source, "" for any other.
+fn file_of(source: Option<Source>) -> string {
+  match source {
+    Some(Source.RepoFile(path)) | Some(Source.HomeFile(path)) => path,
+    Some(Source.Flag(_)) | Some(Source.Env(_)) | Some(Source.Default) | None => "",
+  }
+}
+
 /// Pure. The token saved in `logins` for `url` (a trailing slash aside), or
 /// None. Nothing else is normalised, as in same_url: a near miss sends no
 /// token rather than one meant for another server.
@@ -471,7 +603,7 @@ pub fn saved_login(logins: Logins, url: string) -> Option<string> {
 /// Settings from known values, reading no file and no environment: for
 /// tests, which hand a command exactly the configuration it should see.
 pub fn given(cfg: Config, src: Sources, env: Env) -> Settings {
-  Settings { env, overrides: no_overrides(), loaded: Ok((cfg, src)), home_url: "", logins: no_logins() }
+  Settings { env, overrides: no_overrides(), loaded: Ok((cfg, src)), logins: no_logins(), .. }
 }
 
 /// `given` with saved logins (LLL-726), for tests.
@@ -532,6 +664,7 @@ fn layered(env: Env) -> Result<(Config, Sources), string> {
     if sets(named, "sort", cfg.sort, was.sort) { src.sort = from }
     if sets(named, "web_url", cfg.web_url, was.web_url) { src.web_url = from }
     if sets(named, "token", cfg.token, was.token) { src.token = from }
+    if sets(named, "board", cfg.board, was.board) { src.board = from }
   }
 
   if env.url != "" {
@@ -780,4 +913,142 @@ fn read_layer(path: string, initial: Config) -> Result<(Config, Slice<string>), 
   // so `URL = ...` sets url.
   let named = meta.Keys().map(|key| strings.ToLower(key.String()))
   Ok((cfg, named))
+}
+
+/// Set `key = "value"` in `path`, creating the file if needed. Replaces an
+/// existing assignment instead of appending a second one — duplicate keys
+/// make the file unparseable, and the whole point of these keys is that they
+/// get edited more than once.
+pub fn set_key(path: string, key: string, value: string, private: bool) -> Result<(), string> {
+  let Ok(encoded) = json.Marshal(value) else { return Err("could not encode config value") }
+  let line = f"{key} = {encoded as string}"
+  let mut text = ""
+  if os.Stat(path).is_ok() {
+    let Ok(data) = os.ReadFile(path) else {
+      return Err(f"reading {path}")
+    }
+    text = data as string
+  }
+
+  let mut lines: Slice<string> = []
+  let mut replaced = false
+  for l in text.split("\n") {
+    if !replaced && assigns(l, key) {
+      lines = lines.append(line)
+      replaced = true
+    } else {
+      lines = lines.append(l)
+    }
+  }
+  let mut out = strings.Join(lines, "\n")
+  if !replaced {
+    if out != "" && !strings.HasSuffix(out, "\n") { out += "\n" }
+    out += line + "\n"
+  }
+  if private { return write_private(path, out) }
+  write_keeping_mode(path, out)
+}
+
+/// Replace `path` with `out` by temp file and rename, keeping its mode (0644
+/// for a new file). Not truncated in place (LLL-925): a board id is learned
+/// on an ordinary command, so another process may be reading .lll.toml now.
+pub fn write_keeping_mode(path: string, out: string) -> Result<(), string> {
+  let mode = match os.Stat(path) {
+    Ok(info) => info.Mode().Perm(),
+    Err(_) => 0o644 as os.FileMode,
+  }
+  write_replacing(path, out, mode)
+}
+
+/// Pure. Whether a config line assigns `key`.
+pub fn assigns(line: string, key: string) -> bool {
+  let trimmed = strings.TrimSpace(line)
+  if !strings.HasPrefix(trimmed, key) { return false }
+  strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(trimmed, key)), "=")
+}
+
+/// Record that the unmarked login for `url` in logins.toml at `path` was
+/// issued by `board` (LLL-925): its key becomes `"url#board"`.
+pub fn mark_login_board(path: string, url: string, board: string) -> Result<(), string> {
+  let Ok(data) = os.ReadFile(path) else { return Err(f"reading {path}") }
+  let Ok(plain) = json.Marshal(strings.TrimRight(url, "/")) else { return Err("could not encode the server url") }
+  let Ok(marked) = json.Marshal(strings.TrimRight(url, "/") + "#" + board) else {
+    return Err("could not encode the server url")
+  }
+  let mut lines: Slice<string> = []
+  for l in (data as string).split("\n") {
+    if assigns(l, plain as string) {
+      lines = lines.append(strings.Replace(l, plain as string, marked as string, 1))
+    } else {
+      lines = lines.append(l)
+    }
+  }
+  write_private(path, strings.Join(lines, "\n"))
+}
+
+/// Replace the machine config with a private (0600) temp file renamed into
+/// place, so a concurrent reader sees the old file or the new one, never an
+/// empty or half-written one. Login renewal (LLL-441) runs before ordinary
+/// commands, so parallel agents can write here at the same moment; an
+/// in-place truncate let one read an empty file and save only its token,
+/// dropping url, web_url and team. Repository config does not use this.
+///
+/// A symlinked config (stow, chezmoi) is written through: the rename targets
+/// the link's resolved file, so the link survives and its target gets the
+/// new contents. A path that does not exist yet resolves to itself.
+pub fn write_private(link: string, out: string) -> Result<(), string> {
+  write_replacing(link, out, 0o600)
+}
+
+/// write_private's temp-file-and-rename, with the file left at `mode`.
+fn write_replacing(link: string, out: string, mode: os.FileMode) -> Result<(), string> {
+  let path = filepath.EvalSymlinks(link).unwrap_or(link)
+  let file = match os.CreateTemp(filepath.Dir(path), ".lll.toml.*") {
+    Ok(file) => file,
+    Err(e) => return Err(f"creating a temp file beside {path}: {e}"),
+  }
+  let tmp = file.Name()
+  // After a successful rename there is nothing at tmp, so this only cleans
+  // up a failed write.
+  defer { let _ = os.Remove(tmp) }
+  defer file.Close()
+  if let Err(e) = file.Chmod(mode) {
+    return Err(f"restricting permissions on {tmp}: {e}")
+  }
+  match file.WriteString(out) {
+    Partial.Ok(_) => (),
+    Partial.Err(e) | Partial.Both(_, e) => return Err(f"writing {tmp}: {e}"),
+  }
+  if let Err(e) = file.Close() {
+    return Err(f"closing {tmp}: {e}")
+  }
+  if let Err(e) = os.Rename(tmp, path) {
+    return Err(f"replacing {path}: {e}")
+  }
+  Ok(())
+}
+
+/// Whether `base_url` names this machine. Loopback urls are where boards
+/// share addresses (LLL-925).
+pub fn is_loopback(base_url: string) -> bool {
+  // SplitN throughout, not Index + substring: strings.Index returns a BYTE
+  // offset while substring takes rune indices (see realtime.split_field).
+  let after_scheme = strings.SplitN(base_url, "://", 2)
+  let mut host = after_scheme[after_scheme.length() - 1]
+  // "http:///evil.example": browsers skip the extra slashes and go to
+  // evil.example, so an empty authority is not loopback (LLL-648 review).
+  if host.starts_with("/") || host.starts_with("\\") { return false }
+  host = strings.SplitN(host, "/", 2)[0]
+  // Userinfo hides the real host: "http://localhost:1@evil.example" goes to
+  // evil.example. Any "@" (or a backslash, which some clients read as a
+  // slash) means not loopback; `lll board` sends a board token to whatever
+  // this approves (LLL-648 review).
+  if strings.ContainsAny(host, "@\\") { return false }
+  // An IPv6 literal wears brackets: "[::1]:8090".
+  if host.starts_with("[") {
+    let inner = strings.SplitN(strings.TrimPrefix(host, "["), "]", 2)[0]
+    return inner == "::1"
+  }
+  let name = strings.SplitN(host, ":", 2)[0]
+  name == "127.0.0.1" || name == "localhost" || name == "::1"
 }

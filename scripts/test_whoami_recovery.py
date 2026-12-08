@@ -68,7 +68,9 @@ with tempfile.TemporaryDirectory(prefix='lll-whoami-recovery-') as directory:
         message = whoami(url, {'LLL_TOKEN': token})
         assert 'LLL_TOKEN outranks the saved token' in message
         assert 'lll login --token -' not in message, 'login cannot replace an environment override'
-        assert Healthy.calls == 2, 'healthy-server controls did not reach the API'
+        # At least one per command; the board check (LLL-925) also reads
+        # /api/health, with no credential, for a token from a file.
+        assert Healthy.calls >= 2, 'healthy-server controls did not reach the API'
     finally:
         server.shutdown()
         server.server_close()

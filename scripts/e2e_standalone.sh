@@ -88,6 +88,9 @@ SUITES=(
   "test_config_permissions.py"
   "test_whoami_recovery.py"
   "test_new_cli_login.py"
+  # two local boards on one address: own board or a refusal, no foreign token (LLL-925)
+  "test_two_local_boards.py"
+  "test_up_adopt_board.py"
   "test_shared_reopen.py"
   "test_agenda_scope.py"
   "test_collection_pagination.py"

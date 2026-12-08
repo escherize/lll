@@ -45,6 +45,7 @@ FN = re.compile(r'^[ \t]*(?:pub )?fn (\w+)', re.M)
 ALLOW: dict[tuple[str, str], str] = {
     ('src/main.lis', 'render'): 'the renderer: the one place a command outcome is written',
     ('src/main.lis', 'write'): 'the renderer: writes an Output\'s parts to their streams',
+    ('src/pb/client.lis', 'learned'): 'the board check (LLL-925) runs inside any request, before a command has an Output; a failed write of a learned board id says so once',
     ('src/commands/watch_log.lis', 'watch_log'): 'lll watch: the stream announces readiness and its starting cursor on stderr before the first event',
     ('src/commands/watch_log.lis', 'drain_log'): 'lll watch: an event stream that runs until interrupted',
     ('src/commands/watch.lis', 'run_issue_watch'): 'lll issue watch: an event stream that runs until interrupted or --until',
@@ -88,6 +89,7 @@ CALLERS: dict[tuple[str, str], set[tuple[str, str]]] = {
     ('src/commands/issue_next_wait.lis', 'next_wait_notice'): {('src/commands/issue_next_wait.lis', 'issue_next_waiting')},
     ('src/main.lis', 'render'): {('src/main.lis', 'main')},
     ('src/main.lis', 'write'): {('src/main.lis', 'render')},
+    ('src/pb/client.lis', 'learned'): {('src/pb/client.lis', 'board_refusal'), ('src/pb/client.lis', 'login_refusal')},
     ('src/commands/watch_log.lis', 'watch_log'): {('src/commands/watch.lis', 'watch_stream')},
     ('src/commands/watch_log.lis', 'drain_log'): {('src/commands/watch_log.lis', 'watch_log')},
     ('src/commands/watch.lis', 'run_issue_watch'): {('src/commands/watch.lis', 'issue_watch')},

@@ -704,6 +704,101 @@ fn a_broken_logins_toml_names_itself() {
   assert e.contains("logins.toml")
 }
 
+// ------------------------------------------------------- board ids (LLL-925)
+
+#[test]
+fn a_board_counts_only_beside_the_url_in_the_same_file() {
+  let a = "http://127.0.0.1:8090"
+  let assert Ok((root, home)) = fixture(
+    f"team = \"APR\"\nurl = \"{a}\"\nboard = \"b-apr\"\n",
+    "url = \"https://lll.example.com\"\nboard = \"b-hosted\"\n",
+  )
+  let assert Ok(here) = settings_in(root, env_at(home), no_overrides())
+  let Some((board, path)) = here.dir_board() else { panic("expected the repo board") };
+  assert board == "b-apr"
+  assert path == ".lll.toml"
+  // A repo file naming only url: the home file's board is another server's.
+  let assert Ok(_) = write(filepath.Join(root, ".lll.toml"), f"url = \"{a}\"\n")
+  let assert Ok(bare) = settings_in(root, env_at(home), no_overrides())
+  assert bare.dir_board().is_none()
+  assert bare.url_file() == ".lll.toml"
+}
+
+#[test]
+fn a_login_is_chosen_by_the_board_that_answers() {
+  let a = "http://127.0.0.1:8090"
+  let mut tokens = Map.new<string, string>()
+  tokens[a + "#b-vis"] = "vis-tok"
+  tokens[a + "#b-apr"] = "apr-tok"
+  let logins = Logins { path: "/h/lll/logins.toml", tokens }
+  assert saved_login_on(logins, a, "b-vis") == Some("vis-tok")
+  assert saved_login_on(logins, a, "b-apr") == Some("apr-tok")
+  // Marked logins go only to a server that says it is their board.
+  assert saved_login_on(logins, a, "b-other").is_none()
+  // No board known: two logins for one url are ambiguous; one is not.
+  assert saved_login_on(logins, a, "").is_none()
+  let mut one = Map.new<string, string>()
+  one[a + "#b-vis"] = "vis-tok"
+  assert saved_login_on(Logins { path: "/h/lll/logins.toml", tokens: one }, a, "") == Some("vis-tok")
+  let mut old = Map.new<string, string>()
+  old[a] = "old-tok"
+  let legacy = Logins { path: "/h/lll/logins.toml", tokens: old }
+  assert saved_login_on(legacy, a, "b-any") == Some("old-tok")
+  assert login_url(a + "#b-vis") == a
+}
+
+#[test]
+fn a_home_login_for_another_board_is_not_sent() {
+  let a = "http://127.0.0.1:8090"
+  let assert Ok((root, home)) = fixture(
+    "team = \"APR\"\n",
+    f"url = \"{a}\"\ntoken = \"vis-tok\"\nboard = \"b-vis\"\n",
+  )
+  let assert Ok(here) = settings_in(root, env_at(home), no_overrides())
+  let assert Ok(cfg) = here.with_server_board("b-vis").config()
+  assert cfg.token == "vis-tok"
+  let assert Ok(cfg) = here.with_server_board("b-apr").config()
+  assert cfg.token == ""
+  // A login saved for the answering board wins over an unmarked home one.
+  let assert Ok(_) = write(filepath.Join(home, ".config", "lll", "lll.toml"), f"url = \"{a}\"\ntoken = \"old-tok\"\n")
+  let assert Ok(_) = write(filepath.Join(home, ".config", "lll", "logins.toml"), f"\"{a}#b-apr\" = \"apr-tok\"\n")
+  let assert Ok(legacy) = settings_in(root, env_at(home), no_overrides())
+  let assert Ok(cfg) = legacy.with_server_board("b-apr").config()
+  assert cfg.token == "apr-tok"
+  let assert Ok(cfg) = legacy.with_server_board("b-vis").config()
+  assert cfg.token == "old-tok"
+}
+
+/// LLL-925 review 4: 'lll login' records the board it logged in to, so a
+/// fresh home login beats an older logins.toml login for the same board.
+/// board_of_login names the board a token was saved for, for the refusal.
+#[test]
+fn a_fresh_home_login_for_the_board_beats_an_older_saved_one() {
+  let a = "http://127.0.0.1:8090"
+  let assert Ok((root, home)) = fixture(
+    "team = \"APR\"\n",
+    f"url = \"{a}\"\ntoken = \"fresh-tok\"\nboard = \"b-x\"\n",
+  )
+  let assert Ok(_) = write(filepath.Join(home, ".config", "lll", "logins.toml"), f"\"{a}#b-x\" = \"old-tok\"\n\"{a}#b-y\" = \"y-tok\"\n")
+  let assert Ok(here) = settings_in(root, env_at(home), no_overrides())
+  let assert Ok(cfg) = here.with_server_board("b-x").config()
+  assert cfg.token == "fresh-tok"
+  assert here.board_of_login(a, "fresh-tok") == "b-x"
+  assert here.board_of_login(a, "y-tok") == "b-y"
+  assert here.board_of_login(a, "unknown") == ""
+}
+
+#[test]
+fn mark_login_board_rewrites_only_the_unmarked_key() {
+  let assert Ok(dir) = os.MkdirTemp("", "lll-logins")
+  let path = filepath.Join(dir, "logins.toml")
+  let a = "http://127.0.0.1:8090"
+  let assert Ok(_) = write(path, f"\"{a}\" = \"tok\"\n\"{a}1\" = \"other\"\n")
+  let assert Ok(_) = mark_login_board(path, a, "b-1")
+  let assert Ok(data) = os.ReadFile(path)
+  assert data as string == f"\"{a}#b-1\" = \"tok\"\n\"{a}1\" = \"other\"\n"
+}
+
 // ------------------------------------------------------------- auto_update
 
 /// `auto_update` as settings resolved in `dir` read it. The repo file is
