@@ -10,6 +10,84 @@ the [Unreleased] heading below stays empty.
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-07
+
+### Added
+
+- In this repository, `mise run build` and `mise run test`, and so the gate
+  and CI, first run `disk-check`. Below 10 GB free on the volume holding the
+  Go build cache or the checkout, it stops before anything compiles, and
+  names the free space, the threshold and what to do. `GATE_MIN_FREE_GB`
+  sets the threshold (`0` turns the check off); `GATE_FREE_GB` simulates
+  the free space for tests (LLL-920).
+- `mise run go-cache-trim` deletes Go build cache entries unused for 2 hours
+  or more, so it is safe while other worktrees' gates run, unlike
+  `go clean -cache` (LLL-920).
+
+### Changed
+
+- A write that uses a person's token with an agent label (`--agent` or
+  `LLL_AGENT`) is refused, exit 4, as the 1.11 warning announced. A login
+  saved by `lll login` is now interactive-only: it also refuses writes with
+  no terminal on stdin. The person allows agents on their own login with
+  `lll login --allow-agents`, which needs a terminal. Logins saved earlier,
+  `LLL_TOKEN` and tokens saved by `lll up` keep running unlabelled
+  non-interactive writes with the warning until the person logs in again.
+  `lll bot create` is never refused, and every refusal prints the one
+  command that creates and loads a bot. `lll whoami` shows the setting
+  (LLL-910).
+- Behaviour change for scripts: `lll bot disable`, `lll bot rotate` and
+  `lll bot remove` on a person's token are refused with no terminal (or with
+  an agent label) unless given `--confirm-admin`. Add the flag to any script
+  or CI job that runs them. The same rule covers the other admin commands
+  (`--force` on `issue release`, `close`, `update` and `delete`; member
+  management; `token create`), which ask for confirmation at a terminal.
+  Confirmed, they run on any login with no person-token warning, since a
+  bot cannot do them; 1.11.0 printed the "create and load a bot token"
+  warning on `bot rotate --env` and `member invite` (LLL-910).
+- The shipped `lll` and `merge-gate` skills say to add a changelog entry as
+  its own file, named after the issue, instead of appending to a shared
+  "Unreleased" section, which conflicts on almost every parallel merge. lll's
+  own unreleased entries now live in `changelog.d/` and are assembled into
+  `CHANGELOG.md` at release (LLL-919).
+- README and `docs/setup.md` say what runs: one server that the CLI and the
+  board both talk to, why it runs even locally instead of writing to SQLite
+  directly, local versus hosted, one server for many projects, and moving a
+  board with export and import (LLL-927, LLL-928).
+- Behaviour change: backlog now means "not yet". `lll issue next` (with or
+  without `--claim` and `--wait`), `lll issue list --ready` and
+  `lll watch --ready` offer todo issues only. When only backlog issues are
+  left, `issue next` exits 5 and its stderr counts them and says to move one
+  to todo. Agent loops that relied on taking backlog issues must move those
+  issues to todo. A backlog issue still blocks, can be blocked, and counts
+  toward unblock counts (LLL-929).
+
+### Fixed
+
+- Two local boards on one machine no longer get each other's tokens or
+  writes. Each server has a board id, sent in an `Lll-Board` header. For a
+  local url the CLI reads it from `/api/health` before sending a token,
+  refuses when `.lll.toml`'s `board` names another board (the message names
+  both), and sends only the login saved for the board that answered
+  (logins.toml keys are now `"url#board"`). Files and logins without a board
+  id learn it on first contact; a server with no id where one is recorded
+  is refused. Every request that carries a token (including `lll api`,
+  realtime and login renewal) passes this check. `lll login` to a local
+  board records its id. `lll up` and `lll new` print a warning with the fix
+  when the API moves off the configured port (LLL-925).
+- Compatibility: an lll older than this release does not read the
+  `"url#board"` keys in logins.toml. In a directory whose login is marked,
+  it reports "not logged in" and sends no token (LLL-925).
+- `lll import dir` brings back every comment `lll export` wrote. The importing
+  member posts each one, in its original order, and its body opens with one
+  line crediting the original author, time and board:
+  `Imported from HOST · originally by NAME, YYYY-MM-DD HH:MM UTC`. A
+  `--replace` re-import does not duplicate them. Claims, asks and activity
+  history still stay behind; `lll import dir --help` lists both sides. A
+  comments file from an older export has no comment boundaries, so import skips
+  it and names it; export the source board again to bring those comments
+  (LLL-926).
+
 ## [1.11.0] - 2026-12-07
 
 ### Added
