@@ -30,14 +30,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # browser: the part drives Chromium, so it needs setup-browser.
+          # go-cache: which Go cache the part shares (see .github/actions/go-cache).
           - name: unit tests
             run: "mise run build ::: test"
+            browser: false
+            go-cache: test
           - name: e2e core
             run: mise run e2e-core
+            browser: false
+            go-cache: build
           - name: e2e standalone and lll up
             run: E2E_SHARD=1/1 mise run e2e-standalone && mise run e2e-up
+            browser: true
+            go-cache: build
           - name: e2e web
             run: mise run e2e-web
+            browser: true
+            go-cache: build
     steps:
       - uses: actions/checkout@v4
 
@@ -55,14 +65,17 @@ jobs:
       - name: Install tools
         run: mise install
 
-      # lis ships as a GitHub release, not a mise plugin (see mise.toml).
-      # Pinned to 0.13.2, the version mise.toml says lll is verified against.
+      - uses: ./.github/actions/go-cache
+        with:
+          key: ${{ matrix.go-cache }}
 
-      - uses: ./.github/actions/setup-browser
+      # LLL-948: only the parts that drive Chromium install it.
+      - if: matrix.browser
+        uses: ./.github/actions/setup-browser
 
       - name: ${{ matrix.name }}
         run: |
-          command -v playwright-cli
+          if [ "${{ matrix.browser }}" = true ]; then command -v playwright-cli; fi
           ${{ matrix.run }}
 
   # The released binary is darwin/arm64 (release.yml), so one job compiles and
@@ -80,6 +93,9 @@ jobs:
         run: mise trust
       - name: Install tools
         run: mise install
+      - uses: ./.github/actions/go-cache
+        with:
+          key: test
       - name: Build and unit tests
         run: "mise run build ::: test"
 
