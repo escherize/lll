@@ -261,7 +261,9 @@ are one database, not two views kept in step.",
     DemoIssue {
       title: "Block me until the card above is done",
       emoji: "\u{26D3}",
-      state: models.IssueState.Backlog,
+      // Todo, not backlog: backlog is never ready (LLL-929), so a backlog
+      // card would stay off --ready after {k}-5 is done and fail its check.
+      state: models.IssueState.Todo,
       priority: models.Priority.Medium,
       label: "cli",
       body: f"  lll issue block {k}-6 {k}-5

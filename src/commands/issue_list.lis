@@ -144,7 +144,8 @@ fn list(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let mut items = fetched
   if let Some(ids) = subtree { items = items.filter(|i| ids.get(i.id).unwrap_or(false)) }
   let mut at = served
-  // LLL-175: --ready is what an agent can pick up now - open, and every
+  // LLL-175: --ready is what an agent can pick up now - todo (never
+  // backlog, LLL-929), and every
   // blocker done or cancelled; --blocked is the complement with at least
   // one open blocker. Decided here, after the fetch, because PocketBase
   // cannot filter on an expanded relation's state.
