@@ -1,0 +1,168 @@
+"""The Claude Code hooks in .claude/hooks (LLL-939, LLL-941, LLL-942).
+
+Each test feeds a hook the JSON Claude Code sends on stdin and checks the
+decision it prints. Repositories are built in temp directories: a primary
+checkout with two worktrees, and a bare "origin" that moves ahead. Nothing
+touches this checkout's refs or the network.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+HOOKS = REPO / ".claude" / "hooks"
+
+
+def hook_env(**extra):
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("GIT_", "LLL_", "CLAUDE_"))
+    }
+    env.update(
+        GIT_AUTHOR_NAME="t",
+        GIT_AUTHOR_EMAIL="t@example.invalid",
+        GIT_COMMITTER_NAME="t",
+        GIT_COMMITTER_EMAIL="t@example.invalid",
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_CONFIG_NOSYSTEM="1",
+    )
+    env.update(extra)
+    return env
+
+
+def run_hook(name, payload, **env):
+    out = subprocess.run(
+        [sys.executable, str(HOOKS / name)],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        env=hook_env(**env),
+        timeout=60,
+    )
+    if out.returncode != 0:
+        raise AssertionError(f"{name} exited {out.returncode}: {out.stderr}")
+    return json.loads(out.stdout) if out.stdout.strip() else None
+
+
+def denied(result):
+    return (
+        result is not None
+        and result["hookSpecificOutput"]["permissionDecision"] == "deny"
+    )
+
+
+def git(cwd, *args):
+    subprocess.run(
+        ["git", "-C", str(cwd), *args],
+        check=True,
+        capture_output=True,
+        env=hook_env(),
+    )
+
+
+def commit(cwd, msg):
+    git(cwd, "commit", "--allow-empty", "-q", "-m", msg)
+
+
+class Repos(unittest.TestCase):
+    """A primary checkout on main with worktrees `mine` and `other`."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        base = Path(os.path.realpath(self._tmp.name))
+        self.base = base
+        self.primary = base / "lll"
+        self.primary.mkdir()
+        git(self.primary, "init", "-q", "-b", "main")
+        commit(self.primary, "root")
+        wt = self.primary / ".claude" / "worktrees"
+        self.mine = wt / "mine"
+        self.other = wt / "other"
+        git(self.primary, "worktree", "add", "-q", "-b", "feat/mine", str(self.mine))
+        git(self.primary, "worktree", "add", "-q", "-b", "feat/other", str(self.other))
+        self.outside = base / "scratch"
+        self.outside.mkdir()
+
+
+class SessionFreshness(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        base = Path(os.path.realpath(self._tmp.name))
+        self.origin = base / "origin.git"
+        git(base, "init", "-q", "--bare", "-b", "main", str(self.origin))
+        seed = base / "seed"
+        git(base, "clone", "-q", str(self.origin), str(seed))
+        (seed / "lisette.toml").write_text('[project]\nversion = "1.12.0"\n')
+        git(seed, "add", "lisette.toml")
+        commit(seed, "root")
+        git(seed, "push", "-q", "origin", "HEAD:main")
+        self.seed = seed
+        self.clone = base / "clone"
+        git(base, "clone", "-q", str(self.origin), str(self.clone))
+        self.stub = base / "lll"
+        self.set_lll("1.12.0")
+
+    def set_lll(self, version):
+        self.stub.write_text(f"#!/bin/sh\necho 'lll {version}'\n")
+        self.stub.chmod(0o755)
+
+    def start(self, cwd=None):
+        return run_hook(
+            "session_freshness.py",
+            {"hook_event_name": "SessionStart", "source": "startup", "cwd": str(cwd or self.clone)},
+            LLL_FRESHNESS_LLL=str(self.stub),
+        )
+
+    def test_current_checkout_is_silent(self):
+        self.assertIsNone(self.start())
+
+    def test_behind_checkout_warns_with_count(self):
+        for i in range(3):
+            commit(self.seed, f"ahead {i}")
+        git(self.seed, "push", "-q", "origin", "HEAD:main")
+        result = self.start()
+        self.assertIsNotNone(result)
+        text = result["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("3 commits behind origin/main", text)
+        self.assertEqual(result["systemMessage"], text)
+
+    def test_worktree_reports_stale_local_main(self):
+        wt = self.clone.parent / "wt"
+        git(self.clone, "worktree", "add", "-q", "-b", "feat/x", str(wt))
+        commit(self.seed, "ahead")
+        git(self.seed, "push", "-q", "origin", "HEAD:main")
+        git(wt, "fetch", "-q", "origin")
+        git(wt, "reset", "-q", "--hard", "origin/main")
+        text = self.start(wt)["hookSpecificOutput"]["additionalContext"]
+        self.assertNotIn("(feat/x) is", text)
+        self.assertIn("Local `main` is 1 commits behind", text)
+
+    def test_old_lll_binary_warns(self):
+        self.set_lll("1.11.0")
+        text = self.start()["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("1.11.0", text)
+        self.assertIn("1.12.0", text)
+
+    def test_outside_git_is_silent(self):
+        self.assertIsNone(self.start(self.clone.parent))
+
+
+class Settings(unittest.TestCase):
+    def test_settings_wire_each_hook(self):
+        settings = json.loads((REPO / ".claude" / "settings.json").read_text())
+        commands = json.dumps(settings["hooks"])
+        for name in ("session_freshness.py",):
+            self.assertIn(name, commands)
+            self.assertTrue((HOOKS / name).is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
