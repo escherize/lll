@@ -58,6 +58,15 @@ description = "Delete Go build cache entries unused for 2 hours or more (safe al
 dir = "{{config_root}}"
 run = "sh scripts/go_cache_trim.sh"
 
+# LLL-949: list agent worktrees under .claude/worktrees that are finished
+# (clean, idle, everything on origin and merged) and, with `-- --remove`,
+# remove them and `git worktree prune`. Dry run by default. Rules are in the
+# script's docstring. Never touches the main checkout or a dirty worktree.
+[tasks.worktree-reap]
+description = "List finished agent worktrees; `-- --remove` removes them (dry run by default)"
+dir = "{{config_root}}"
+run = "python3 scripts/worktree_reap.py"
+
 [tasks.build]
 description = "Compile lll to target/.lisette/bin/lll"
 depends = ["disk-check"]
@@ -184,6 +193,7 @@ python3 -m unittest discover -s scripts -p 'test_ci_parts.py'
 python3 -m unittest discover -s scripts -p 'test_verify.py'
 python3 -m unittest discover -s scripts -p 'test_tool_pins.py'
 python3 -m unittest discover -s scripts -p 'test_disk_preflight.py'
+python3 -m unittest discover -s scripts -p 'test_worktree_reap.py'
 python3 -m unittest discover -s scripts -p 'test_changelog.py'
 python3 -m unittest discover -s scripts -p 'test_claude_hooks.py'
 python3 scripts/check_assets.py

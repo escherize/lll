@@ -45,6 +45,7 @@ class Preflight(unittest.TestCase):
             "worktree",
             "at least 10 GB free (GATE_MIN_FREE_GB)",
             "mise run go-cache-trim",
+            "mise run worktree-reap",
             "tmutil listlocalsnapshots /",
         ):
             self.assertIn(needle, r.stderr)
