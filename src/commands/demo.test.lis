@@ -1,0 +1,22 @@
+import "models"
+import "records"
+
+/// LLL-929: backlog is never ready, so a demo card whose "Works if" line
+/// promises --ready and 'lll issue next' must be seeded as todo. {k}-6 is
+/// ready once its blocker {k}-5 is done, and not before.
+#[test]
+fn the_demo_dependency_card_becomes_ready_when_its_blocker_is_done() {
+  let issues = demo_issues("DEMO")
+  let card = issues[5]
+  assert card.title == "Block me until the card above is done"
+  assert card.body.contains("absent from --ready until DEMO-5 is done")
+  let blocker = |state: string| models.Issue { id: models.IssueId("five"), state_wire: state, .. }
+  let six = models.Issue {
+    id: models.IssueId("six"),
+    state_wire: card.state.wire(),
+    blocked_by: [models.IssueId("five")],
+    ..
+  }
+  assert !records.is_ready(six, [blocker("todo")])
+  assert records.is_ready(six, [blocker("done")])
+}
