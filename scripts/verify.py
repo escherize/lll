@@ -14,8 +14,9 @@ board, kill the server, delete the temp directory. This does all of it:
    about the wrong thing.
 3. Runs SCRIPT from the scratch directory, outside any checkout so no repo
    .lll.toml applies, with every inherited LLL_* and XDG_CONFIG_HOME removed
-   and LLL_CONFIG_HOME set to the scratch config: plain `lll` talks to the
-   scratch board as its member. The board's details are in SCRATCH_* (see
+   and LLL_CONFIG_HOME set to the scratch config: plain `lll` is this
+   checkout's build (first on PATH) and talks to the scratch board as its
+   member. The board's details are in SCRATCH_* (see
    script_env). Output goes to EVIDENCE/run.log, ending in VERIFY_EXIT=N.
 4. Stops only the process group it started and deletes only the lll-scratch-*
    directory that server's banner named. Evidence is never inside it.
@@ -117,6 +118,9 @@ def script_env(board, evidence):
         'SCRATCH_DIR': board['dir'],
         'VERIFY_EVIDENCE': str(evidence),
         'REPO_ROOT': str(REPO),
+        # LLL-940: the dev build is no longer on mise's PATH, so plain `lll`
+        # would be the installed release. Put the build under test first.
+        'PATH': os.pathsep.join([str(BINARY.parent), env.get('PATH', '')]),
     })
     return env
 

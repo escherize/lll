@@ -21,6 +21,10 @@ This repo's work is tracked in team `LLL` on the hosted instance named in
 demo board (`mise run seed`) is the fixture for exercising the tool; it is a
 different url and team. Keep scratch and demo records off the hosted board.
 
+`lll` in the checkout is the installed release; the dev build is not on PATH.
+Run the dev build with `mise run lll -- ARGS` (after `mise run build`) and
+aim it at a scratch board, never at the hosted one (LLL-940).
+
 The sidecar notes repo that used to hold the backlog, findings and decisions
 was imported into the board and archived; its url is in `.private-remote`,
 read-only. If a local `.private` is retained, run `mise run archive-protect`

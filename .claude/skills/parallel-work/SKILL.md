@@ -150,6 +150,13 @@ so a context built before committing silently carries the previous version.
 
 ## Do not let test agents touch the real board
 
+`lll` typed in a checkout is the installed release, not the worktree's build:
+the dev build is not on PATH (LLL-940). Use the installed `lll` for the board's
+own work (claims, comments). Run the build under test with
+`mise run lll -- ARGS` or `target/.lisette/bin/lll`, and give it a scratch
+board's URL and token: `.lll.toml` points every `lll` in the checkout,
+including the dev build, at the hosted board.
+
 Agents exercising lll must run against a throwaway board, never the hosted one.
 Give them a wrapper with the URL, team and token pinned, and an isolated HOME,
 so a forgotten environment variable cannot reach production:

@@ -19,10 +19,6 @@ jq = "1.8"
 node = "24"
 "npm:@playwright/cli" = "0.1.22"
 
-# The binary lis builds, on PATH. With mise activated, `lll` in any shell under
-# the checkout is the freshly built one — no install step, nothing to go stale.
-[env]
-_.path = ["{{config_root}}/target/.lisette/bin"]
 
 # Tasks. `mise tasks` lists them. Each pins dir to the checkout root so builds
 # and repository scripts resolve their inputs consistently. The server embeds
@@ -73,6 +69,24 @@ run = """
 . scripts/tool_pins.sh
 lis build
 """
+
+# LLL-940: the dev build is NOT on PATH. `lll` in a checkout is the installed
+# release, the tracker client for the hosted board in .lll.toml. Before this,
+# [env] _.path put target/.lisette/bin first, so any `lll` typed in a worktree
+# was that worktree's uncommitted build writing to production. Run the dev
+# build on purpose with `mise run lll -- ARGS`, or by its path. It runs in the
+# caller's directory, keeps the caller's environment, and does not rebuild:
+# `mise run build` first.
+[tasks.lll]
+description = "Run this checkout's dev build (target/.lisette/bin/lll) with the given arguments; build first"
+dir = "{{cwd}}"
+raw = true
+quiet = true
+run = '''
+bin="{{config_root}}/target/.lisette/bin/lll"
+[ -x "$bin" ] || { echo "mise run lll: no dev build at $bin; run 'mise run build' first" >&2; exit 127; }
+exec "$bin" "$@"
+'''
 
 [tasks.dev]
 description = "Build, then run PocketBase + the web board"

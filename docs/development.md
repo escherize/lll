@@ -12,6 +12,7 @@ shadowed inside mise tasks by the pinned version.
 
 ```sh
 mise run build     # binary at target/.lisette/bin/lll
+mise run lll -- issue list --team DEMO   # run that dev build, in the current directory
 mise run test      # unit tests
 mise run e2e       # full e2e: CLI + watch + web board + lll up
 mise run gate      # build, test and e2e: what a change must pass to land
@@ -33,6 +34,12 @@ it is removed: `tmutil listlocalsnapshots /` lists them.
 Run these from any shell: each task clears inherited `LLL_*` settings and
 selects bundled Chromium when Google Chrome is not installed
 (`scripts/task_env.sh`).
+
+The dev build is not on PATH. In a checkout, `lll` is the installed release,
+and `.lll.toml` points it at the hosted board, so that is the client for
+tracking work. Run the dev build on purpose with `mise run lll -- ARGS` or by
+its path, and point it at a scratch board (LLL-940). `mise run lll` does not
+rebuild; run `mise run build` first.
 
 Markup and CSS are embedded, so edits need a rebuild.
 `mise run scratch -- --no-open` starts an isolated test board.
