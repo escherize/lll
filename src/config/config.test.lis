@@ -57,6 +57,18 @@ fn fixture(repo_toml: string, home_toml: string) -> Result<(string, string), str
   Ok((root, home))
 }
 
+/// Remove the temp tree `fixture` or `plain_fixture` made, given the `home`
+/// it yielded: both put `home` directly under their `lll-` temp directory.
+/// Defer it beside each fixture call, or every run leaves the tree in
+/// $TMPDIR (LLL-950). The prefix check keeps a wrong argument from removing
+/// anything that is not such a tree.
+fn remove_fixture(home: string) {
+  let base = filepath.Dir(home)
+  if filepath.Base(base).starts_with("lll-") {
+    let _ = os.RemoveAll(base)
+  }
+}
+
 /// Write `text` to `path`, creating its directory. Empty text writes nothing:
 /// an absent file is a case these tests need.
 fn write(path: string, text: string) -> Result<(), string> {
@@ -114,6 +126,7 @@ fn repo_file_supplies_team_without_losing_the_home_url_and_sort() {
     "team = \"REPO\"\n",
     "url = \"http://home:9999\"\nme = \"homer\"\nsort = \"-updated\"\n",
   )
+  defer remove_fixture(home)
   let assert Ok(cfg) = load_from(root, home)
   assert cfg.team == "REPO"
   // First-wins threw all three away the moment a repo file existed, which is
@@ -128,6 +141,7 @@ fn the_repo_file_overrides_the_home_file_key_by_key() {
     "team = \"REPO\"\n",
     "url = \"http://home:9999\"\nteam = \"HOME\"\n",
   )
+  defer remove_fixture(home)
   let assert Ok(cfg) = load_from(filepath.Join(root, "src"), home)
   assert cfg.team == "REPO"
   assert cfg.url == "http://home:9999"
@@ -138,6 +152,7 @@ fn the_repo_file_overrides_the_home_file_key_by_key() {
 #[test]
 fn a_subdirectory_finds_the_repo_root_file() {
   let assert Ok((root, home)) = fixture("team = \"REPO\"\n", "url = \"http://home:9999\"\n")
+  defer remove_fixture(home)
   let assert Ok(cfg) = load_from(filepath.Join(root, "src", "commands"), home)
   assert cfg.team == "REPO"
 }
@@ -148,6 +163,7 @@ fn the_walk_stops_at_the_git_root() {
   // of reach, or it would silently capture every repo beneath it — a worse
   // bug than the cwd-only lookup the walk replaces.
   let assert Ok((root, home)) = fixture("", "url = \"http://home:9999\"\n")
+  defer remove_fixture(home)
   let assert Ok(from_root) = load_from(root, home)
   assert from_root.team == ""
   let assert Ok(from_sub) = load_from(filepath.Join(root, "src", "commands"), home)
@@ -187,6 +203,7 @@ fn a_plain_directory_inherits_its_team_down_the_subtree() {
   // TASK-212: outside a repo there is no git root to bound the walk, but a
   // scratch project's subdirectories still have to see the file attach wrote.
   let assert Ok((_, home)) = plain_fixture()
+  defer remove_fixture(home)
   let work = filepath.Join(home, "work")
   let assert Ok(here) = load_from(work, home)
   assert here.team == "PLAIN"
@@ -202,6 +219,7 @@ fn the_plain_walk_stops_at_a_git_boundary() {
   // committed team is the repo's business, and inheriting the enclosing
   // directory's would point a real project at a scratch team.
   let assert Ok((_, home)) = plain_fixture()
+  defer remove_fixture(home)
   let co = filepath.Join(home, "work", "co")
   let assert Ok(from_root) = load_from(co, home)
   assert from_root.team == ""
@@ -214,6 +232,7 @@ fn a_toml_directly_in_home_captures_nothing() {
   // $HOME is EXCLUSIVE: a file there would claim every project on the machine
   // by accident. ~/.config/lll/lll.toml is the deliberate way to say that.
   let assert Ok((_, home)) = plain_fixture()
+  defer remove_fixture(home)
   let assert Ok(()) = write(filepath.Join(home, ".lll.toml"), "team = \"HOMETOML\"\n")
   // A directory under $HOME but outside `work`, so the only .lll.toml above it
   // is the excluded one.
@@ -232,6 +251,7 @@ fn a_toml_in_home_captures_nothing_from_home_itself() {
   // rule above exists to skip, and every command run from ~ would silently
   // take that team.
   let assert Ok((_, home)) = plain_fixture()
+  defer remove_fixture(home)
   let assert Ok(()) = write(filepath.Join(home, ".lll.toml"), "team = \"HOMETOML\"\n")
   let assert Ok(cfg) = load_from(home, home)
   assert cfg.team == ""
@@ -243,6 +263,7 @@ fn a_toml_in_home_captures_nothing_from_home_itself() {
 #[test]
 fn load_traced_names_the_file_each_value_came_from() {
   let assert Ok((root, home)) = fixture("team = \"REPO\"\n", "url = \"http://home:9999\"\n")
+  defer remove_fixture(home)
   let assert Ok((cfg, src)) = traced_from(root, home)
   assert cfg.team == "REPO"
   // The repo's file and the machine's are told apart by the type, not by
@@ -264,6 +285,7 @@ fn a_repo_file_repeating_the_home_value_is_still_its_source() {
     "url = \"http://same:1\"\ntoken = \"tok\"\n",
     "url = \"http://same:1\"\ntoken = \"tok\"\nteam = \"HOME\"\n",
   )
+  defer remove_fixture(home)
   let assert Ok((cfg, src)) = traced_from(root, home)
   assert cfg.url == "http://same:1"
   let assert Some(Source.RepoFile(_)) = src.url
@@ -278,6 +300,7 @@ fn a_repo_file_repeating_the_home_value_is_still_its_source() {
 #[test]
 fn an_empty_value_does_not_make_a_file_the_source() {
   let assert Ok((root, home)) = fixture("sort = \"\"\ntoken = \"\"\n", "")
+  defer remove_fixture(home)
   let assert Ok((cfg, src)) = traced_from(root, home)
   assert cfg.sort == ""
   assert cfg.token == ""
@@ -289,6 +312,7 @@ fn an_empty_value_does_not_make_a_file_the_source() {
 #[test]
 fn a_key_spelled_in_another_case_still_names_its_file() {
   let assert Ok((root, home)) = fixture("URL = \"http://same:1\"\n", "url = \"http://same:1\"\n")
+  defer remove_fixture(home)
   let assert Ok((cfg, src)) = traced_from(root, home)
   assert cfg.url == "http://same:1"
   let assert Some(Source.RepoFile(_)) = src.url
@@ -300,7 +324,10 @@ fn a_key_spelled_in_another_case_still_names_its_file() {
 fn an_api_url_does_not_invent_a_board_endpoint() {
   for base in ["http://127.0.0.1:49000", "https://tracker.example.com:8091"] {
     let assert Ok((root, home)) = fixture("team = \"REPO\"\n", f"url = \"{base}\"\n")
-    let assert Ok((cfg, src)) = traced_from(root, home)
+    // No defer in a loop: read, remove, then assert.
+    let traced = traced_from(root, home)
+    remove_fixture(home)
+    let assert Ok((cfg, src)) = traced
     assert cfg.web_url == ""
     assert src.web_url == None
   }
@@ -316,6 +343,7 @@ fn a_repo_file_without_token_keeps_the_home_one() {
     "team = \"REPO\"\n",
     "url = \"http://home:9999\"\ntoken = \"home-token\"\n",
   )
+  defer remove_fixture(home)
   let assert Ok((cfg, src)) = traced_from(root, home)
   assert cfg.token == "home-token"
   let assert Some(Source.HomeFile(token_file)) = src.token
@@ -328,6 +356,7 @@ fn the_repo_file_overrides_the_home_token() {
     "token = \"repo-token\"\n",
     "token = \"home-token\"\n",
   )
+  defer remove_fixture(home)
   let assert Ok(cfg) = load_from(root, home)
   assert cfg.token == "repo-token"
 }
@@ -338,6 +367,7 @@ fn lll_token_beats_both_files_and_is_traced_to_the_env() {
     "token = \"repo-token\"\n",
     "token = \"home-token\"\n",
   )
+  defer remove_fixture(home)
   let assert Ok((cfg, src)) = traced_with(root, Env { home, token: "env-token", .. })
   assert cfg.token == "env-token"
   assert src.token == Some(Source.Env("LLL_TOKEN"))
@@ -356,6 +386,7 @@ fn every_env_var_overrides_its_file_key_and_is_traced_to_the_env() {
     "team = \"REPO\"\n",
     "url = \"http://home:9999\"\nsort = \"-updated\"\nweb_url = \"http://home:8080\"\n",
   )
+  defer remove_fixture(home)
   let env = Env {
     home,
     url: "http://env:1111",
@@ -383,6 +414,7 @@ fn an_empty_env_var_cannot_clear_a_file_value() {
     "team = \"REPO\"\n",
     "url = \"http://home:9999\"\ntoken = \"home-token\"\n",
   )
+  defer remove_fixture(home)
   let assert Ok((cfg, src)) = traced_from(root, home)
   assert cfg.token == "home-token"
   assert cfg.url == "http://home:9999"
@@ -395,10 +427,12 @@ fn an_empty_env_var_cannot_clear_a_file_value() {
 #[test]
 fn the_default_url_applies_only_when_nothing_supplied_one() {
   let assert Ok((root, home)) = fixture("team = \"REPO\"\n", "")
+  defer remove_fixture(home)
   let assert Ok((cfg, src)) = traced_from(root, home)
   assert cfg.url == "http://127.0.0.1:8090"
   assert src.url == Some(Source.Default)
   let assert Ok((root2, home2)) = fixture("team = \"REPO\"\n", "url = \"http://home:9999\"\n")
+  defer remove_fixture(home2)
   let assert Ok((cfg2, src2)) = traced_from(root2, home2)
   assert cfg2.url == "http://home:9999"
   assert src2.url != Some(Source.Default)
@@ -409,6 +443,7 @@ fn a_team_flag_beats_lll_team_and_is_attributed_to_the_flag() {
   // T7: the attribution comes from the value. LLL_TEAM_FROM_FLAG is gone,
   // so an inherited environment cannot claim a --team nobody typed.
   let assert Ok((root, home)) = fixture("team = \"REPO\"\n", "")
+  defer remove_fixture(home)
   let env = Env { home, team: "ENVTEAM", .. }
   let flagged = Overrides { team: Some("FLAG"), ..no_overrides() }
   let assert Ok(s) = settings_in(root, env, flagged)
@@ -424,6 +459,7 @@ fn a_team_flag_beats_lll_team_and_is_attributed_to_the_flag() {
 #[test]
 fn a_url_flag_beats_lll_url() {
   let assert Ok((root, home)) = fixture("", "url = \"http://home:9999\"\n")
+  defer remove_fixture(home)
   let env = Env { home, url: "http://env:1111", .. }
   let assert Ok(s) = settings_in(root, env, no_overrides())
   let assert Ok((cfg, src)) = s.with_url("http://flag:3333").traced()
@@ -452,7 +488,9 @@ fn the_config_root_is_lll_config_home_then_xdg_then_home() {
 fn lll_config_home_reaches_a_config_outside_home() {
   // LLL-400's harness case, as a value: a config root that is not $HOME.
   let assert Ok((root, home)) = fixture("team = \"REPO\"\n", "url = \"http://home:9999\"\n")
+  defer remove_fixture(home)
   let assert Ok(elsewhere) = os.MkdirTemp("", "lll-elsewhere")
+  defer { let _ = os.RemoveAll(elsewhere) }
   let assert Ok(_) = write(
     filepath.Join(elsewhere, "lll", "lll.toml"),
     "url = \"http://elsewhere:1\"\ntoken = \"elsewhere-token\"\n",
@@ -472,6 +510,7 @@ fn load_home_reads_the_machine_file_alone() {
     "team = \"REPO\"\nurl = \"http://repo:7777\"\n",
     "url = \"http://home:9999\"\nteam = \"HOME\"\n",
   )
+  defer remove_fixture(home)
   let env = Env { home, url: "http://env:1111", .. }
   let assert Ok(s) = settings_in(root, env, no_overrides())
   let assert Ok(cfg) = s.load_home()
@@ -484,6 +523,7 @@ fn a_broken_file_fails_the_reads_not_the_settings() {
   // `lll --help` and `lll config init` must still work beside a file that
   // does not parse; the error is returned where configuration is read.
   let assert Ok((root, home)) = fixture("team = \n", "")
+  defer remove_fixture(home)
   let assert Ok(s) = settings_in(root, env_at(home), no_overrides())
   let assert Err(e) = s.traced()
   assert e.contains("parsing")
@@ -533,6 +573,7 @@ fn given_settings_read_no_file_and_no_environment() {
 #[test]
 fn repeated_resolution_from_one_directory_agrees() {
   let assert Ok((root, home)) = fixture("team = \"REPO\"\n", "url = \"http://home:9999\"\ntoken = \"t\"\n")
+  defer remove_fixture(home)
   let assert Ok(a) = load_from(root, home)
   let assert Ok(b) = load_from(filepath.Join(root, "src"), home)
   let assert Ok(c) = load_from(root, home)
@@ -684,6 +725,7 @@ fn resolve_reads_logins_toml_beside_the_home_config() {
     f"team = \"PAY\"\nurl = \"{a}\"\n",
     "url = \"https://lll.example.com\"\ntoken = \"hosted-tok\"\n",
   )
+  defer remove_fixture(home)
   let logins_path = filepath.Join(home, ".config", "lll", "logins.toml")
   let assert Ok(_) = write(logins_path, f"\"{a}\" = \"local-tok\"\n")
   let assert Ok((cfg, src)) = traced_from(root, home)
@@ -699,6 +741,7 @@ fn resolve_reads_logins_toml_beside_the_home_config() {
 #[test]
 fn a_broken_logins_toml_names_itself() {
   let assert Ok((root, home)) = fixture("team = \"PAY\"\n", "")
+  defer remove_fixture(home)
   let assert Ok(_) = write(filepath.Join(home, ".config", "lll", "logins.toml"), "not toml\n")
   let Err(e) = traced_from(root, home) else { panic("expected a parse error") };
   assert e.contains("logins.toml")
@@ -713,6 +756,7 @@ fn a_board_counts_only_beside_the_url_in_the_same_file() {
     f"team = \"APR\"\nurl = \"{a}\"\nboard = \"b-apr\"\n",
     "url = \"https://lll.example.com\"\nboard = \"b-hosted\"\n",
   )
+  defer remove_fixture(home)
   let assert Ok(here) = settings_in(root, env_at(home), no_overrides())
   let Some((board, path)) = here.dir_board() else { panic("expected the repo board") };
   assert board == "b-apr"
@@ -754,6 +798,7 @@ fn a_home_login_for_another_board_is_not_sent() {
     "team = \"APR\"\n",
     f"url = \"{a}\"\ntoken = \"vis-tok\"\nboard = \"b-vis\"\n",
   )
+  defer remove_fixture(home)
   let assert Ok(here) = settings_in(root, env_at(home), no_overrides())
   let assert Ok(cfg) = here.with_server_board("b-vis").config()
   assert cfg.token == "vis-tok"
@@ -779,6 +824,7 @@ fn a_fresh_home_login_for_the_board_beats_an_older_saved_one() {
     "team = \"APR\"\n",
     f"url = \"{a}\"\ntoken = \"fresh-tok\"\nboard = \"b-x\"\n",
   )
+  defer remove_fixture(home)
   let assert Ok(_) = write(filepath.Join(home, ".config", "lll", "logins.toml"), f"\"{a}#b-x\" = \"old-tok\"\n\"{a}#b-y\" = \"y-tok\"\n")
   let assert Ok(here) = settings_in(root, env_at(home), no_overrides())
   let assert Ok(cfg) = here.with_server_board("b-x").config()
@@ -791,6 +837,7 @@ fn a_fresh_home_login_for_the_board_beats_an_older_saved_one() {
 #[test]
 fn mark_login_board_rewrites_only_the_unmarked_key() {
   let assert Ok(dir) = os.MkdirTemp("", "lll-logins")
+  defer { let _ = os.RemoveAll(dir) }
   let path = filepath.Join(dir, "logins.toml")
   let a = "http://127.0.0.1:8090"
   let assert Ok(_) = write(path, f"\"{a}\" = \"tok\"\n\"{a}1\" = \"other\"\n")
@@ -830,9 +877,13 @@ fn auto_update_is_read_from_the_config_files() {
   ]
   for (repo, home_toml, want) in rows {
     let assert Ok((root, home)) = fixture(repo, home_toml)
-    assert auto_update_in(root, home) == Ok(want)
+    // No defer in a loop: read, remove, then assert.
+    let got = auto_update_in(root, home)
+    remove_fixture(home)
+    assert got == Ok(want)
   }
   let assert Ok((root, home)) = fixture("", "url = \"http://home:9999\"\nauto_update = false\n")
+  defer remove_fixture(home)
   let assert Ok(cfg) = load_from(root, home)
   assert cfg.url == "http://home:9999"
 }
