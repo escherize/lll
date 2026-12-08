@@ -104,6 +104,7 @@ assert_contains() { # haystack needle label
   # match status is unchanged.
   printf '%s' "$1" | grep -F -- "$2" >/dev/null || fail "$3: expected '$2' in output:
 $1"
+  _e2e_prove "$1"
 }
 
 # Assert on what a CLI READ returned, keeping two failures apart (LLL-412).
@@ -130,6 +131,12 @@ $out"
 $out"
 }
 
+# Run a command from another directory, for assert_cli_* (which take a command,
+# not a shell line). The cd happens in the read's own subshell.
+in_dir() { # dir command...
+  cd "$1" && shift && "$@"
+}
+
 assert_cli_lacks() { # label pattern command...
   local label=$1 pattern=$2 out status=0
   shift 2
@@ -141,7 +148,38 @@ $out"
   return 0
 }
 
+# A negative assertion needs proof that the response it reads is the real
+# page (LLL-944). Absence from an empty body, a 500 page, a login page or a
+# dead stream reads as "correctly hidden", and many of these guard team-scope
+# leaks. So assert_not_contains refuses an empty haystack, and refuses one
+# that no assert_contains has matched yet: check something the response must
+# hold (the positive sentinel) before checking what it must not.
+#
+# assert_contains records each haystack it matched in a small ring; the
+# negative compares by content, so a refetch is a new response that needs its
+# own sentinel. Plain indexed loops: macOS bash 3.2 errors on "${a[@]}" of an
+# empty array under set -u.
+_E2E_PROVEN_MAX=32
+_E2E_PROVEN_N=0
+_e2e_prove() { # haystack
+  local last=$(((_E2E_PROVEN_N + _E2E_PROVEN_MAX - 1) % _E2E_PROVEN_MAX))
+  [ "$_E2E_PROVEN_N" -gt 0 ] && [ "${_E2E_PROVEN[$last]}" == "$1" ] && return 0
+  _E2E_PROVEN[$((_E2E_PROVEN_N % _E2E_PROVEN_MAX))]=$1
+  _E2E_PROVEN_N=$((_E2E_PROVEN_N + 1))
+}
+_e2e_proven() { # haystack -> 0 when a positive assertion matched it
+  local i n=$_E2E_PROVEN_N
+  [ "$n" -le "$_E2E_PROVEN_MAX" ] || n=$_E2E_PROVEN_MAX
+  for ((i = 0; i < n; i++)); do
+    [ "${_E2E_PROVEN[$i]}" == "$1" ] && return 0
+  done
+  return 1
+}
+
 assert_not_contains() { # haystack needle label
+  [ -n "$1" ] || fail "$3: the response is empty, so the absence of '$2' proves nothing (did the read fail?)"
+  _e2e_proven "$1" || fail "$3: no assert_contains has matched this response, so the absence of '$2' proves nothing; assert something it must hold first (LLL-944):
+$1"
   printf '%s' "$1" | grep -F -- "$2" >/dev/null &&
     fail "$3: did not expect '$2' in output:
 $1" || true

@@ -263,8 +263,7 @@ assert_not_contains "$out" "	low	" "the typed lowercase key is not a second team
 # Read back by the spelling that was typed, and by the stored one.
 out=$(LLL_URL=$URL "$LIN" team view low)
 assert_contains "$out" "Key:    LOW" "a lowercase key looks up the uppercase team"
-out=$(LLL_URL=$URL LLL_TEAM=low "$LIN" issue list)
-assert_not_contains "$out" "no team with key" "a lowercase LLL_TEAM resolves"
+assert_cli_lacks "a lowercase LLL_TEAM resolves" "no team with key" env LLL_URL=$URL LLL_TEAM=low "$LIN" issue list
 # The server enforces it too, so the raw API cannot mint a second spelling.
 api_team=$(curl -s -H "Authorization: Bearer $LLL_TOKEN" -H 'Content-Type: application/json' \
   -d '{"key":"raw","name":"Raw API"}' "$URL/api/collections/teams/records")
@@ -283,6 +282,7 @@ out=$(LLL_URL=$URL "$LIN" team archive QA)
 assert_contains "$out" "Archived team QA" "team archive says what it did"
 assert_contains "$out" "lll team unarchive QA" "team archive names the way back"
 out=$(LLL_URL=$URL "$LIN" team list)
+assert_contains "$out" "ENG" "team list still lists the live teams"
 assert_not_contains "$out" "QA" "team list hides archived teams by default"
 out=$(LLL_URL=$URL "$LIN" team list --archived)
 assert_contains "$out" "QA	Quality	(archived)" "team list --archived shows archived teams, marked"
@@ -318,9 +318,10 @@ assert_contains "$out" "Created QA-1" "an unarchived team takes new issues again
 # LLL-679: an archived team is read-only, so its open issues are not ready:
 # not in list --ready across every team, and never offered by issue next.
 LLL_URL=$URL "$LIN" team archive QA >/dev/null
-out=$(cd "$DATA_DIR" && env -u LLL_TEAM LLL_URL=$URL "$LIN" issue list --ready)
-assert_not_contains "$out" "QA-1" "list --ready with no team skips an archived team"
+assert_cli_lacks "list --ready with no team skips an archived team" "QA-1" \
+  in_dir "$DATA_DIR" env -u LLL_TEAM LLL_URL=$URL "$LIN" issue list --ready
 out=$(cd "$DATA_DIR" && env -u LLL_TEAM LLL_URL=$URL "$LIN" issue next 2>&1 || true)
+assert_contains "$out" "ENG-" "issue next with no team offers a live team's issue"
 assert_not_contains "$out" "QA-" "issue next with no team never offers an archived team's issue"
 set +e
 out=$(cd "$DATA_DIR" && env -u LLL_TEAM LLL_URL=$URL "$LIN" issue next --team QA 2>&1); rc=$?
@@ -452,6 +453,7 @@ out=$(cd "$WORK" && env -u LLL_URL -u LLL_TEAM HOME="$SET_HOME" "$LLL_ABS" issue
 assert_contains "$out" "ENG-1" "repo team layered over the home url"
 assert_not_contains "$out" "OPS-1" "repo team scopes the list"
 out=$(cd "$WORK" && env -u LLL_URL -u LLL_TEAM HOME="$SET_HOME" "$LLL_ABS" config --list)
+assert_contains "$out" "team=ENG" "config --list shows the layered team"
 assert_not_contains "$out" "me=homer" "legacy identity is ignored when files layer"
 
 # --- discovery walks up to the repo root, not just the cwd (TASK-168) ---
@@ -548,14 +550,17 @@ assert_contains "$out" "ENG-1" "a subdirectory of a plain dir inherits its team"
 mkdir -p "$PLAIN/inner"
 git -C "$PLAIN/inner" init -q
 out=$(cd "$PLAIN/inner" && env -u LLL_TEAM HOME="$SET_HOME" "$LLL_ABS" config --list)
+assert_contains "$out" "team=" "config --list lists the team key"
 assert_not_contains "$out" "ENG" "a .git boundary stops the plain-dir walk"
 # $HOME is exclusive, from below it and from home itself: ~/.config/lll/lll.toml
 # is the deliberate way to set a machine-wide team.
 printf 'team = "HOMET"\n' > "$SET_HOME/.lll.toml"
 mkdir -p "$SET_HOME/scratch"
 out=$(cd "$SET_HOME/scratch" && env -u LLL_TEAM HOME="$SET_HOME" "$LLL_ABS" config --list)
+assert_contains "$out" "team=" "config --list lists the team key"
 assert_not_contains "$out" "HOMET" "a .lll.toml directly in \$HOME captures nothing"
 out=$(cd "$SET_HOME" && env -u LLL_TEAM HOME="$SET_HOME" "$LLL_ABS" config --list)
+assert_contains "$out" "team=" "config --list lists the team key"
 assert_not_contains "$out" "HOMET" "a .lll.toml in \$HOME captures nothing from \$HOME itself"
 rm -f "$SET_HOME/.lll.toml"
 
@@ -664,11 +669,14 @@ assert_contains "$out" "Created ENG-5" "low issue created"
 out=$(LLL_URL=$URL LLL_TEAM=ENG "$LIN" issue list --sort -priority)
 assert_contains "$(printf '%s\n' "$out" | head -1)" "ENG-5" "sort -priority puts low (4) first"
 last=$(printf '%s\n' "$out" | tail -1)
+assert_contains "$last" "ENG-" "sort -priority ends on an issue row"
 assert_not_contains "$last" "ENG-4" "sort -priority ends on an unprioritised issue, not urgent"
 assert_not_contains "$last" "ENG-5" "sort -priority ends on an unprioritised issue, not low"
 out=$(LLL_URL=$URL LLL_TEAM=ENG "$LIN" issue list --sort priority)
 assert_contains "$(printf '%s\n' "$out" | head -1)" "ENG-4" "sort priority leads with urgent (1)"
-assert_not_contains "$(printf '%s\n' "$out" | tail -1)" "ENG-5" "sort priority puts unprioritised below low (4)"
+last=$(printf '%s\n' "$out" | tail -1)
+assert_contains "$last" "ENG-" "sort priority ends on an issue row"
+assert_not_contains "$last" "ENG-5" "sort priority puts unprioritised below low (4)"
 assert_not_contains "$(printf '%s\n' "$out" | head -1)" "ENG-1" "sort priority does not lead with an unprioritised issue"
 
 out=$(LLL_URL=$URL LLL_TEAM=ENG LLL_SORT=-priority "$LIN" issue list)
@@ -939,9 +947,11 @@ assert_contains "$out" "skipped by --yes" "delete --force names --yes"
 out=$(LLL_URL=$URL "$LIN" issue delete ENG-7 --yes)
 assert_contains "$out" "Deleted ENG-7" "forced delete output"
 out=$(LLL_URL=$URL LLL_TEAM=ENG "$LIN" issue list)
+assert_contains "$out" "ENG-1" "the list still holds the other issues"
 assert_not_contains "$out" "ENG-7" "forced delete removed the issue"
 
 python3 "$REPO_ROOT"/scripts/test_cli_read_assertions.py
+python3 "$REPO_ROOT"/scripts/test_negative_assertions.py
 
 # --- members: add + list ---
 out=$(LLL_URL=$URL "$LIN" member add --confirm-admin -n bryan -e bryan@example.com)
@@ -1149,8 +1159,7 @@ out=$(LLL_URL=$URL "$LIN" issue comment ENG-8)
 assert_contains "$out" "Looks good to me, edited" "the refused change left the comment"
 out=$(LLL_URL=$URL LLL_TOKEN="$BRYAN_TOK" LLL_ME=bryan "$LIN" issue comment delete ENG-8 1)
 assert_contains "$out" "Deleted comment #1 on ENG-8 (was bryan's)" "the author deletes and it says whose it was"
-out=$(LLL_URL=$URL "$LIN" issue comment ENG-8)
-assert_not_contains "$out" "Looks good to me, edited" "the deleted comment is gone"
+assert_cli_lacks "the deleted comment is gone" "Looks good to me, edited" env LLL_URL=$URL "$LIN" issue comment ENG-8
 set +e
 out=$(LLL_URL=$URL "$LIN" issue comment delete ENG-8 9 2>&1)
 set -e
@@ -1210,8 +1219,7 @@ assert_contains "$out" "planned" "project list shows status"
 assert_contains "$out" "ENG" "project list shows team"
 # Every project belongs to exactly one team now (TASK-173), so a --team-less
 # create takes LLL_TEAM and there is no "workspace" scope left to print.
-out=$(LLL_URL=$URL LLL_TEAM=OPS "$LIN" project list)
-assert_not_contains "$out" "Auth Revamp" "project list is scoped to the configured team"
+assert_cli_lacks "project list is scoped to the configured team" "Auth Revamp" env LLL_URL=$URL LLL_TEAM=OPS "$LIN" project list
 
 set +e
 out=$(LLL_URL=$URL LLL_TEAM=ENG "$LIN" project create -n "Bad" --status bogus 2>&1)
@@ -1230,8 +1238,7 @@ assert_contains "$out" "bug" "label list has bug"
 assert_contains "$out" "#ff0000" "label list shows color"
 assert_contains "$out" "chore" "label list has chore"
 # Labels are team-owned too, so the other team's list is empty of ours.
-out=$(LLL_URL=$URL LLL_TEAM=OPS "$LIN" label list)
-assert_not_contains "$out" "chore" "label list is scoped to the configured team"
+assert_cli_lacks "label list is scoped to the configured team" "chore" env LLL_URL=$URL LLL_TEAM=OPS "$LIN" label list
 
 # --- LLL-671: with no team, a name is ambiguous, so writers refuse ---
 # Both teams hold a 'triage'. A writer used to act on the first match.
@@ -1335,8 +1342,7 @@ assert_not_contains "$out" "ENG-6" "project view scoped to its issues"
 out=$(LLL_URL=$URL LLL_TEAM=ENG "$LIN" issue list --search "abeled login")
 assert_contains "$out" "ENG-9" "search matches title substring"
 assert_not_contains "$out" "ENG-6" "search hides non-matching titles"
-out=$(LLL_URL=$URL LLL_TEAM=ENG "$LIN" issue list --search "zz-no-such-title")
-assert_not_contains "$out" "ENG-" "non-matching search yields no issues"
+assert_cli_lacks "non-matching search yields no issues" "ENG-" env LLL_URL=$URL LLL_TEAM=ENG "$LIN" issue list --search "zz-no-such-title"
 
 # --- unknown label / project names error with the fix ---
 set +e
@@ -1422,9 +1428,20 @@ curl -sf -X POST "$URL/api/collections/issues/records" -H "$AUTH_HDR" \
 out=$(LLL_URL=$URL LLL_TEAM=OPS "$LIN" issue create -t "Ops noise issue")
 assert_contains "$out" "Created OPS-" "ops noise created"
 wait_for_line "$WATCH_ALL" "created: Backlog noise issue" "unfiltered watch sees backlog create"
-sleep 1
-assert_not_contains "$(cat "$WATCH_TODO")" "Backlog noise issue" "watch --state todo silent for non-matching state"
-assert_not_contains "$(cat "$WATCH_ALL")" "Ops noise issue" "team-scoped watch silent for other teams"
+# A barrier both streams must see (LLL-944): events reach a stream in order,
+# so once it arrives, noise that was going to arrive already has. Without
+# it, a dead stream reads as a correctly silent one.
+out=$(LLL_URL=$URL LLL_TEAM=ENG "$LIN" issue create -t "Watch barrier")
+BKEY=$(printf '%s' "$out" | sed -n 's/^Created \(ENG-[0-9]*\):.*/\1/p')
+[ -n "$BKEY" ] || fail "watch barrier: no issue key in: $out"
+wait_for_line "$WATCH_TODO" "$BKEY created: Watch barrier" "watch --state todo sees the barrier"
+wait_for_line "$WATCH_ALL" "$BKEY created: Watch barrier" "watch sees the barrier"
+todo_seen=$(cat "$WATCH_TODO")
+all_seen=$(cat "$WATCH_ALL")
+assert_contains "$todo_seen" "$BKEY created: Watch barrier" "the todo stream is live"
+assert_contains "$all_seen" "$BKEY created: Watch barrier" "the team stream is live"
+assert_not_contains "$todo_seen" "Backlog noise issue" "watch --state todo silent for non-matching state"
+assert_not_contains "$all_seen" "Ops noise issue" "team-scoped watch silent for other teams"
 
 # update rendered as a state transition (diffed against the seen create)
 out=$(LLL_URL=$URL "$LIN" issue update "$WKEY" --state in-progress)
@@ -1432,8 +1449,14 @@ assert_contains "$out" "Updated $WKEY" "watched update output"
 wait_for_line "$WATCH_ALL" "$WKEY update state: todo -> in-progress" "watch renders state transition"
 # leaving the filter emits nothing: PB only delivers events whose record
 # matches the filter after the change, so todo -> in-progress is silent there
-sleep 1
-assert_not_contains "$(cat "$WATCH_TODO")" "in-progress" "watch --state todo silent when record leaves filter"
+# The barrier again: a todo issue's change the todo stream must show.
+out=$(LLL_URL=$URL "$LIN" issue update "$BKEY" --title "Watch barrier moved")
+assert_contains "$out" "Updated $BKEY" "barrier update output"
+wait_for_line "$WATCH_TODO" "Watch barrier moved" "watch --state todo sees the barrier update"
+todo_seen=$(cat "$WATCH_TODO")
+assert_contains "$todo_seen" "Watch barrier moved" "the todo stream is still live"
+assert_not_contains "$todo_seen" "in-progress" "watch --state todo silent when record leaves filter"
+LLL_URL=$URL "$LIN" issue delete "$BKEY" --yes >/dev/null
 
 # --- lll issue watch: one issue + its comments ---
 LLL_URL=$URL "$LIN" issue watch "$WKEY" > "$WATCH_ISSUE" &
@@ -1670,7 +1693,14 @@ assert_contains "$out" "Deleted $WKEY" "watched delete output"
 wait_for_line "$WATCH_ALL" "$WKEY deleted" "watch sees the delete"
 # Each watcher reads the log on its own, so the JSON one is waited for too
 # before the streams are reaped and its last row is checked below.
-wait_for_line "$WATCH_JSON" '"action":"delete"' 'watch --json sees the delete'
+# Two deletes: the watch barrier's (above) and this one.
+for _ in $(seq 1 100); do
+  [ "$(grep -cF '"action":"delete"' "$WATCH_JSON")" -ge 2 ] && break
+  sleep 0.1
+done
+[ "$(grep -cF '"action":"delete"' "$WATCH_JSON")" -ge 2 ] \
+  || fail "watch --json sees the delete: expected two delete rows in $WATCH_JSON:
+$(cat "$WATCH_JSON")"
 wait_for_line "$WATCH_ISSUE" "$WKEY deleted" "issue watch sees the delete"
 wait_for_line "$WATCH_ISSUE_JSON" '"action":"delete"' 'issue JSON watch sees the delete'
 for _ in $(seq 1 50); do
@@ -2005,8 +2035,7 @@ out=$(LLL_URL=$URL LLL_TEAM=ENG "$LIN" doc view port-notes)
 assert_contains "$out" "Issues:    ENG-1, ENG-2" "doc view shows both links"
 out=$(LLL_URL=$URL LLL_TEAM=ENG "$LIN" issue unlink ENG-2 port-notes)
 assert_contains "$out" "Unlinked ENG-2 from port-notes" "issue unlink output"
-assert_not_contains "$(LLL_URL=$URL LLL_TEAM=ENG "$LIN" issue view ENG-2)" "port-notes" \
-  "issue unlink removes the link"
+assert_cli_lacks "issue unlink removes the link" "port-notes" env LLL_URL=$URL LLL_TEAM=ENG "$LIN" issue view ENG-2
 
 # Explicit keys and board URLs supply scope when no team is configured.
 LINK_HOME="$DATA_DIR/link-home"
@@ -2164,6 +2193,7 @@ assert_contains "$out" "Created doc port-notes" "two teams both hold a doc slugg
 out=$(LLL_URL=$URL LLL_TEAM=OPS "$LIN" doc view port-notes --raw)
 assert_contains "$out" "ops body" "doc view resolves inside the configured team"
 out=$(LLL_URL=$URL LLL_TEAM=OPS "$LIN" doc list)
+assert_contains "$out" "OPS port notes" "doc list shows the team's own doc"
 assert_not_contains "$out" "Port notes" "doc list does not show the other team's doc"
 
 # finding near answers about THIS codebase. Every project has a src/, so an
@@ -2174,6 +2204,7 @@ out=$(LLL_URL=$URL LLL_TEAM=ENG "$LIN" finding near src/pb)
 assert_contains "$out" "migration-hazard" "finding near still finds this team's finding"
 assert_not_contains "$out" "ops-hazard" "finding near never surfaces another team's finding"
 out=$(LLL_URL=$URL LLL_TEAM=OPS "$LIN" finding list)
+assert_contains "$out" "ops-hazard" "finding list shows the team's own finding"
 assert_not_contains "$out" "migration-hazard" "finding list is scoped too"
 
 # With no team there is nothing to scope to, so the answer is a refusal
@@ -2205,13 +2236,15 @@ done
 # typed it). It shows view's help and dispatches like view.
 for noun in issue doc finding; do
   [ "$("$LIN" "$noun" read --help)" = "$("$LIN" "$noun" view --help)" ] || fail "$noun read must show view's help"
-  assert_not_contains "$("$LIN" "$noun" --help)" "lll $noun read" "$noun --help omits hidden read"
-  assert_not_contains " $("$LIN" completions bash | grep -F "  $noun)" | head -1 | sed "s/.*words='//;s/'.*//") " " read " "$noun completions omit hidden read"
+  assert_cli_lacks "$noun --help omits hidden read" "lll $noun read" "$LIN" "$noun" --help
+  words=" $("$LIN" completions bash | grep -F "  $noun)" | head -1 | sed "s/.*words='//;s/'.*//") "
+  assert_contains "$words" " list " "$noun completions list its verbs"
+  assert_not_contains "$words" " read " "$noun completions omit hidden read"
 done
 out=$(env LLL_URL=$URL LLL_TEAM=ENG "$LIN" finding read migration-hazard --raw)
 assert_contains "$out" "Migrations are a merge hazard." "finding read reads a finding by slug"
 for noun in issue doc finding member; do
-  assert_not_contains "$("$LIN" "$noun" --help)" "the same command as" "canonical help has no duplicate alias rows"
+  assert_cli_lacks "canonical help has no duplicate alias rows" "the same command as" "$LIN" "$noun" --help
 done
 
 # Labels are team-owned, so the same name on two boards is two labels and an
@@ -2230,6 +2263,7 @@ ops_pb=$(curl -sf -H "$AUTH_HDR" "$URL/api/collections/labels/records?perPage=20
 got=$(LLL_URL=$URL LLL_TEAM=ENG "$LIN" issue view ENG-1 --json | jq -r --arg id "$ops_pb" '.labels | index($id) // "absent"')
 [ "$got" = "absent" ] || fail "ENG-1 picked up OPS's pb label ($ops_pb)"
 out=$(env LLL_URL=$URL "$LIN" issue view ENG-2 --raw)
+assert_contains "$out" "ENG-2" "issue view --raw shows the issue"
 assert_not_contains "$out" "Related findings" "an issue with no matches renders no findings section"
 out=$(LLL_URL=$URL "$LIN" issue view ENG-2 --json)
 printf '%s' "$out" | jq -e '.findings == []' >/dev/null || fail "empty JSON findings must be an array"
@@ -2733,6 +2767,7 @@ assert_contains "$out" "released bryan's claim" "clearing the assignee under a c
 assert_not_contains "$out" "forced" "the holder's own clear is not forced"
 assert_contains "$out" "assignee=none" "update names what it set (TASK-320)"
 out=$(env $E "$LIN" issue view "$CKEY")
+assert_contains "$out" "Claimed:" "issue view shows the claim line"
 assert_not_contains "$out" "Claimed:   bryan" "the claim is gone with the assignee"
 out=$(env $E LLL_TOKEN="$BRYAN_TOK" LLL_ME=bryan "$LIN" issue claim "$CKEY")
 assert_contains "$out" "Claimed $CKEY for bryan" "and it can be claimed afresh"
@@ -3035,6 +3070,7 @@ got=$(env $E "$LIN" issue view "$WKEY" --json | jq -r '"\(.work_branch)|\(.work_
 # a same-site restart is silent: the slot stands, no auto-comment
 out=$(cd "$WREPO_A" && env $E LLL_WORK_HOST=site-a "$LLL_ABS" issue start --branch "$WKEY")
 out=$(env $E "$LIN" issue view "$WKEY")
+assert_contains "$out" "Work:      $WBRANCH @ site-a" "the same site still holds the slot"
 assert_not_contains "$out" "work moved" "same-site restart leaves no comment"
 
 # a start from a second site replaces the slot and records the displaced one
@@ -3048,7 +3084,9 @@ out=$(env $E "$LIN" issue view "$WKEY")
 assert_contains "$out" "Work:      $WBRANCH @ site-b:$WROOT_B" "a second site replaces the slot"
 # scoped to the Work line: the displaced site legitimately survives in the
 # auto-comment trail below it
-assert_not_contains "$(printf '%s' "$out" | grep '^Work:')" "site-a:" "the old site left the slot"
+work_line=$(printf '%s' "$out" | grep '^Work:')
+assert_contains "$work_line" "site-b:" "the Work line names the new site"
+assert_not_contains "$work_line" "site-a:" "the old site left the slot"
 assert_contains "$out" \
   "work moved: $WBRANCH @ site-a:$WROOT_A -> $WBRANCH @ site-b:$WROOT_B" \
   "displacement leaves the auto-comment trail"
@@ -3063,6 +3101,7 @@ assert_contains "$out" "Work:      $WBRANCH @ site-b:$WROOT_B (last seen)" \
 # releasing the claim dims it too, even while in-progress
 out=$(env $E "$LIN" issue update "$WKEY" --state in-progress)
 out=$(env $E "$LIN" issue view "$WKEY")
+assert_contains "$out" "Work:      $WBRANCH @ site-b" "reopened: the slot stands"
 assert_not_contains "$out" "last seen" "reopened and still claimed: fresh again"
 out=$(env $E LLL_TOKEN="$BRYAN_TOK" LLL_ME=bryan "$LIN" issue release "$WKEY")
 out=$(env $E "$LIN" issue view "$WKEY")
@@ -3096,7 +3135,9 @@ HOME_TOK=$(sed -n 's/^token = "\(.*\)"$/\1/p' "$E2E_HOME/.config/lll/lll.toml")
 [ -n "$HOME_TOK" ] || fail "login stored no token in the home config"
 assert_not_contains "$login_out" "$HOME_TOK" "login output never echoes the token"
 if [ -f "$REPO_ROOT/.lll.toml" ]; then
-  assert_not_contains "$(cat "$REPO_ROOT/.lll.toml")" "$HOME_TOK" "the repo's .lll.toml holds no token"
+  repo_toml=$(cat "$REPO_ROOT/.lll.toml")
+  assert_contains "$repo_toml" "team" "the repo's .lll.toml names a team"
+  assert_not_contains "$repo_toml" "$HOME_TOK" "the repo's .lll.toml holds no token"
 fi
 
 # AC#3: config --list shows where the token came from, never its value — and
@@ -3318,13 +3359,13 @@ out=$(env LLL_ADMIN_EMAIL=stray@elsewhere.invalid LLL_ADMIN_PASSWORD=not-this-se
   "$LIN" bot create bot-stray-env --team ENG --duration 3600 2> "$DATA_DIR/bot-stray.err") \
   || fail "bot create failed beside a stray admin environment: $(cat "$DATA_DIR/bot-stray.err")"
 ignored=$(cat "$DATA_DIR/bot-stray.err")
-assert_not_contains "$ignored" "authenticating as the superuser" "a stray admin environment is never sent"
 assert_contains "$ignored" "LLL_ADMIN_EMAIL/LLL_ADMIN_PASSWORD are set but were not used" "bot create says the admin environment was ignored"
+assert_not_contains "$ignored" "authenticating as the superuser" "a stray admin environment is never sent"
 assert_contains "$ignored" "--admin-email and --admin-password" "and names the flags that use it deliberately"
 assert_not_contains "$ignored" "not-this-server" "the notice prints no admin password"
 assert_not_contains "$ignored" "stray@elsewhere.invalid" "the notice prints no admin email"
-assert_not_contains "$out" "were not used" "the notice stays off stdout"
 assert_contains "$out" "owned by bryan" "the stray admin environment leaves the member as owner"
+assert_not_contains "$out" "were not used" "the notice stays off stdout"
 # Explicit flags are the one way to act as the administrator over a
 # configured member token: the bot is ownerless and no notice prints.
 out=$(env LLL_ADMIN_EMAIL=stray@elsewhere.invalid LLL_ADMIN_PASSWORD=not-this-server LLL_TOKEN="$BRYAN_TOK" \
@@ -3833,6 +3874,7 @@ assert_contains "$out" "<your server url>" "the recipe does not print a defaulte
 assert_not_contains "$out" "--url http://127.0.0.1:8090 --email" "no plausible-wrong url in a runnable line"
 # Once a token is configured the block is gone: it is onboarding, not chrome.
 out=$(HOME="$E2E_HOME" LLL_URL=$URL "$LIN" --help)
+assert_contains "$out" "issue" "--help lists the commands"
 assert_not_contains "$out" "Not set up on a server yet" "the setup block disappears once logged in"
 
 # --- TASK-245: removal, which did not exist -------------------------------
