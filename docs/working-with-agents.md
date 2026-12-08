@@ -7,7 +7,8 @@ sessions. The next agent can retrieve that context before changing code.
 
 Read and claim the task before editing. Check `lll finding near PATH`, read
 records with `lll doc view SLUG`, and search for related decisions or earlier work.
-Leave progress and verification evidence on the issue; close it after delivery.
+Leave progress and verification evidence on the issue. Close it once the change
+is on main, not when the PR opens.
 
 | Record | What belongs there |
 |---|---|

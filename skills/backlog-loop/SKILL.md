@@ -78,8 +78,10 @@ complaints were both false - the help text it said was missing was present on
 eleven lines. A "regression I caused" turned out to predate the change by five
 days.
 
-If you cannot reproduce it, the issue is not ready. Say so and move on. Do not
-implement a fix for a problem you never saw.
+Claim the issue first, then reproduce it: reproducing is work, and the claim
+is what stops a second agent doing the same work. If you cannot reproduce it,
+the issue is not ready. Say so on the issue, release your claim, and move on.
+Do not implement a fix for a problem you never saw.
 
 ## The loop
 
@@ -109,14 +111,15 @@ change. The title lied; the comment did not.
 
 Then, per issue:
 
-1. **Reproduce.** Prove the problem exists, with output you can paste.
-2. **Claim it.** `lll issue claim KEY --agent YOUR-SESSION` then
+1. **Claim it.** `lll issue claim KEY --agent YOUR-SESSION` then
    `lll issue start KEY --agent YOUR-SESSION`.
    Claim is atomic and fails if another member got there first - that refusal is
    the point, let it stop you. (Same token = same member: see the claim trap below.)
    If the orchestrator already claimed it for your identity and label, verify
    that hold instead of re-claiming. Use the same label for comments, and renew
    before the 24-hour limit when the run continues that long.
+2. **Reproduce.** Prove the problem exists, with output you can paste. If it
+   does not, comment what you tried and release the claim.
 3. **Implement.** Smallest change that satisfies the criteria. Nothing else.
    Found a second problem? File it, do not fix it.
 4. **Verify.** See below. Not "tests pass".

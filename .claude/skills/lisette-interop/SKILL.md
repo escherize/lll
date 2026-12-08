@@ -7,7 +7,8 @@ description: Use when changing lll code that crosses Lisette/Go types, parses te
 
 Use this for the situations named above. Basic syntax and project boundaries
 are in [AGENTS.md](../../../AGENTS.md); do not translate Rust or Go syntax by
-analogy. The constraints below were checked with `lis 0.12.0` on 2026-09-12.
+analogy. The constraints below were checked with `lis 0.12.0` on 2026-09-12
+and again with the pinned `lis 0.13.2` on 2026-12-08.
 Recheck the affected signature with `lis doc` when changing toolchains.
 
 ## Text offsets

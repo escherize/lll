@@ -33,6 +33,25 @@ backfill are `lll doc view projects-name-outcomes-not-waves` and
 `lll doc view historical-wave-project-audit`. Agents sharing one member token
 share its claims: finding `shared-member-claims-do-not-isolate-sessions`.
 
+## Roles: worker and orchestrator
+
+The shipped skills describe one agent that does everything from claim to
+close. In this repo the work is split between two roles, and the rules below
+replace the shipped ones where they differ. The orchestrator's authority is in
+the board doc `orchestrator` (`lll doc view orchestrator --team LLL`), set by
+the owner on 2026-12-06.
+
+| Step | Worker (one issue, its own bot) | Orchestrator (hq) |
+| --- | --- | --- |
+| Isolate | Takes a worktree before the first edit, always. | Writes no code. |
+| Claim | Claims before any work on the issue, reproduction included. If the orchestrator already claimed it for this bot and label, verifies that hold instead. | May claim for a worker. |
+| Merge | Never. Stops at a pushed branch and an open PR. | Merges when CI is green, the PR is mergeable, and a separate reviewer approved the current head. |
+| Close | Never. Comments the PR link and evidence on the issue. | Closes the issue once the change is on main. |
+| Outcome label | Never. | Set at close from the reviewer's verdict: `outcome:clean`, `outcome:changed` or `outcome:blocked`. |
+
+An agent working in this repo without an orchestrator holds both roles, and
+the shipped skills apply as written.
+
 ## The gate and verification: two commands
 
 ```sh

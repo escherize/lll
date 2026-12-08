@@ -59,6 +59,10 @@ permissions, merge checks or the repository's workflow.
 
 ## Merging
 
+Merge only if your project gives you that authority. Many give it to one
+orchestrator or a person; a worker without it stops at the open PR and says
+so on the issue. Your repository's instructions name who merges.
+
 ```sh
 gh pr merge N --merge
 ```
