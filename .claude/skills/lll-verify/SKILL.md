@@ -14,7 +14,7 @@ Two commands, run as they are from your own shell (no `env -u`, PATH or
 PLAYWRIGHT_* prefix; `lll-repo` says why none is needed):
 
 ```sh
-mise run gate > gate.log 2>&1; echo "GATE_EXIT=$?" >> gate.log
+mise run gate        # ends target/gate.log with GATE_EXIT=<n>; see lll-repo
 mise run verify -- target/verify/LLL-123/verify.py
 ```
 

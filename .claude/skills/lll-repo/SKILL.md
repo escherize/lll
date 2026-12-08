@@ -36,9 +36,15 @@ share its claims: finding `shared-member-claims-do-not-isolate-sessions`.
 ## The gate and verification: two commands
 
 ```sh
-mise run gate > gate.log 2>&1; echo "GATE_EXIT=$?" >> gate.log   # build + unit tests + full e2e
-mise run verify -- target/verify/LLL-123/verify.py              # your check against a scratch board
+mise run gate                                         # build + unit tests + full e2e
+mise run verify -- target/verify/LLL-123/verify.py   # your check against a scratch board
 ```
+
+The gate records its own result (LLL-943). It writes its output to
+`target/gate.log` and prints `GATE_EXIT=<n>` as the last line, on stdout and
+in the log, then exits n. Read the result with `tail -1 target/gate.log`; do
+not wrap the gate to capture its exit. When the gate fails, mise prints one
+more line on stderr after it, `[gate] ERROR task failed`.
 
 Run both as they are, from your own shell. Do not prefix them with
 `env -u LLL_*`, a PATH edit or PLAYWRIGHT_* variables; the tasks handle each

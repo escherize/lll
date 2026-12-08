@@ -154,9 +154,9 @@ part of the evidence, not an assumption.
 - A deletion: prove the symbol had no callers, with the search you ran.
 
 **Read the exit code you actually care about.** `GATE > log; echo done`
-reports the exit status of `echo`. Append `echo "GATE_EXIT=$?"` immediately
-after the gate and grep the log for it. A run once reported "exit 0" while the
-task runner had refused to start at all.
+reports the exit status of `echo`. A run once reported "exit 0" while the
+task runner had refused to start at all. `verify-gate` (Gate) says how to
+read it.
 
 **Re-run a suspicious failure two or three times before concluding you caused
 it.** Flaky assertions have parked finished work as broken.

@@ -236,8 +236,18 @@ depends = ["build"]
 dir = "{{config_root}}"
 run = ". scripts/task_env.sh; bash scripts/seed.sh"
 
+# LLL-943: `gate` runs gate-steps and writes its output to target/gate.log,
+# ending in GATE_EXIT=<n> on stdout and in the log, and exits n. A failing
+# dependency stops gate-steps before its own run line, so the steps cannot be
+# `gate` itself: the line that records the result has to run after a failure.
 [tasks.gate]
-description = "Everything a change must pass before it lands"
+description = "Everything a change must pass before it lands; writes target/gate.log ending in GATE_EXIT=<n>"
+dir = "{{config_root}}"
+run = "bash scripts/gate.sh"
+
+[tasks.gate-steps]
+description = "The gate's steps without its log; run `mise run gate` instead"
+hide = true
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
 depends = ["build", "test", "e2e"]
 dir = "{{config_root}}"
