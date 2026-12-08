@@ -11,7 +11,7 @@
 
 [tools]
 "github:ivov/lisette" = { version = "0.13.2", version_prefix = "lisette-v" }
-go = "1.27"   # PocketBase v0.40.1 and gopb both declare go 1.27
+go = "1.27.4" # PocketBase v0.40.1 and gopb both declare go 1.27. Patch pinned: mise resolved "1.27" to 1.27.5, which go.dev does not serve (LLL-997).
 jq = "1.8"
 # The browser suites drive playwright-cli, a node program (LLL-909). Pinned to
 # the version .github/actions/setup-browser installs, so the bundled Chromium
