@@ -769,6 +769,25 @@ fn a_home_login_for_another_board_is_not_sent() {
   assert cfg.token == "old-tok"
 }
 
+/// LLL-925 review 4: 'lll login' records the board it logged in to, so a
+/// fresh home login beats an older logins.toml login for the same board.
+/// board_of_login names the board a token was saved for, for the refusal.
+#[test]
+fn a_fresh_home_login_for_the_board_beats_an_older_saved_one() {
+  let a = "http://127.0.0.1:8090"
+  let assert Ok((root, home)) = fixture(
+    "team = \"APR\"\n",
+    f"url = \"{a}\"\ntoken = \"fresh-tok\"\nboard = \"b-x\"\n",
+  )
+  let assert Ok(_) = write(filepath.Join(home, ".config", "lll", "logins.toml"), f"\"{a}#b-x\" = \"old-tok\"\n\"{a}#b-y\" = \"y-tok\"\n")
+  let assert Ok(here) = settings_in(root, env_at(home), no_overrides())
+  let assert Ok(cfg) = here.with_server_board("b-x").config()
+  assert cfg.token == "fresh-tok"
+  assert here.board_of_login(a, "fresh-tok") == "b-x"
+  assert here.board_of_login(a, "y-tok") == "b-y"
+  assert here.board_of_login(a, "unknown") == ""
+}
+
 #[test]
 fn mark_login_board_rewrites_only_the_unmarked_key() {
   let assert Ok(dir) = os.MkdirTemp("", "lll-logins")

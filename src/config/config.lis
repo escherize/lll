@@ -284,6 +284,21 @@ impl Settings {
     None
   }
 
+  /// The board the saved login `tok` for `url` was issued by: the home
+  /// config's `board`, or the `#board` of its logins.toml key. "" when it
+  /// is unmarked or not a saved login (LLL-925).
+  pub fn board_of_login(self, url: string, tok: string) -> string {
+    if tok == "" { return "" }
+    if let Ok(home) = self.load_home() {
+      if same_url(home.url, url) && home.token == tok { return self.home_board }
+    }
+    for (server, saved) in self.logins.tokens {
+      let parts = strings.SplitN(server, "#", 2)
+      if saved == tok && parts.length() == 2 && same_url(parts[0], url) { return parts[1] }
+    }
+    ""
+  }
+
   /// The board id recorded beside the effective url, and the file holding
   /// both, or None (LLL-925). A board from one file next to a url from
   /// another layer names some other server, so it does not count.
@@ -930,12 +945,14 @@ pub fn set_key(path: string, key: string, value: string, private: bool) -> Resul
     if out != "" && !strings.HasSuffix(out, "\n") { out += "\n" }
     out += line + "\n"
   }
-  if private {
-    write_private(path, out)?
-  } else if let Err(e) = os.WriteFile(path, out.bytes(), 0o644) {
-    return Err(f"writing {path}: {e}")
+  if private { return write_private(path, out) }
+  // Replaced, not truncated in place (LLL-925): a board id is learned on an
+  // ordinary command, so another process may be reading .lll.toml now.
+  let mode = match os.Stat(path) {
+    Ok(info) => info.Mode().Perm(),
+    Err(_) => 0o644 as os.FileMode,
   }
-  Ok(())
+  write_replacing(path, out, mode)
 }
 
 /// Pure. Whether a config line assigns `key`.
@@ -975,6 +992,11 @@ pub fn mark_login_board(path: string, url: string, board: string) -> Result<(), 
 /// the link's resolved file, so the link survives and its target gets the
 /// new contents. A path that does not exist yet resolves to itself.
 pub fn write_private(link: string, out: string) -> Result<(), string> {
+  write_replacing(link, out, 0o600)
+}
+
+/// write_private's temp-file-and-rename, with the file left at `mode`.
+fn write_replacing(link: string, out: string, mode: os.FileMode) -> Result<(), string> {
   let path = filepath.EvalSymlinks(link).unwrap_or(link)
   let file = match os.CreateTemp(filepath.Dir(path), ".lll.toml.*") {
     Ok(file) => file,
@@ -985,7 +1007,7 @@ pub fn write_private(link: string, out: string) -> Result<(), string> {
   // up a failed write.
   defer { let _ = os.Remove(tmp) }
   defer file.Close()
-  if let Err(e) = file.Chmod(0o600) {
+  if let Err(e) = file.Chmod(mode) {
     return Err(f"restricting permissions on {tmp}: {e}")
   }
   match file.WriteString(out) {

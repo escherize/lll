@@ -8,6 +8,7 @@ issue a login never receives its token: a fake board that records every
 Authorization header must see none.
 """
 from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
+import base64
 from http.server import BaseHTTPRequestHandler
 import json
 from local_http import LocalHTTPServer
@@ -147,21 +148,42 @@ with tempfile.TemporaryDirectory(prefix='lll-two-boards-') as directory:
                 pass  # the home config's login for this board was the one sent
             else:
                 assert marked in logins.read_text(), logins.read_text()
+
+            if order == ('APR', 'VIS'):
+                # 'lll login' to a local board records the board it logged
+                # in to, so the fresh home login is the one sent there, not
+                # an older logins.toml login for the same board.
+                saved = re.search(rf'^{re.escape(marked)} = "([^"]+)"', logins.read_text(), re.M)
+                token = saved.group(1) if saved else value(home.read_text(), 'token')
+                r = subprocess.run([binary, 'login', '--url', shared, '--token', '-'], input=token + '\n',
+                                   cwd=dirs[first], env=env, text=True, capture_output=True, timeout=30)
+                assert r.returncode == 0, r.stdout + r.stderr
+                assert value(home.read_text(), 'board') == boards[first], home.read_text()
+                assert value(home.read_text(), 'token') == token, home.read_text()
         finally:
             for proc in procs:
                 stop(proc)
 
-    # A board that did not issue the login never receives it.
+    # A board that did not issue a login never receives it, by any path. A
+    # fresh config, so nothing above (the home login) changes the answer.
+    env.update(LLL_CONFIG_HOME=str(root / 'config2'))
+    logins = root / 'config2/lll/logins.toml'
+    home = root / 'config2/lll/lll.toml'
+    home.parent.mkdir(parents=True)
     seen = []
+    answer = {'board': 'b-imposter'}
 
     class Imposter(BaseHTTPRequestHandler):
-        def do_GET(self):
-            seen.append(self.headers.get('Authorization'))
+        def reply(self):
+            seen.append((self.command, self.path, self.headers.get('Authorization')))
             self.send_response(200)
-            self.send_header('Lll-Board', 'b-imposter')
+            if answer['board']:
+                self.send_header('Lll-Board', answer['board'])
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(b'{"items":[],"page":1,"perPage":30,"totalItems":0,"totalPages":0}')
+
+        do_GET = do_POST = reply
 
         def log_message(self, *args):
             pass
@@ -169,20 +191,65 @@ with tempfile.TemporaryDirectory(prefix='lll-two-boards-') as directory:
     server = LocalHTTPServer(('127.0.0.1', 0), Imposter)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     fake = f'http://127.0.0.1:{server.server_address[1]}'
+    plain = root / 'plain'  # no .lll.toml: the home config decides
+    plain.mkdir()
+    vis = boards['VIS']
+
+    def tokens_sent():
+        return [s for s in seen if s[2] is not None]
+
+    def refused(*args, cwd=None, names=(vis,)):
+        r = lll('VIS', *args, cwd=cwd)
+        assert r.returncode == 4, (args, r.returncode, r.stdout, r.stderr)
+        for name in names:
+            assert name in r.stderr, (args, name, r.stderr)
+        assert not tokens_sent(), (args, seen)
+        return r
+
     try:
-        with logins.open('a') as handle:
-            handle.write(f'"{fake}#{boards["VIS"]}" = "vis-token"\n')
+        logins.write_text(f'"{fake}#{vis}" = "vis-token"\n')
         # .lll.toml names VIS's board at the fake address.
-        attach('VIS', fake, boards['VIS'])
-        refused = lll('VIS', 'issue', 'list')
-        assert refused.returncode == 4, (refused.returncode, refused.stdout, refused.stderr)
-        assert 'b-imposter' in refused.stderr and boards['VIS'] in refused.stderr, refused.stderr
-        # No board in .lll.toml: the only login is VIS's, so it is not sent.
+        attach('VIS', fake, vis)
+        refused('issue', 'list', names=(vis, 'b-imposter'))
+        # Review 1: 'lll api' goes through the same check.
+        refused('api', 'GET', '/api/collections/issues/records', names=(vis, 'b-imposter'))
+        refused('api', 'POST', '/api/collections/issues/records', '--body', '{}', names=(vis, 'b-imposter'))
+        # Review 3: no board in .lll.toml, the only login is VIS's: refused,
+        # naming VIS, and the answering board is not recorded.
         attach('VIS', fake)
-        refused = lll('VIS', 'issue', 'list')
-        assert refused.returncode == 4, (refused.returncode, refused.stdout, refused.stderr)
-        assert 'b-imposter' in refused.stderr and boards['VIS'] in refused.stderr, refused.stderr
-        assert seen and all(a is None for a in seen), seen
+        refused('issue', 'list', names=(vis, 'b-imposter'))
+        assert 'board' not in toml('VIS'), toml('VIS')
+        # Review 5: a server with no board id, where one is recorded.
+        answer['board'] = ''
+        attach('VIS', fake, vis)
+        refused('issue', 'list')
+        refused('api', 'GET', '/api/collections/issues/records')
+        # ... and with only the login's board recorded.
+        attach('VIS', fake)
+        refused('issue', 'list')
+        assert 'board' not in toml('VIS'), toml('VIS')
+
+        # Review 2: a home login due for renewal is not posted to the wrong
+        # board's auth-refresh; the refusal ('sent it nothing') is true.
+        answer['board'] = 'b-imposter'
+        def b64(obj):
+            return base64.urlsafe_b64encode(json.dumps(obj).encode()).rstrip(b'=').decode()
+        due = '.'.join([b64({'alg': 'HS256'}), b64({'id': 'abc123def456ghi', 'collectionId': 'pbc_members',
+                        'exp': int(time.time()) + 600, 'refreshable': True, 'type': 'auth'}), 'sig'])
+        logins.write_text('')
+        home.write_text(f'url = "{fake}"\ntoken = "{due}"\nboard = "{vis}"\n')
+        r = refused('issue', 'list', '--team', 'VIS', cwd=plain, names=(vis, 'b-imposter'))
+        assert 'sent it nothing' in r.stderr or 'did not send it' in r.stderr, r.stderr
+        assert not any('auth-refresh' in s[1] for s in seen), seen
+
+        # Review 4: a fresh home login recorded for the answering board wins
+        # over an older logins.toml login for it.
+        answer['board'] = 'b-x'
+        home.write_text(f'url = "{fake}"\ntoken = "fresh-home-token"\nboard = "b-x"\n')
+        logins.write_text(f'"{fake}#b-x" = "old-token"\n')
+        lll('VIS', 'issue', 'list', '--team', 'VIS', cwd=plain)
+        sent = {s[2] for s in tokens_sent()}
+        assert sent == {'Bearer fresh-home-token'}, seen
     finally:
         server.shutdown()
     print('two local boards, either order: ok')

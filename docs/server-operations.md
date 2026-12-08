@@ -63,6 +63,29 @@ other login, and `lll logout` there removes only the board's. A `.lll.toml`
 that already attaches the directory to another team or server is refused
 (exit 4) rather than rewritten.
 
+### Two local boards on one address
+
+Every local board defaults to the same address, so the address does not say
+which board answers. Each server keeps a board id in `<pb-dir>/board_id`
+and sends it as the `Lll-Board` header on every response. Before the CLI
+sends a token to a local url, it reads the id from `/api/health` (with no
+credential) and checks it against the id it recorded:
+
+- `.lll.toml` (or the home config) records `board = "b-..."` beside `url`.
+- A saved login records the board that issued it: `board` in the home
+  config, and a `"url#board"` key in `logins.toml`.
+
+A different id, or no id from a server where one is recorded, is refused
+with exit 4 before any token is sent. The message names both boards and the
+file to fix. A file or login with no id recorded learns the id the first
+time it is used, after the login is accepted. If `lll up` or `lll new` finds
+the port taken, it starts on another port and prints a `WARNING` with the
+`.lll.toml` line to change.
+
+An lll released before board ids does not read `"url#board"` keys. In a
+directory whose login is marked, it reports "not logged in" and sends no
+token.
+
 To choose a network address directly, run `LLL_TEAM=APP lll up --bind YOUR_IP`,
 replacing `YOUR_IP` with this machine’s LAN or Tailscale address. For automatic
 address discovery on a named board, use [network sharing](setup.md#share-a-board-on-a-lan-or-tailscale).

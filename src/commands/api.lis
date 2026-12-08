@@ -71,6 +71,9 @@ fn api(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
 /// the API as it answered. Transport failures still get the client's
 /// "cannot reach PocketBase" message, because that failure is the same one.
 fn send(ctx: pb.Client, method: string, path: string, payload: string, fail: bool) -> Result<output.Output, pb.CliError> {
+  // The board check runs first and may choose the login saved for the
+  // board that answers (LLL-925), so the token is the client's, not cfg's.
+  ctx.check_board()?
   let (cfg, _src) = ctx.settings.traced().map_err(pb.failed)?
   let base = strings.TrimRight(cfg.url, "/")
   let mut req = match http.NewRequest(method, base + path, Some(bytes.NewReader(payload.bytes()))) {
@@ -82,8 +85,8 @@ fn send(ctx: pb.Client, method: string, path: string, payload: string, fail: boo
   if let Some(h) = req.Header {
     let mut h = h
     if payload != "" { h.Set("Content-Type", "application/json") }
-    if cfg.token != "" { h.Set("Authorization", pb.bearer(cfg.token)) }
   }
+  pb.authorize(req, cfg.url, pb.bearer(ctx.token()))?
   let resp = match pb.http_client(pb.Budget.Request).Do(req) {
     Ok(r) => r,
     Err(e) => return Err(pb.unreachable(cfg.url, e)),

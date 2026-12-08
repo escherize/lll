@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -44,7 +45,8 @@ func boardID(dataDir string) (string, error) {
 
 // ServerBoard is the board id the server at base reports, "" when it
 // reports none (an older server) or does not answer within two seconds.
-// It sends no credential.
+// It sends no credential. The header is read from any status and any
+// responder: this tells honest boards apart, it does not authenticate one.
 func ServerBoard(base string) string {
 	client := http.Client{Timeout: 2 * time.Second}
 	resp, err := client.Get(strings.TrimRight(base, "/") + "/api/health")
@@ -53,4 +55,28 @@ func ServerBoard(base string) string {
 	}
 	resp.Body.Close()
 	return resp.Header.Get(BoardHeader)
+}
+
+// boardVerdicts is this process's answer, per base url, to "may a token go
+// there?" (LLL-925): "" for yes, else the refusal. The CLI's board check
+// records it; the one function that sets an Authorization header reads it,
+// so a request path that skipped the check sends no token to a local board.
+var boardVerdicts = struct {
+	sync.Mutex
+	byBase map[string]string
+}{byBase: map[string]string{}}
+
+// SetBoardVerdict records the board check's answer for base.
+func SetBoardVerdict(base, refusal string) {
+	boardVerdicts.Lock()
+	defer boardVerdicts.Unlock()
+	boardVerdicts.byBase[strings.TrimRight(base, "/")] = refusal
+}
+
+// BoardVerdict is the recorded answer for base, and whether one was recorded.
+func BoardVerdict(base string) (string, bool) {
+	boardVerdicts.Lock()
+	defer boardVerdicts.Unlock()
+	refusal, ok := boardVerdicts.byBase[strings.TrimRight(base, "/")]
+	return refusal, ok
 }

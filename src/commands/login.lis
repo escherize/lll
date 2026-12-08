@@ -1,5 +1,6 @@
 import "records"
 import "go:bufio"
+import "go:github.com/escherize/lll/gopb"
 import "go:encoding/json"
 import "go:fmt"
 import "go:golang.org/x/term"
@@ -420,6 +421,15 @@ fn finish_login(
     }
   }
   let path = set_home_key(ctx.settings, "token", token).map_err(|e| e.after(out))?
+  // LLL-925: a local board's login records which board issued it, so it
+  // keeps precedence over an older logins.toml login for that board.
+  // Only beside the url it was logged in at: a login saved while another
+  // layer named the url leaves the home url, and its board, alone.
+  let home_url = ctx.settings.reload().load_home().map_or("", |h| h.url)
+  if config.is_loopback(plan.server) && same_server_url(home_url, plan.server) {
+    let board = gopb.ServerBoard(plan.server)
+    if board != "" { let _ = set_home_key(ctx.settings, "board", board).map_err(|e| e.after(out))? }
+  }
   // LLL-910: the setting sits beside the token it governs. Written after
   // the token, so a failure here leaves the stricter reading: a login with
   // no setting refuses labelled agent writes.
@@ -661,9 +671,16 @@ pub fn renew_login_token(settings: config.Settings) -> (config.Settings, output.
   if saved.token != cfg.token { return (settings, output.none()) }
   if !renews_home_login(src, saved.url, cfg.url) { return (settings, output.none()) }
   if !pb.token_needs_refresh(cfg.token, time.Now().Unix() as int) { return (settings, output.none()) }
+  // LLL-925: the refresh carries the token, so the board that answers is
+  // checked first. A refusal skips the renewal; the command then refuses
+  // with the same message, and nothing was sent.
+  let ctx = pb.Client.new(settings)
+  if ctx.check_board().is_err() || ctx.token() != cfg.token { return (settings, output.none()) }
   match pb.refresh_token(cfg.url, cfg.token) {
     Ok(fresh) => {
-      if let Err(e) = set_home_key(settings, "token", fresh) {
+      // Not set_home_key: the renewed token is the same board's login, so
+      // its recorded board stays (LLL-925).
+      if let Err(e) = set_key_in(home, "token", fresh, true) {
         return (settings, output.notice(f"note: could not save the renewed login token: {e.message}"))
       }
       (settings.reload(), output.none())
