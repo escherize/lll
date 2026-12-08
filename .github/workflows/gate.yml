@@ -112,17 +112,41 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # One check named "gate" that is green only when every part is.
+  # One check named "gate" that is green only when every part is, with one
+  # exception (LLL-932): a macOS job GitHub cancelled because no hosted runner
+  # was assigned. Those cancels come at 15:00 with runner_id 0 and no steps
+  # (5 of 63 attempts, 2026-12-06 to 12-08) and say nothing about the code.
+  # The gate passes with a warning; a macOS job that started and failed, or
+  # was cancelled after it got a runner, still fails it. A release still
+  # needs a green macOS job: scripts/release_check.py requires every job of
+  # CUT's main run to succeed, so rerun the macOS job before tagging.
   gate:
     name: gate
     needs: [checks, macos, context]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
     steps:
       - name: Every part passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MACOS: ${{ needs.macos.result }}
         run: |
-          [ "${{ needs.checks.result }}" = success ] && [ "${{ needs.macos.result }}" = success ] && [ "${{ needs.context.result }}" = success ]
+          [ "${{ needs.checks.result }}" = success ] && [ "${{ needs.context.result }}" = success ] || exit 1
+          [ "$MACOS" = success ] && exit 0
+          if [ "$MACOS" = cancelled ]; then
+            job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+              --jq '.jobs[] | select(.name == "macOS build and unit tests") | "\(.runner_id // 0) \(.steps | length)"')
+            if [ "$job" = "0 0" ]; then
+              echo "::warning title=macOS job never got a runner::GitHub assigned no hosted macOS runner, so the job was cancelled before any step ran. The gate passes on the Linux jobs. Rerun the macOS job before tagging a release from this commit."
+              exit 0
+            fi
+            echo "macOS job was cancelled after it started (runner_id steps: ${job:-not found})" >&2
+          fi
+          echo "macOS build and unit tests: $MACOS" >&2
+          exit 1
 
   linux:
     name: Linux container and browser gate
@@ -159,10 +183,16 @@ jobs:
       - name: Exercise the Linux artifact through the board and realtime browser suite
         run: bash scripts/e2e_web.sh --prebuilt "$RUNNER_TEMP/lll-linux" --require-browser
 
+  # The gate job, not the macOS job, decides the deploy (LLL-932). Without a
+  # status function the `if` implies success(), which also looks at the macOS
+  # job through gate and would skip the deploy after a runner-capacity cancel
+  # that the gate accepted.
   deploy:
     name: Deploy verified main to Fly
     needs: [gate, linux]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      !cancelled() && needs.gate.result == 'success' && needs.linux.result == 'success'
+      && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
