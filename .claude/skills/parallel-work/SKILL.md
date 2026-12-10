@@ -57,9 +57,10 @@ refuses edits in the primary checkout, outside your worktree, under
   never `pop`.
 - **Refs are shared**, so two worktrees cannot check out the same branch, and
   one agent's force-push rewrites what another is building on. Do not force-push.
-- **The remote is shared.** Push your branch. Never push `main`, never merge
-  into it. Integration is the owner's, and a merge you did not coordinate is the
-  one action nobody can see coming.
+- **The remote is shared.** Push your branch. Never push `main`. A worker never
+  merges into it; the orchestrator does, under the rules in lll-repo's
+  "Roles" section. A merge nobody coordinated is the one action nobody can see
+  coming.
 
 ## The claim is the lock
 
@@ -123,9 +124,11 @@ git diff --check
 
 A directory path formats every source file beneath it. Even a single-file
 format can change unrelated existing lines in that file; review those too.
-On lis 0.12.0, formatting can also **delete `///` comments on struct
-fields** (LLL-725). A minimal `struct Example {` with a documented `value:
-string` field becomes `struct Example { value: string }`, losing its docs.
+Formatting also **moves or deletes `///` comments on struct fields**
+(LLL-725, first seen on lis 0.12.0; still true on the pinned 0.13.2, checked
+2026-12-08). A minimal `struct Example {` with a documented `value: string`
+field becomes `struct Example { value: string }`, and the field's doc comment
+moves above the next declaration.
 Before formatting an existing struct, inspect its field comments. For a
 scoped change, preserve those comments and format the new code by hand, or
 format a disposable snippet and apply only the intended text. `--check` is
@@ -189,10 +192,12 @@ other sessions (see the claim section of [lll](../lll/SKILL.md)).
 Leave the board and the remote in a state someone else can read:
 
 - comment on the issue with what changed and the evidence you ran
-- close it, or return it to todo saying what remains - see [backlog-loop](../backlog-loop/SKILL.md)
-  for the selection and honesty rules this pairs with
+- if the work is unfinished, return it to todo saying what remains - see
+  [backlog-loop](../backlog-loop/SKILL.md) for the selection and honesty rules
+  this pairs with
 - push the branch; say its name and the commits in your report
-- then [merge-gate](../merge-gate/SKILL.md) takes it from the open PR
-  onwards; do not close the issue here, it closes when the work is on main
+- then the orchestrator takes it from the open PR with
+  [merge-gate](../merge-gate/SKILL.md); do not close the issue here, it closes
+  when the work is on main (lll-repo, "Roles")
 - if you entered a worktree, commit before you finish, because it can be removed
   with the session

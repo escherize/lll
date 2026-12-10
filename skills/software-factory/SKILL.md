@@ -138,7 +138,9 @@ That ratio is the field's one durable measure of a setup like this.
 
 Label the outcome before closing: `outcome:clean` (no human intervention),
 `outcome:changed` (a human had to touch it), or `outcome:blocked` (handed back
-with the reason). `lll skill get lll` owns the label mechanics.
+with the reason). Whoever closes the issue labels it, unless your
+repository gives that to a reviewer. `lll skill get lll` owns the label
+mechanics.
 
 Then the ratio is a query rather than an archaeology project:
 

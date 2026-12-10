@@ -46,7 +46,7 @@ lll issue start KEY-12 --agent YOUR-SESSION
 # ... work ...
 printf '%s' 'what changed and why' | lll issue comment KEY-12 --agent YOUR-SESSION -b -
 lll issue evidence KEY-12 --command "CMD" --exit-code 0 --agent YOUR-SESSION  # what you ran to check it
-lll issue close KEY-12 --agent YOUR-SESSION  # after delivery; releases your claim
+lll issue close KEY-12 --agent YOUR-SESSION  # once the change is on main; releases your claim
 ```
 
 `claim` atomically acquires an issue for the member authenticated by your token.
@@ -581,9 +581,10 @@ a measurement. Every issue closes carrying exactly one outcome label:
 - `outcome:changed` - landed, but a human had to touch it
 - `outcome:blocked` - handed back, and the issue says why
 
-`lll issue close` takes no `--label`, so the label goes on in the update
-immediately before it. Create the three once per team with `lll label create`;
-run `lll label list` first and reuse rather than minting near-duplicates.
+Whoever closes the issue adds the label, unless your repository's
+instructions give that job to a reviewer. `lll issue close` takes no
+`--label`, so the label goes on in the update immediately before it. Create
+the three once per team with `lll label create`; run `lll label list` first and reuse rather than minting near-duplicates.
 
 **Use `--add-label`, not `--label`.** `--label` REPLACES the set: `lll issue
 update KEY-123 --label outcome:clean` writes that one label and drops every

@@ -104,7 +104,9 @@ one into an unrelated change.
 
 Write it to `target/verify/<issue-key>/`. That path is inside the build output,
 so it is already ignored by git, and it is per-issue, so two agents verifying
-different issues do not overwrite each other.
+different issues do not overwrite each other. It is the only place under
+`target/` you write by hand; AGENTS.md names it as the exception to its
+`target/` rule.
 
 What a proof needs:
 
