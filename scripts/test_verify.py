@@ -100,6 +100,9 @@ class Verify(unittest.TestCase):
         self.assertEqual(lll, {'LLL_CONFIG_HOME': '/tmp/T/lll-scratch-42/config', 'LLL_DEMO_DIR': '/demo'})
         self.assertEqual(env['SCRATCH_BOARD_TOKEN'], 'TOK123')
         self.assertEqual(env['VERIFY_EVIDENCE'], '/ev')
+        # LLL-940: plain `lll` in the script is the build under test, not the
+        # installed release.
+        self.assertEqual(env['PATH'].split(os.pathsep)[0], str(verify.BINARY.parent))
 
     def test_evidence_dir(self):
         repo = Path(tempfile.mkdtemp())

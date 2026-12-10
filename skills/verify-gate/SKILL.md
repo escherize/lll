@@ -29,7 +29,9 @@ conditions, and leave evidence a reviewer can re-run.
 ## Gate - read the exit code you actually care about
 
 A pipeline's status is its LAST command, so `GATE | tail` reports `tail`.
-Capture to a log, append the status on its own line, then grep for it:
+If your project's gate records its own result (some write a log ending in
+`GATE_EXIT=<n>`; your repo's instructions say so), read that. Otherwise
+capture to a log, append the status on its own line, then grep for it:
 
 ```sh
 GATE > gate.log 2>&1; echo "GATE_EXIT=$?" >> gate.log

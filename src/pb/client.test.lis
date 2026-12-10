@@ -289,6 +289,7 @@ fn a_refused_file_token_is_replaced_by_the_one_the_file_holds_now() {
   })))
   defer server.Close()
   let assert Ok(root) = os.MkdirTemp("", "lll-reload")
+  defer { let _ = os.RemoveAll(root) }
   // Out of this checkout: its committed .lll.toml names the hosted server.
   let assert Ok(prev) = os.Getwd()
   defer { let _ = os.Chdir(prev) }
@@ -323,6 +324,7 @@ fn another_servers_token_in_the_file_is_never_sent_here() {
   })))
   defer server.Close()
   let assert Ok(root) = os.MkdirTemp("", "lll-reload-b")
+  defer { let _ = os.RemoveAll(root) }
   let assert Ok(prev) = os.Getwd()
   defer { let _ = os.Chdir(prev) }
   let assert Ok(_) = os.Chdir(root)

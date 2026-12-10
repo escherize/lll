@@ -11,7 +11,7 @@
 
 [tools]
 "github:ivov/lisette" = { version = "0.13.2", version_prefix = "lisette-v" }
-go = "1.27"   # PocketBase v0.40.1 and gopb both declare go 1.27
+go = "1.27.4" # PocketBase v0.40.1 and gopb both declare go 1.27. Patch pinned: mise resolved "1.27" to 1.27.5, which go.dev does not serve (LLL-997).
 jq = "1.8"
 # The browser suites drive playwright-cli, a node program (LLL-909). Pinned to
 # the version .github/actions/setup-browser installs, so the bundled Chromium
@@ -19,10 +19,6 @@ jq = "1.8"
 node = "24"
 "npm:@playwright/cli" = "0.1.22"
 
-# The binary lis builds, on PATH. With mise activated, `lll` in any shell under
-# the checkout is the freshly built one — no install step, nothing to go stale.
-[env]
-_.path = ["{{config_root}}/target/.lisette/bin"]
 
 # Tasks. `mise tasks` lists them. Each pins dir to the checkout root so builds
 # and repository scripts resolve their inputs consistently. The server embeds
@@ -62,6 +58,15 @@ description = "Delete Go build cache entries unused for 2 hours or more (safe al
 dir = "{{config_root}}"
 run = "sh scripts/go_cache_trim.sh"
 
+# LLL-949: list agent worktrees under .claude/worktrees that are finished
+# (clean, idle, everything on origin and merged) and, with `-- --remove`,
+# remove them and `git worktree prune`. Dry run by default. Rules are in the
+# script's docstring. Never touches the main checkout or a dirty worktree.
+[tasks.worktree-reap]
+description = "List finished agent worktrees; `-- --remove` removes them (dry run by default)"
+dir = "{{config_root}}"
+run = "python3 scripts/worktree_reap.py"
+
 [tasks.build]
 description = "Compile lll to target/.lisette/bin/lll"
 depends = ["disk-check"]
@@ -73,6 +78,24 @@ run = """
 . scripts/tool_pins.sh
 lis build
 """
+
+# LLL-940: the dev build is NOT on PATH. `lll` in a checkout is the installed
+# release, the tracker client for the hosted board in .lll.toml. Before this,
+# [env] _.path put target/.lisette/bin first, so any `lll` typed in a worktree
+# was that worktree's uncommitted build writing to production. Run the dev
+# build on purpose with `mise run lll -- ARGS`, or by its path. It runs in the
+# caller's directory, keeps the caller's environment, and does not rebuild:
+# `mise run build` first.
+[tasks.lll]
+description = "Run this checkout's dev build (target/.lisette/bin/lll) with the given arguments; build first"
+dir = "{{cwd}}"
+raw = true
+quiet = true
+run = '''
+bin="{{config_root}}/target/.lisette/bin/lll"
+[ -x "$bin" ] || { echo "mise run lll: no dev build at $bin; run 'mise run build' first" >&2; exit 127; }
+exec "$bin" "$@"
+'''
 
 [tasks.dev]
 description = "Build, then run PocketBase + the web board"
@@ -170,7 +193,9 @@ python3 -m unittest discover -s scripts -p 'test_ci_parts.py'
 python3 -m unittest discover -s scripts -p 'test_verify.py'
 python3 -m unittest discover -s scripts -p 'test_tool_pins.py'
 python3 -m unittest discover -s scripts -p 'test_disk_preflight.py'
+python3 -m unittest discover -s scripts -p 'test_worktree_reap.py'
 python3 -m unittest discover -s scripts -p 'test_changelog.py'
+python3 -m unittest discover -s scripts -p 'test_claude_hooks.py'
 python3 scripts/check_assets.py
 """
 
@@ -236,12 +261,30 @@ depends = ["build"]
 dir = "{{config_root}}"
 run = ". scripts/task_env.sh; bash scripts/seed.sh"
 
+# LLL-943: `gate` runs gate-steps and writes its output to target/gate.log,
+# ending in GATE_EXIT=<n> on stdout and in the log, and exits n. A failing
+# dependency stops gate-steps before its own run line, so the steps cannot be
+# `gate` itself: the line that records the result has to run after a failure.
 [tasks.gate]
-description = "Everything a change must pass before it lands"
+description = "Everything a change must pass before it lands; writes target/gate.log ending in GATE_EXIT=<n>"
+dir = "{{config_root}}"
+run = "bash scripts/gate.sh"
+
+[tasks.gate-steps]
+description = "The gate's steps without its log; run `mise run gate` instead"
+hide = true
 env = { LC_ALL = "C", PYTHONUTF8 = "1" }
 depends = ["build", "test", "e2e"]
 dir = "{{config_root}}"
-run = "echo 'gate green'"
+# LLL-945: LLL_SKIP_BROWSER=1 lets e2e skip its browser checks; a gate that
+# skipped them is not green.
+run = """
+if [ "${LLL_SKIP_BROWSER:-}" = 1 ]; then
+  echo 'gate: LLL_SKIP_BROWSER=1 skipped the browser checks; refusing to call this green' >&2
+  exit 1
+fi
+echo 'gate green'
+"""
 
 # LLL-620: the automated half of a release (docs/release-checklist.md steps
 # 2-4), then the checklist itself. `mise run release-check CUT=<sha>`. Reads

@@ -5,9 +5,8 @@ import json
 import os
 from pathlib import Path
 import queue
-import shutil
 import subprocess
-from browser_session import new_session, open_session, require_result
+from browser_session import new_session, open_session, require_result, require_browser
 import sys
 import threading
 import urllib.request
@@ -96,7 +95,7 @@ assert b'hidden' in missing.until(b'id="issue-description"')
 cli('issue', 'update', key, '-d', '# Diagram\n\n```mermaid\ngraph LR\n  A --> B\n```\n\nKeep this paragraph.')
 print(f'Issue stream: metadata {len(metadata)} bytes; initial description {len(initial)} bytes; edit, clear, independent snapshots and reconnect passed')
 
-if shutil.which('playwright-cli'):
+if require_browser('issue stream browser check'):
     session = new_session()
     try:
         open_session(session, board + '/?board_token=' + os.environ['LLL_TEST_BOARD_TOKEN'])

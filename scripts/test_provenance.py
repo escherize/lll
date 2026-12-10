@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import socket
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,7 +14,7 @@ import urllib.parse
 import urllib.error
 import urllib.request
 
-from browser_session import new_session, open_session, require_result
+from browser_session import new_session, open_session, require_result, require_browser
 
 binary, api, board = sys.argv[1:]
 binary = str(Path(binary).resolve())
@@ -114,7 +113,7 @@ with tempfile.TemporaryDirectory(prefix='lll-provenance-') as directory:
         env=env, capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr
     assert refs in (mirror / 'issues' / (key + '.md')).read_text()
-    if shutil.which('playwright-cli'):
+    if require_browser('provenance browser check'):
         session = new_session()
         try:
             open_session(session, board + '/?board_token=' + os.environ['LLL_TEST_BOARD_TOKEN'])

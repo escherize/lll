@@ -345,7 +345,13 @@ with tempfile.TemporaryDirectory(prefix='lll-631-') as directory:
 
         # Review F3: narrowing a member drops the subscriptions it could no
         # longer make. 'mover' subscribes while it sees every team.
-        events = []
+        # LLL-944: the negative needs a live stream to mean anything. The
+        # reader records its own failure instead of swallowing it, and 'mover'
+        # also holds a team-filtered topic it keeps after narrowing: a barrier
+        # that proves later events still arrive.
+        events = []  # (topic, data) per SSE frame
+        reader_errors = []
+        closing = threading.Event()
         stream = urllib.request.urlopen(urllib.request.Request(api + '/api/realtime'), timeout=30)
         client = None
         while client is None:
@@ -353,28 +359,46 @@ with tempfile.TemporaryDirectory(prefix='lll-631-') as directory:
             if line.startswith('data:'):
                 client = json.loads(line[5:])['clientId']
         topic = f'issues/*?options={options}'
-        assert call(api, '/api/realtime', {'clientId': client, 'subscriptions': [topic]}, toks['mover'])[0] == 204
+        barrier_topic = f'issues/*?options={ok}'
+        assert call(api, '/api/realtime', {'clientId': client, 'subscriptions': [topic, barrier_topic]}, toks['mover'])[0] == 204
 
         def reader():
+            name = None
             try:
                 for raw in stream:
-                    events.append(raw.decode())
-            except Exception:
-                pass
+                    line = raw.decode().rstrip('\r\n')
+                    if line.startswith('event:'):
+                        name = line[6:].strip()
+                    elif line.startswith('data:'):
+                        events.append((name, line[5:]))
+            except Exception as error:
+                if not closing.is_set():
+                    reader_errors.append(error)
         threading.Thread(target=reader, daemon=True).start()
 
-        def saw_event(title):
-            assert patch('issues', issue['id'], 'su', title=title)[0] == 200
-            deadline = time.monotonic() + 3
+        def arrived(on, title, wait=3):
+            deadline = time.monotonic() + wait
             while time.monotonic() < deadline:
-                if any(title in e for e in events):
+                if any(t == on and title in d for t, d in list(events)):
                     return True
                 time.sleep(.1)
             return False
 
-        assert saw_event('rt before narrowing'), 'control: the full-access subscription delivers'
+        def update(title):
+            assert patch('issues', issue['id'], 'su', title=title)[0] == 200
+
+        update('rt before narrowing')
+        assert arrived(topic, 'rt before narrowing'), ('control: the full-access subscription delivers', events, reader_errors)
+        assert arrived(barrier_topic, 'rt before narrowing'), ('control: the barrier subscription delivers', events, reader_errors)
         assert call(api, f"/api/collections/members/records/{ids['mover']}", {'scope': 'teams', 'teams': [alpha['id']]}, su, 'PATCH')[0] == 200
-        assert not saw_event('rt after narrowing'), 'a narrowed member kept a probe subscription'
+        update('rt after narrowing')
+        # Events reach one client in order, so once the barrier's copy of a
+        # LATER change arrives, a copy for the dropped topic would have too.
+        update('rt barrier')
+        assert arrived(barrier_topic, 'rt barrier', wait=10), ('the barrier never arrived: the stream proves nothing', events, reader_errors)
+        assert not reader_errors, reader_errors
+        assert not any(t == topic and 'rt after narrowing' in d for t, d in events), 'a narrowed member kept a probe subscription'
+        closing.set()
         stream.close()
 
         # Review F1: another member's favorite cannot be read off a visible

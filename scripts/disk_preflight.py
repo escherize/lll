@@ -131,6 +131,9 @@ Stopping now, before anything compiles, so this run does not fail halfway with
 "no space left on device" and take sibling worktrees' builds down with it.
 
 To free space:
+  mise run worktree-reap        list finished agent worktrees under .claude/worktrees
+                                (clean, merged, nothing unpushed); add -- --remove
+                                to delete them. Dry run by default.
   mise run go-cache-trim        delete Go build cache entries unused for 2 hours;
                                 safe while other gates run ({cache})
   tmutil listlocalsnapshots /   macOS: Time Machine local snapshots keep deleted

@@ -45,6 +45,7 @@ class Preflight(unittest.TestCase):
             "worktree",
             "at least 10 GB free (GATE_MIN_FREE_GB)",
             "mise run go-cache-trim",
+            "mise run worktree-reap",
             "tmutil listlocalsnapshots /",
         ):
             self.assertIn(needle, r.stderr)
@@ -81,12 +82,22 @@ class Preflight(unittest.TestCase):
 @unittest.skipUnless(shutil.which("mise"), "mise not on PATH")
 class Gate(unittest.TestCase):
     def test_gate_stops_before_building_under_the_threshold(self):
+        # GATE_LOG keeps this inner gate off the outer gate's target/gate.log.
+        log = Path(tempfile.mkdtemp(prefix="lll-gatelog-")) / "gate.log"
+        self.addCleanup(shutil.rmtree, log.parent, True)
         r = subprocess.run(
             ["mise", "run", "gate"], cwd=REPO, capture_output=True, text=True,
-            env=env(GATE_FREE_GB="1"), timeout=120,
+            env=env(GATE_FREE_GB="1", GATE_LOG=str(log)), timeout=120,
         )
         out = r.stdout + r.stderr
-        self.assertNotEqual(r.returncode, 0, out)
+        self.assertEqual(r.returncode, 1, out)
+        # LLL-943: the gate records its own result, last on stdout and in its
+        # log, so `mise run gate | tail` and `tail -1 target/gate.log` both
+        # show the real exit, not tail's.
+        self.assertEqual(r.stdout.splitlines()[-1], "GATE_EXIT=1", out)
+        text = log.read_text()
+        self.assertEqual(text.splitlines()[-1], "GATE_EXIT=1", text)
+        self.assertIn("STOP. 1.0 GB free", text)
         self.assertIn("[disk-check]", out)
         self.assertIn("STOP. 1.0 GB free", out)
         # Nothing after the check ran: no build, no unit tests, no e2e.

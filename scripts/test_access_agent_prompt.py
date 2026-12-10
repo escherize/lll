@@ -128,8 +128,8 @@ with tempfile.TemporaryDirectory(prefix='lll-507-') as directory:
         assert all(token not in reloaded for token in seen), 'page reload redisclosed a token'
         code, refused, _ = page('/t/OTHER_TEAM/settings/access/token',urllib.parse.urlencode({'member':member['id']}))
         assert 'admin password is required' in refused and 'id="access-agent-prompt"' not in refused
-        if bind == '127.0.0.1':
-            from browser_session import diagnostic, require_result
+        from browser_session import diagnostic, require_browser, require_result
+        if bind == '127.0.0.1' and require_browser('access prompt browser check'):
             browser_env = dict(env, PLAYWRIGHT_MCP_CONFIG=str(Path(__file__).resolve().parent/'browser-ci.json'))
             session = uuid.uuid4().hex[:14]
             def browser(*args):

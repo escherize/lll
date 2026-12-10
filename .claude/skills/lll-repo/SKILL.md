@@ -21,6 +21,10 @@ This repo's work is tracked in team `LLL` on the hosted instance named in
 demo board (`mise run seed`) is the fixture for exercising the tool; it is a
 different url and team. Keep scratch and demo records off the hosted board.
 
+`lll` in the checkout is the installed release; the dev build is not on PATH.
+Run the dev build with `mise run lll -- ARGS` (after `mise run build`) and
+aim it at a scratch board, never at the hosted one (LLL-940).
+
 The sidecar notes repo that used to hold the backlog, findings and decisions
 was imported into the board and archived; its url is in `.private-remote`,
 read-only. If a local `.private` is retained, run `mise run archive-protect`
@@ -55,9 +59,15 @@ the shipped skills apply as written.
 ## The gate and verification: two commands
 
 ```sh
-mise run gate > gate.log 2>&1; echo "GATE_EXIT=$?" >> gate.log   # build + unit tests + full e2e
-mise run verify -- target/verify/LLL-123/verify.py              # your check against a scratch board
+mise run gate                                         # build + unit tests + full e2e
+mise run verify -- target/verify/LLL-123/verify.py   # your check against a scratch board
 ```
+
+The gate records its own result (LLL-943). It writes its output to
+`target/gate.log` and prints `GATE_EXIT=<n>` as the last line, on stdout and
+in the log, then exits n. Read the result with `tail -1 target/gate.log`; do
+not wrap the gate to capture its exit. When the gate fails, mise prints one
+more line on stderr after it, `[gate] ERROR task failed`.
 
 Run both as they are, from your own shell. Do not prefix them with
 `env -u LLL_*`, a PATH edit or PLAYWRIGHT_* variables; the tasks handle each

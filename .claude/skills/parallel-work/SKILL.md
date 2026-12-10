@@ -42,6 +42,14 @@ git rev-list --left-right --count main...origin/main   # left = local-only
 
 ## What a worktree does NOT isolate
 
+Hooks in `.claude/settings.json` enforce the rules below for Claude Code
+sessions: `.claude/hooks/bash_guard.py` refuses `git stash`, force-pushes,
+pushes to `main`, `pkill` of lll, `go clean -cache`, `gh pr merge
+--delete-branch` and path-less `lis format`; `.claude/hooks/edit_guard.py`
+refuses edits in the primary checkout, outside your worktree, under
+`.private/`, and under `target/` other than `target/verify/`. Other agents
+(Codex, pi) do not run them, so the rules still apply as written.
+
 - **The stash stack is shared.** Every worktree and every session pops the same
   stack. Never `git stash`. To set work aside, make a WIP commit on your own
   branch. If you truly must stash, `git stash push -u -m "<unique-tag>"`, record
@@ -152,6 +160,13 @@ unchanged and tells you to retry the reference alone -
 so a context built before committing silently carries the previous version.
 
 ## Do not let test agents touch the real board
+
+`lll` typed in a checkout is the installed release, not the worktree's build:
+the dev build is not on PATH (LLL-940). Use the installed `lll` for the board's
+own work (claims, comments). Run the build under test with
+`mise run lll -- ARGS` or `target/.lisette/bin/lll`, and give it a scratch
+board's URL and token: `.lll.toml` points every `lll` in the checkout,
+including the dev build, at the hosted board.
 
 Agents exercising lll must run against a throwaway board, never the hosted one.
 Give them a wrapper with the URL, team and token pinned, and an isolated HOME,

@@ -29,7 +29,7 @@
 # --- build stage: plain go build of the pre-emitted Go ---
 # go.mod says `go 1.27`, so the toolchain must be at least that even though
 # lis itself runs go 1.25.
-FROM golang:1.27-alpine AS build
+FROM golang:1.27.4-alpine AS build
 COPY . /src
 WORKDIR /src/target
 RUN CGO_ENABLED=0 go build -o .lisette/bin/lll .

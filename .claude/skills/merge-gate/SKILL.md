@@ -100,12 +100,7 @@ With `GATE` standing for your project's gate (the command that must pass):
 GATE | tail -5 ; echo "exit=$?"     # WRONG: that is tail's status
 ```
 
-Append the marker inside the same command and grep for it:
-
-```sh
-GATE > gate.log 2>&1; echo "GATE_EXIT=$?" >> gate.log
-grep GATE_EXIT gate.log
-```
+`verify-gate` (Gate) says how to read the gate's real exit.
 
 **`gh run watch --exit-status` exits non-zero when it attaches to a run that has
 already finished.** That is not a failed run. Always confirm the conclusion
