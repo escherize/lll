@@ -496,6 +496,7 @@ fn url_default_hint(origin: Option<config.Source>) -> string {
   match origin {
     Some(config.Source.Env(name)) => f"the default comes from {name} in the environment; correct or unset it",
     Some(config.Source.RepoFile(path)) => f"the default comes from {path}; edit its url line",
+    Some(config.Source.Bot(path)) => f"the default comes from {path} (lll --bot); edit its LLL_URL line",
     Some(config.Source.HomeFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Default) | None => "to change the default, run 'lll config set url URL'",
   }
 }

@@ -3350,6 +3350,33 @@ bot_out=$(env LLL_ADMIN_EMAIL=admin@local.dev LLL_ADMIN_PASSWORD=admin-local-123
 # CLI contract), so the LLL-554 notice stays out of it.
 [ ! -s "$DATA_DIR/bot-owned.err" ] || fail "bot create --env wrote to stderr: $(cat "$DATA_DIR/bot-owned.err")"
 [ "$(printf '%s\n' "$bot_out" | grep -c '^export ')" = 2 ] || fail "bot create --env stdout is not the two export lines: $bot_out"
+# LLL-1003: a bot limited to one team also gets an LLL_TEAM line. LLL-1002:
+# `lll --bot NAME` acts as the bot saved in that file, with no sourcing, and
+# the file's team outranks an inherited LLL_TEAM the bot cannot see.
+bot_cfg="$DATA_DIR/bot-config"
+bot_file="$bot_cfg/lll/bots/bot-eng-only.env"
+mkdir -p "$bot_cfg/lll/bots"
+(umask 077; env LLL_TOKEN="$BRYAN_TOK" HOME="$E2E_HOME" LLL_URL=$URL \
+  "$LIN" bot create bot-eng-only --team ENG --env --duration 3600 > "$bot_file") || fail "bot create --team ENG --env failed"
+grep -qx 'export LLL_TEAM=ENG' "$bot_file" || fail "a single-team bot's --env lines carry no LLL_TEAM: $(sed 's/TOKEN=.*/TOKEN=…/' "$bot_file")"
+[ "$(grep -c '^export ' "$bot_file")" = 3 ] || fail "a single-team bot's --env is not URL, TOKEN and TEAM"
+bot_env() { env -u LLL_TOKEN -u LLL_URL LLL_TEAM=NOPE LLL_CONFIG_HOME="$bot_cfg" HOME="$E2E_HOME" "$LIN" "$@"; }
+out=$(bot_env --bot eng-only whoami 2>&1) || fail "lll --bot whoami failed: $out"
+assert_contains "$out" "bot-eng-only <" "--bot acts as the saved bot"
+assert_contains "$out" "bot:$bot_file" "whoami names the bot file as the token's source"
+assert_not_contains "$out" "$(sed -n 's/^export LLL_TOKEN=//p' "$bot_file")" "whoami prints no token"
+out=$(bot_env --bot bot-eng-only issue list 2>&1) || fail "the bot file's team did not outrank an inherited LLL_TEAM: $out"
+# Without the team line, the inherited team is used and the refusal says
+# where it came from and which teams the bot can see.
+grep -v '^export LLL_TEAM=' "$bot_file" > "$bot_file.tmp" && mv "$bot_file.tmp" "$bot_file" && chmod 600 "$bot_file"
+out=$(bot_env --bot eng-only issue list 2>&1) && fail "a bot listed issues in a team it cannot see: $out"
+assert_contains "$out" "no team 'NOPE' (from LLL_TEAM) among the teams you can see (ENG)" "the refusal names LLL_TEAM and the visible team"
+assert_contains "$out" "pass --team ENG" "and names the team that would work"
+chmod 644 "$bot_file"
+out=$(bot_env --bot eng-only whoami 2>&1) && fail "a bot file others can read was used: $out"
+assert_contains "$out" "chmod 600" "a readable bot file is refused with the fix"
+out=$(bot_env --bot nobody-here whoami 2>&1) && fail "a missing bot file was accepted: $out"
+assert_contains "$out" "lll bot create bot-nobody-here" "a missing bot file names how to make one"
 # Fleet case 09 (LLL-554): an admin pair inherited from another server is
 # wrong here. The member token still creates an owned bot, nothing tries the
 # superuser login, and the prompt format names the ignored pair on stderr

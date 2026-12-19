@@ -84,7 +84,7 @@ impl Client {
     let settings = self.settings.with_url(url)
     let from_home = match self.token_source {
       Some(config.Source.HomeFile(_)) => true,
-      Some(config.Source.Env(_)) | Some(config.Source.RepoFile(_)) | Some(config.Source.Flag(_)) |
+      Some(config.Source.Env(_)) | Some(config.Source.RepoFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) |
         Some(config.Source.Default) | None => false,
     }
     let (token, source) = if from_home && settings.withheld().is_some() {
@@ -136,7 +136,7 @@ impl Client {
   pub fn reload_token(self) -> bool {
     let from_file = match self.token_source {
       Some(config.Source.RepoFile(_)) | Some(config.Source.HomeFile(_)) => true,
-      Some(config.Source.Flag(_)) | Some(config.Source.Env(_)) | Some(config.Source.Default) | None => false,
+      Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) | Some(config.Source.Env(_)) | Some(config.Source.Default) | None => false,
     }
     if !from_file { return false }
     let Ok(base) = self.url() else { return false }
@@ -459,7 +459,7 @@ impl Client {
     let had = self.token()
     let from_file = match self.token_source {
       Some(config.Source.HomeFile(_)) => true,
-      Some(config.Source.RepoFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Env(_)) |
+      Some(config.Source.RepoFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) | Some(config.Source.Env(_)) |
         Some(config.Source.Default) | None => false,
     }
     // No token and no login saved for this url: nothing would be sent, so
@@ -525,7 +525,7 @@ impl Client {
           learned(config.set_key(path, "board", server, true).err(), server, path)
         }
       },
-      Some(config.Source.RepoFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Env(_)) |
+      Some(config.Source.RepoFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) | Some(config.Source.Env(_)) |
         Some(config.Source.Default) | None => (),
     }
     ""
@@ -742,6 +742,7 @@ fn unreachable_hint(base: string, url_origin: Option<config.Source>, e: error) -
     Some(config.Source.RepoFile(path)) => f"this url comes from {path}; edit its url line, or remove it to use the machine's",
     Some(config.Source.HomeFile(path)) => f"this url comes from {path}; fix with 'lll config set url URL' or 'lll login --url URL'",
     Some(config.Source.Flag(spelling)) => f"this url comes from {spelling}",
+    Some(config.Source.Bot(path)) => f"this url comes from {path} (lll --bot); edit its LLL_URL line",
     None => return err,
   }
   err.with_message(err.message + f"\n{line}")
@@ -1021,7 +1022,7 @@ pub fn refresh_token(base: string, tok: string) -> Result<string, CliError> {
 fn corrupted_token(origin: Option<config.Source>) -> CliError {
   let from = match origin {
     Some(config.Source.Env(name)) => name,
-    Some(config.Source.RepoFile(path)) | Some(config.Source.HomeFile(path)) => path,
+    Some(config.Source.RepoFile(path)) | Some(config.Source.HomeFile(path)) | Some(config.Source.Bot(path)) => path,
     Some(config.Source.Flag(_)) | Some(config.Source.Default) | None => "the configured token",
   }
   fail(ErrorKind.Auth, f"the token in {from} is corrupted: it is shaped like a token but its payload does not decode
@@ -1055,7 +1056,7 @@ fn expired_token(tok: string, origin: Option<config.Source>, login: string) -> C
 fn token_named(origin: Option<config.Source>) -> string {
   match origin {
     Some(config.Source.Env(name)) => f"the token in {name}",
-    Some(config.Source.RepoFile(path)) | Some(config.Source.HomeFile(path)) => f"the token in {path}",
+    Some(config.Source.RepoFile(path)) | Some(config.Source.HomeFile(path)) | Some(config.Source.Bot(path)) => f"the token in {path}",
     Some(config.Source.Flag(_)) | Some(config.Source.Default) | None => "your token",
   }
 }
@@ -1070,6 +1071,12 @@ fn token_fix(origin: Option<config.Source>, login: string) -> string {
     // LLL-687: this used to send a repo file's token down the login path too,
     // and the login landed in the home file the repo file outranks.
     Some(config.Source.RepoFile(path)) => f"remove the token line from {path}, which outranks the saved token; then '{login}' saves a new one to the home config. Then 'lll config check' to verify",
+    // LLL-1002: a bot's token is replaced by rotating the bot into the file
+    // --bot reads; a login would not change what --bot sends.
+    Some(config.Source.Bot(path)) => {
+      let member = config.bot_file_member(path)
+      f"its owner (or a superuser) mints a new one: lll bot rotate {member} --env > {path}. Then 'lll --bot {member} whoami' to verify"
+    },
     Some(config.Source.HomeFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Default) | None => f"'{login} --token -' (paste a fresh agent token on stdin), or '{login} --email <your email>' (a person). To mint an agent token, ask a superuser to run 'lll token create <member>'. Then 'lll config check' to verify",
   }
 }
@@ -1079,7 +1086,7 @@ fn token_fix(origin: Option<config.Source>, login: string) -> string {
 /// refuses such a url rather than send credentials there (LLL-688).
 pub fn login_command(base: string, url_origin: Option<config.Source>) -> string {
   match url_origin {
-    Some(config.Source.Env(_)) | Some(config.Source.RepoFile(_)) | Some(config.Source.Flag(_)) => f"lll login --url {base}",
+    Some(config.Source.Env(_)) | Some(config.Source.RepoFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) => f"lll login --url {base}",
     Some(config.Source.HomeFile(_)) | Some(config.Source.Default) | None => "lll login",
   }
 }
@@ -1095,6 +1102,7 @@ pub fn withheld_login(held: config.Withheld) -> CliError {
     Some(config.Source.RepoFile(path)) => (path, f"remove the url line from {path}"),
     Some(config.Source.Env(name)) => (name, f"unset {name}"),
     Some(config.Source.Flag(spelling)) => (spelling, f"drop {spelling}"),
+    Some(config.Source.Bot(path)) => (path, f"drop --bot, or remove the LLL_URL line from {path}"),
     Some(config.Source.HomeFile(_)) | Some(config.Source.Default) | None => ("the configured url", "fix the url"),
   }
   let saved = if held.home_url == "" { "the default url" } else { held.home_url }
@@ -1138,7 +1146,7 @@ fn not_logged_in(base: string, url_origin: Option<config.Source>) -> CliError {
   // called that out, and it is the only line here that actively wasted them.
   let (where_, url_arg) = match url_origin {
     Some(config.Source.Default) => (f"{base} (the default; nothing here configured a url)", "<your server url>"),
-    Some(config.Source.Flag(_)) | Some(config.Source.Env(_)) | Some(config.Source.RepoFile(_)) |
+    Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) | Some(config.Source.Env(_)) | Some(config.Source.RepoFile(_)) |
       Some(config.Source.HomeFile(_)) | None => (base, base),
   }
   fail(ErrorKind.Auth, f"not logged in to {where_}

@@ -67,6 +67,10 @@ pub enum Source {
   Flag(string),
   /// An environment variable, by name ("LLL_URL").
   Env(string),
+  /// The bot file `lll --bot NAME` read (LLL-1002), by path. It outranks
+  /// the environment and the files, as the variables it replaces did when
+  /// the file was sourced; --team and --url outrank it.
+  Bot(string),
   /// A `.lll.toml` found from the working directory: a repo's, or a plain
   /// directory's. It outranks the machine's file, so 'lll config set' and
   /// 'lll login' cannot override what it says.
@@ -79,12 +83,13 @@ pub enum Source {
 }
 
 /// A source as `lll config list` prints it: "flag:--team", "env:LLL_X",
-/// "file:<path>", "default", or "" when nothing set the value.
+/// "bot:<path>", "file:<path>", "default", or "" when nothing set the value.
 pub fn origin(source: Option<Source>) -> string {
   match source {
     None => "",
     Some(Source.Flag(spelling)) => f"flag:{spelling}",
     Some(Source.Env(name)) => f"env:{name}",
+    Some(Source.Bot(path)) => f"bot:{path}",
     Some(Source.RepoFile(path)) | Some(Source.HomeFile(path)) => f"file:{path}",
     Some(Source.Default) => "default",
   }
@@ -161,12 +166,15 @@ pub struct Overrides {
   pub board_token: Option<string>,
   /// The address `lll up --bind` listens on.
   pub bind: Option<string>,
+  /// The bot file `lll --bot NAME` read (LLL-1002): its url, team and token
+  /// each outrank the environment and the files.
+  pub bot: Option<BotFile>,
 }
 
 /// One process's configuration: the environment it was handed, what its
 /// flags overrode, and the config files layered under both, resolved once in
 /// main and passed down (LLL-486). Precedence is decided here and nowhere
-/// else: flags > env > the repo's .lll.toml > the home config > defaults.
+/// else: flags > a --bot file > env > the repo's .lll.toml > the home config > defaults.
 ///
 /// A config file that does not parse is not fatal to building this: `lll
 /// --help` and `lll config init` must still work beside a broken file. The
@@ -248,7 +256,7 @@ impl Settings {
   fn home_login_elsewhere(self, src: Sources) -> bool {
     let from_home = match src.token {
       Some(Source.HomeFile(_)) => true,
-      Some(Source.Env(_)) | Some(Source.RepoFile(_)) | Some(Source.Flag(_)) | Some(Source.Default) | None => false,
+      Some(Source.Env(_)) | Some(Source.RepoFile(_)) | Some(Source.Flag(_)) | Some(Source.Bot(_)) | Some(Source.Default) | None => false,
     }
     if !from_home || self.server_board == "" || self.home_board == self.server_board { return false }
     // An unmarked home login may be any board's; one saved for this board wins.
@@ -439,7 +447,7 @@ impl Settings {
     let Ok(home) = self.home_path() else { return LoginAgents.Unset }
     let from_home = match src.token {
       Some(Source.HomeFile(path)) => path == home,
-      Some(Source.RepoFile(_)) | Some(Source.Env(_)) | Some(Source.Flag(_)) | Some(Source.Default) | None => false,
+      Some(Source.RepoFile(_)) | Some(Source.Env(_)) | Some(Source.Flag(_)) | Some(Source.Bot(_)) | Some(Source.Default) | None => false,
     }
     if !from_home || cfg.token == "" { return LoginAgents.Unset }
     let Ok(data) = os.ReadFile(home) else { return LoginAgents.Unset }
@@ -465,6 +473,20 @@ impl Settings {
   pub fn load_home(self) -> Result<Config, string> {
     let Some(path) = home_file(self.env) else { return Ok(Config { .. }) }
     read_config(path, Config { .. })
+  }
+
+  /// The team the config files name, with the file that names it, leaving
+  /// out the environment and flags; None when no file names one. An error
+  /// about a team LLL_TEAM chose uses it to say what the repo would have
+  /// chosen (LLL-1003).
+  pub fn file_team(self) -> Option<(string, string)> {
+    let mut found: Option<(string, string)> = None
+    for (path, _) in config_files(self.env) {
+      if let Ok(cfg) = read_config(path, Config { .. }) {
+        if cfg.team != "" { found = Some((cfg.team, path)) }
+      }
+    }
+    found
   }
 
   /// Where a repo-level key gets written: the repo file already in play, else
@@ -586,7 +608,7 @@ pub fn login_url(key: string) -> string {
 fn file_of(source: Option<Source>) -> string {
   match source {
     Some(Source.RepoFile(path)) | Some(Source.HomeFile(path)) => path,
-    Some(Source.Flag(_)) | Some(Source.Env(_)) | Some(Source.Default) | None => "",
+    Some(Source.Flag(_)) | Some(Source.Bot(_)) | Some(Source.Env(_)) | Some(Source.Default) | None => "",
   }
 }
 
@@ -639,11 +661,11 @@ pub fn withheld_token(cfg: Config, src: Sources, home_url: string) -> Option<Wit
   if cfg.token == "" { return None }
   match src.token {
     Some(Source.HomeFile(_)) => (),
-    Some(Source.Env(_)) | Some(Source.RepoFile(_)) | Some(Source.Flag(_)) | Some(Source.Default) | None => return None,
+    Some(Source.Env(_)) | Some(Source.RepoFile(_)) | Some(Source.Flag(_)) | Some(Source.Bot(_)) | Some(Source.Default) | None => return None,
   }
   let bound = match src.url {
     Some(Source.HomeFile(_)) | Some(Source.Default) => true,
-    Some(Source.Env(_)) | Some(Source.RepoFile(_)) | Some(Source.Flag(_)) | None => same_url(cfg.url, home_url),
+    Some(Source.Env(_)) | Some(Source.RepoFile(_)) | Some(Source.Flag(_)) | Some(Source.Bot(_)) | None => same_url(cfg.url, home_url),
   }
   if bound { return None }
   Some(Withheld { home_url, url: cfg.url, url_source: src.url })
@@ -717,6 +739,19 @@ fn apply_overrides(
   let (cfg, src) = loaded?
   let mut cfg = cfg
   let mut src = src
+  if let Some(bot) = overrides.bot {
+    let from = Some(Source.Bot(bot.path))
+    if bot.url != "" {
+      cfg.url = strings.TrimRight(bot.url, "/")
+      src.url = from
+    }
+    if bot.team != "" {
+      cfg.team = bot.team
+      src.team = from
+    }
+    cfg.token = bot.token
+    src.token = from
+  }
   if let Some(team) = overrides.team {
     cfg.team = team
     src.team = Some(Source.Flag("--team"))

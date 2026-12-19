@@ -59,6 +59,17 @@ shell, using your person login and the team's key:
 eval "$(lll bot create bot-worker --team MYTEAM --env)"
 ```
 
+An agent that switches identity per command, such as a coordinator, can save
+the export lines once and name the bot on each command instead. Each command
+then stays one plain `lll` invocation, which a prefix permission rule such as
+`Bash(lll:*)` matches:
+
+```sh
+lll bot create bot-coord --team MYTEAM --env > ~/.config/lll/bots/bot-coord.env
+chmod 600 ~/.config/lll/bots/bot-coord.env
+lll --bot coord whoami
+```
+
 A bot token limits what an agent can do on lll only. With `--auto`, a worker
 still runs any shell command as the person launching it, with that person's
 access to files, Git, SSH and other services. A bot token is not a shell sandbox.

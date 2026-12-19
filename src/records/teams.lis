@@ -85,9 +85,57 @@ pub fn configured_team(ctx: pb.Client) -> Result<Option<models.Team>, pb.CliErro
 /// typed LLL and did not know which file had. `config list` knows; so does
 /// this message now.
 pub fn unknown_configured_team(ctx: pb.Client, key: string, origin: Option<config.Source>) -> pb.CliError {
-  if let Some(scoped) = unknown_team_scoped(ctx, key) { return scoped }
   let from = team_named(origin)
+  // LLL-1003: a shell that exports LLL_TEAM=HOME sends a TRIP-only bot to
+  // HOME even inside a checkout whose .lll.toml says TRIP, and the old
+  // refusal did not say that HOME came from the shell. A key typed with
+  // --team on this command line needs no attribution.
+  if let Some(keys) = scoped_team_keys(ctx) {
+    let said = match origin {
+      Some(config.Source.Flag(_)) => "",
+      Some(config.Source.Env(_)) | Some(config.Source.Bot(_)) | Some(config.Source.RepoFile(_)) |
+        Some(config.Source.HomeFile(_)) | Some(config.Source.Default) | None => from,
+    }
+    return pb.fail(
+      pb.ErrorKind.NotFound,
+      f"no team '{key}'{said} among the teams you can see ({team_list(keys)}).{team_fix(ctx, key, origin, keys)}",
+    )
+  }
   pb.fail(pb.ErrorKind.NotFound, f"no team with key '{key}'{from} on the server. 'lll team list' shows the keys; 'lll attach --key KEY' points this directory at one, 'lll config list' shows every value and the file it came from, or create it with 'lll team create {key} -n \"Name\"'")
+}
+
+fn team_list(keys: Slice<string>) -> string {
+  if keys.is_empty() { "none" } else { strings.Join(keys, ", ") }
+}
+
+/// What to do about a configured team the caller cannot see, by where the
+/// key came from (LLL-1003). When a config file names a team the caller can
+/// see, that team is offered first, because the directory would use it
+/// without the override. The command still fails: no team is chosen for the
+/// caller.
+fn team_fix(ctx: pb.Client, key: string, origin: Option<config.Source>, keys: Slice<string>) -> string {
+  let general = " 'lll whoami' shows your access; ask the person who invited you if you need another team."
+  let file = match ctx.settings.file_team() {
+    Some((team, path)) => {
+      let wanted = normalize_team_key(team)
+      if wanted != key && keys.contains(wanted) { Some((wanted, path)) } else { None }
+    },
+    None => None,
+  }
+  let only = if keys.length() == 1 { Some(keys[0]) } else { None }
+  match origin {
+    Some(config.Source.Env(name)) => match (file, only) {
+      (Some((team, path)), _) => f"\n{path} names team {team}, but {name} in the environment overrides it: unset {name}, or pass --team {team}.",
+      (None, Some(team)) => f"\n{name} in the environment chose '{key}': unset {name}, or pass --team {team}.",
+      (None, None) => general,
+    },
+    Some(config.Source.Bot(path)) => match only {
+      Some(team) => f"\nthe LLL_TEAM line in {path} chose '{key}': change it to {team}, or pass --team {team}.",
+      None => general,
+    },
+    Some(config.Source.Flag(_)) | Some(config.Source.RepoFile(_)) | Some(config.Source.HomeFile(_)) |
+      Some(config.Source.Default) | None => general,
+  }
 }
 
 /// Where a configured team key came from, as unknown_configured_team says it.
@@ -95,7 +143,7 @@ fn team_named(origin: Option<config.Source>) -> string {
   match origin {
     Some(config.Source.Flag(spelling)) => f" (from {spelling})",
     Some(config.Source.Env(name)) => f" (from {name})",
-    Some(config.Source.RepoFile(path)) | Some(config.Source.HomeFile(path)) => f" (from {path})",
+    Some(config.Source.RepoFile(path)) | Some(config.Source.HomeFile(path)) | Some(config.Source.Bot(path)) => f" (from {path})",
     Some(config.Source.Default) | None => "",
   }
 }
