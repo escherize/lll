@@ -1,0 +1,115 @@
+import "go:os"
+import "go:path/filepath"
+import "go:strings"
+
+// LLL-1002: `lll --bot NAME` reads the bot's saved export lines.
+
+#[test]
+fn a_bot_name_with_or_without_its_prefix_names_one_member() {
+  let assert Ok(a) = bot_member("lll-hq")
+  let assert Ok(b) = bot_member("bot-lll-hq")
+  assert a == "bot-lll-hq" && b == "bot-lll-hq"
+}
+
+#[test]
+fn a_bot_name_cannot_leave_the_bots_directory() {
+  assert bot_member("../x").is_err()
+  assert bot_member("a/b").is_err()
+  assert bot_member("").is_err()
+  assert bot_member("bot-").is_err()
+  assert bot_member(".hidden").is_err()
+}
+
+#[test]
+fn the_bot_file_lives_under_the_config_root() {
+  let assert Ok(path) = bot_path(Env { config_home: "/w1", .. }, "coord")
+  assert path == "/w1/lll/bots/bot-coord.env"
+  let assert Ok(home) = bot_path(Env { home: "/h", .. }, "bot-coord")
+  assert home == "/h/.config/lll/bots/bot-coord.env"
+}
+
+#[test]
+fn the_export_lines_bot_create_prints_parse() {
+  let text = "export LLL_URL=https://x.example\nexport LLL_TOKEN=aaa.bbb.ccc\nexport LLL_TEAM=TRIP\n"
+  let assert Ok(bot) = parse_bot_file(text, "bot-x", "/p")
+  assert bot.url == "https://x.example" && bot.token == "aaa.bbb.ccc" && bot.team == "TRIP"
+  assert bot.name == "bot-x" && bot.path == "/p"
+}
+
+#[test]
+fn quoted_values_comments_and_other_variables_are_read_as_a_shell_would() {
+  let text = "# a bot\n\nLLL_URL='http://h:1/a b'\nexport LLL_TEAM=\"ENG\"\nexport LLL_AGENT=x\nexport LLL_TOKEN='it'\\''s'\n"
+  let assert Ok(bot) = parse_bot_file(text, "bot-x", "/p")
+  assert bot.url == "http://h:1/a b" && bot.team == "ENG" && bot.token == "it's"
+}
+
+#[test]
+fn a_line_lll_cannot_read_is_refused_without_echoing_it() {
+  let assert Err(msg) = parse_bot_file("export LLL_TOKEN=$(cat secret)\n", "bot-x", "/p")
+  assert strings.Contains(msg, "line 1") && !strings.Contains(msg, "secret")
+  let assert Err(bare) = parse_bot_file("LLL_TOKEN\n", "bot-x", "/p")
+  assert strings.Contains(bare, "line 1")
+}
+
+fn bot_home(text: string, mode: int) -> Result<string, string> {
+  let Ok(tmp) = os.MkdirTemp("", "lll-bot") else { return Err("temp dir") }
+  let dir = filepath.Join(tmp, "lll", "bots")
+  if os.MkdirAll(dir, 0o700).is_err() { return Err("mkdir") }
+  let path = filepath.Join(dir, "bot-w.env")
+  if os.WriteFile(path, text.bytes(), 0o600).is_err() { return Err("write") }
+  if os.Chmod(path, mode as os.FileMode).is_err() { return Err("chmod") }
+  Ok(tmp)
+}
+
+#[test]
+fn a_private_bot_file_loads() {
+  let assert Ok(root) = bot_home("export LLL_TOKEN=aaa.bbb.ccc\n", 0o600)
+  defer { let _ = os.RemoveAll(root) }
+  let assert Ok(bot) = load_bot(Env { config_home: root, .. }, "w")
+  assert bot.token == "aaa.bbb.ccc" && bot.name == "bot-w"
+}
+
+#[test]
+fn a_bot_file_others_can_read_is_refused_without_its_token() {
+  let assert Ok(root) = bot_home("export LLL_TOKEN=aaa.bbb.ccc\n", 0o644)
+  defer { let _ = os.RemoveAll(root) }
+  let assert Err(msg) = load_bot(Env { config_home: root, .. }, "w")
+  assert strings.Contains(msg, "mode 644") && strings.Contains(msg, "chmod 600")
+  assert !strings.Contains(msg, "aaa.bbb.ccc")
+}
+
+#[test]
+fn a_missing_bot_file_says_how_to_make_it() {
+  let assert Ok(root) = bot_home("export LLL_TOKEN=t\n", 0o600)
+  defer { let _ = os.RemoveAll(root) }
+  let assert Err(msg) = load_bot(Env { config_home: root, .. }, "nobody")
+  assert strings.Contains(msg, "lll bot create bot-nobody") && strings.Contains(msg, "bot-nobody.env")
+}
+
+#[test]
+fn a_bot_file_without_a_token_is_refused() {
+  let assert Ok(root) = bot_home("export LLL_URL=http://h\n", 0o600)
+  defer { let _ = os.RemoveAll(root) }
+  let assert Err(msg) = load_bot(Env { config_home: root, .. }, "w")
+  assert strings.Contains(msg, "sets no LLL_TOKEN")
+}
+
+#[test]
+fn a_bot_file_outranks_the_environment_and_team_flag_outranks_it() {
+  let bot = BotFile { name: "bot-w", path: "/b", url: "http://bot", team: "TRIP", token: "bot.tok.en" }
+  let env = Env { url: "http://env", team: "HOME", token: "env.tok.en", home: "/nonexistent-lll-home", .. }
+  let assert Ok((cfg, src)) = resolve(env, Overrides { bot: Some(bot), .. }).traced()
+  assert cfg.url == "http://bot" && cfg.team == "TRIP" && cfg.token == "bot.tok.en"
+  assert origin(src.token) == "bot:/b" && origin(src.team) == "bot:/b"
+  let assert Ok((flagged, fsrc)) = resolve(env, Overrides { bot: Some(bot), team: Some("ENG"), .. }).traced()
+  assert flagged.team == "ENG" && origin(fsrc.team) == "flag:--team" && flagged.token == "bot.tok.en"
+}
+
+#[test]
+fn a_bot_file_without_url_or_team_keeps_the_layers_below() {
+  let bot = BotFile { name: "bot-w", path: "/b", token: "bot.tok.en", .. }
+  let env = Env { url: "http://env", team: "HOME", home: "/nonexistent-lll-home", .. }
+  let assert Ok((cfg, src)) = resolve(env, Overrides { bot: Some(bot), .. }).traced()
+  assert cfg.url == "http://env" && cfg.team == "HOME" && origin(src.team) == "env:LLL_TEAM"
+  assert bot_file_member("/x/bots/bot-w.env") == "bot-w"
+}
