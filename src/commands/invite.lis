@@ -280,7 +280,7 @@ fn markdown_name(name: string) -> string {
 fn invite_link_base(ctx: pb.Client) -> Result<string, pb.CliError> {
   let (_, sources) = ctx.settings.traced().map_err(pb.failed)?
   match sources.web_url {
-    Some(config.Source.Env(_)) | Some(config.Source.Flag(_)) => return checked_web_url(
+    Some(config.Source.Env(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) => return checked_web_url(
       web_base(ctx)?,
     ),
     Some(config.Source.HomeFile(_)) | Some(config.Source.RepoFile(_)) | Some(config.Source.Default) | None => (),

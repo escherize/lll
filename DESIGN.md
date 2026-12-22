@@ -297,8 +297,9 @@ through `av-3`) so a member's color is stable across sessions and surfaces:
   initials — dark, never white.
 
 ### Neutral
-- **Ink Ground** (`--bg`, #0e0f11): page background; also the "punch-through"
-  ink inside filled state icons (done check, cancelled X, urgent square).
+- **Ink Ground** (`--bg`, #0e0f11): page background and the ink inside filled
+  state icons (done check and cancelled X). The urgent priority mark uses
+  **Ember Ink** (`--accent-ink`), which adapts to the team accent for contrast.
 - **Rail Ground** (`--bg-rail`, #111316) and **Panel** (`--bg-panel`,
   #141619): first tonal steps — left rail, board columns, inputs.
 - **Raised** (`--bg-raised`, #191c20): cards, buttons, active rail item.

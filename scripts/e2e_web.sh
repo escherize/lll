@@ -276,6 +276,22 @@ assert_contains "$board" 'id="new-issue"' "board has new-issue form"
 assert_contains "$board" "datastar" "board loads Datastar"
 wcurl -sf "$WEB/static/theme.css" >/dev/null || fail "static css served"
 
+# LLL-1023: content validators revalidate assets without bypassing login.
+for asset in theme.css datastar.js mermaid.min.js; do
+  url="$WEB/static/$asset"
+  headers=$(wcurl -sfI "$url")
+  etag=$(printf '%s\n' "$headers" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')
+  [ -n "$etag" ] || fail "$asset has no ETag"
+  printf '%s\n' "$headers" | grep -qi '^cache-control: no-cache' || fail "$asset must revalidate"
+  conditional=$(wcurl -s -o /dev/null -w '%{http_code} %{size_download}' -H "If-None-Match: $etag" "$url")
+  [ "$conditional" = "304 0" ] || fail "$asset conditional request: $conditional"
+  stale=$(wcurl -s -o /dev/null -w '%{http_code}' -H 'If-None-Match: "obsolete"' "$url")
+  [ "$stale" = "200" ] || fail "$asset stale validator: $stale"
+  anonymous=$(curl -s -o /dev/null -w '%{http_code}' -H "If-None-Match: $etag" "$url")
+  [ "$anonymous" = "401" ] || fail "$asset anonymous conditional request: $anonymous"
+done
+
+
 # --- card presentation: relative age + server-rendered hover preview ---
 assert_contains "$board" 'class="age"' "cards carry an age row"
 assert_contains "$board" "just now" "card age is relative"
@@ -455,7 +471,7 @@ curl -s -D - -o /dev/null -H "Cookie: lll_board=$BOARD_TOKEN; lll_view_ENG=todo"
 # fix, so a renamed state must not become a permanent flash.
 stale_slug=$(curl -sf -H "Cookie: lll_board=$BOARD_TOKEN; lll_view_ENG=bogus,done" "$WEB/t/ENG/")
 assert_contains "$stale_slug" 'class="main hc-done"' "a stale slug in the cookie is dropped silently"
-assert_contains "$stale_slug" '<div id="flash" class="flash" hidden>' \
+assert_contains "$stale_slug" '<div id="flash" class="flash" hidden role="alert" aria-atomic="true">' \
   "a stale cookie slug raises no flash"
 # Any other param'd URL is a full view statement (TASK-94): it clears the
 # cookie; an explicit empty ?hide= clears it too.
@@ -1592,12 +1608,33 @@ $_out"
   printf 'url = "%s"\ntoken = "%s"\nagents = "allow"\n' "$LLL_URL" "$LLL_TOKEN" > "$ASK_HOME/lll/lll.toml"
   chmod 600 "$ASK_HOME/lll/lll.toml"
   env -u LLL_TOKEN LLL_CONFIG_HOME="$ASK_HOME" "$LIN" issue ask ASKB-1 "Ship behind a flag?" --agent wt-a >/dev/null
+  # LLL-1016: the reload-only table and its raw output mark the same issue.
+  assert_contains "$(wcurl -sf "$WEB/t/ASKB/issues")" 'class="card-ask" title="Ship behind a flag?">Needs human' "issues table shows open ask"
+  assert_contains "$(wcurl -sf "$WEB/t/ASKB/issues?raw")" 'Needs a human browser · Needs human' "raw table shows open ask"
   asks_browser=$(pw_step "browser: asks (browser_asks.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_asks.js)")
   assert_contains "$asks_browser" "Asks browser passed" "asks browser result"
   assert_not_contains "$asks_browser" "### Error" "asks browser errors"
   "$LIN" issue view ASKB-1 --json | python3 -c 'import json,sys; row=json.load(sys.stdin); assert row["needs_human"] is False and row["open_asks"] == [] and row["state"] == "in-review", row'
   "$LIN" issue ask ASKB-1 --json | python3 -c 'import json,sys; ask=json.load(sys.stdin)["items"][0]; assert ask["status"] == "answered" and ask["answer"] == "Ship behind the flag." and ask["answered_by"], ask'
+  answered_table=$(wcurl -sf "$WEB/t/ASKB/issues")
+  assert_contains "$answered_table" 'Needs a human browser' "answered issue stays in issues table"
+  assert_not_contains "$answered_table" 'class="card-ask"' "answered ask no longer marked in issues table"
+  answered_raw=$(wcurl -sf "$WEB/t/ASKB/issues?raw")
+  assert_contains "$answered_raw" 'Needs a human browser' "answered issue stays in raw table"
+  assert_not_contains "$answered_raw" '· Needs human' "answered ask no longer marked in raw table"
 
+
+  # LLL-1006: a create whose connection drops is sent again, and stored once.
+  "$LIN" team create --key KEYW -n "Keyed writes browser" >/dev/null
+  "$LIN" issue create --team KEYW -t "Keyed writes browser" >/dev/null
+  keyed_writes=$(pw_step "browser: keyed writes (browser_keyed_writes.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_keyed_writes.js)")
+  assert_contains "$keyed_writes" 'keyed writes passed' "browser: a resent create is stored once"
+  assert_not_contains "$keyed_writes" "### Error" "keyed writes browser errors"
+
+  # LLL-1007: a write that cannot reach the server says so, then lands.
+  stalled_write=$(pw_step "browser: stalled write (browser_stalled_write.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_stalled_write.js)")
+  assert_contains "$stalled_write" 'stalled write passed' "browser: a write that cannot reach the server says so"
+  assert_not_contains "$stalled_write" "### Error" "stalled write browser errors"
 
   # LLL-101: save/reorder one row while other rows have unsaved drafts.
   for suffix in A B; do
@@ -1665,13 +1702,15 @@ $_out"
   assert_contains "$cmdk_browser" 'cmdk palette browser passed' "browser: the cmd+K palette opens, filters, searches and lands"
   "$LIN" issue delete "$CMDK_KEY" --yes >/dev/null
 
-  # LLL-718/719: the hidden agent line, and the copy button on board and issue.
+  # LLL-718/719, LLL-1008: the hidden agent line, the copy button on board and issue,
+  # and the bot prompt copy fallback when navigator.clipboard is absent.
   COPY_PROBE=$("$LIN" issue create -t "Agent copy probe" --json)
   COPY_KEY=$(printf '%s' "$COPY_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
   copy_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__TEAM__|$LLL_TEAM|" -e "s|__KEY__|$COPY_KEY|" \
-    "$REPO_ROOT"/scripts/browser_agent_copy.js)
+    -e "s|__MEMBER_TOKEN__|$WEB_TOKEN|" "$REPO_ROOT"/scripts/browser_agent_copy.js)
   copy_browser=$(pw_step "browser: Copy agent instructions" run-code "$copy_js")
   assert_contains "$copy_browser" 'agent copy browser passed' "browser: Copy agent instructions copies the scoped text"
+  "$LIN" bot remove --confirm-admin bot-copy-http-probe --yes >/dev/null
   "$LIN" issue delete "$COPY_KEY" --yes >/dev/null
 
   # LLL-531/532: '?' sheet, '/' search and g-chords, including the keys that must not act.

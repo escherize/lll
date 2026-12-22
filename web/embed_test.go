@@ -106,6 +106,33 @@ func TestProjectLayoutNavigation(t *testing.T) {
 	}
 }
 
+func TestBotResultUsesSharedCopyFallbackAndTemplatesAvoidDirectClipboard(t *testing.T) {
+	got, err := Render("bot-result", struct{ Name, Team, Prompt string }{
+		"bot-myrepo", "ENG", "export LLL_TOKEN=tok",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`id="bot-prompt"`, `data-copy-from="bot-prompt"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("bot-result missing %s: %s", want, got)
+		}
+	}
+	files, err := fs.Glob(Assets(), "templates/*.html")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("templates glob: %v (%d files)", err, len(files))
+	}
+	for _, name := range files {
+		raw, err := fs.ReadFile(Assets(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), "navigator.clipboard") {
+			t.Errorf("%s calls navigator.clipboard directly; use data-copy-from", name)
+		}
+	}
+}
+
 func BenchmarkRender(b *testing.B) {
 	b.Run("cached", func(b *testing.B) {
 		for b.Loop() {
@@ -129,8 +156,9 @@ func BenchmarkRender(b *testing.B) {
 }
 
 var (
-	cssVarDeclPattern = regexp.MustCompile(`(?:^|[\s{;"'])(--[A-Za-z0-9_-]+)\s*:`)
-	cssVarUsePattern  = regexp.MustCompile(`var\(\s*(--[A-Za-z0-9_-]+)`)
+	cssVarDeclPattern      = regexp.MustCompile(`(?:^|[\s{;"'])(--[A-Za-z0-9_-]+)\s*:`)
+	cssVarUsePattern       = regexp.MustCompile(`var\(\s*(--[A-Za-z0-9_-]+)`)
+	templateCommentPattern = regexp.MustCompile(`(?s)\{\{-?\s*/\*.*?\*/\s*-?\}\}|<!--.*?-->`)
 )
 
 func stripCSSCommentsAndStrings(src string) string {
@@ -169,21 +197,7 @@ func stripCSSCommentsAndStrings(src string) string {
 }
 
 func stripTemplateComments(src string) string {
-	for _, pair := range [][2]string{{"{{/*", "*/}}"}, {"<!--", "-->"}} {
-		for {
-			start := strings.Index(src, pair[0])
-			if start < 0 {
-				break
-			}
-			end := strings.Index(src[start+len(pair[0]):], pair[1])
-			if end < 0 {
-				src = src[:start]
-				break
-			}
-			src = src[:start] + " " + src[start+len(pair[0])+end+len(pair[1]):]
-		}
-	}
-	return src
+	return templateCommentPattern.ReplaceAllString(src, " ")
 }
 
 func checkStylesheetCustomProperties(styles, tmpls map[string]string) error {
@@ -275,6 +289,12 @@ func TestStylesheetCustomPropertiesAreDeclared(t *testing.T) {
 			name:    "modifier selector pseudo-class does not count as declaration",
 			styles:  map[string]string{"static/a.css": ".btn--primary:hover { opacity: 1; } .x { color: var(--primary); }"},
 			wantErr: "static/a.css uses undeclared --primary",
+		},
+		{
+			name:      "trimmed template comment does not satisfy usage",
+			styles:    map[string]string{"static/a.css": ".x { color: var(--trimmed-comment); }"},
+			templates: map[string]string{"templates/a.html": `{{- /* --trimmed-comment: #fff; */ -}}`},
+			wantErr:   "static/a.css uses undeclared --trimmed-comment",
 		},
 		{
 			name:      "template inline declaration satisfies stylesheet usage",

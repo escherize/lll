@@ -9,6 +9,7 @@ async page => {
   const web = '__WEB__';
   const team = '__TEAM__';
   const key = '__KEY__';
+  const memberToken = '__MEMBER_TOKEN__';
   // run-code's sandbox has no URL global.
   const origin = web.replace(/^(https?:\/\/[^/]+).*$/, '$1');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {origin});
@@ -45,5 +46,53 @@ async page => {
 
   // The button text comes back, so a second copy reads the same.
   await page.waitForFunction(() => document.getElementById('agent-copy').textContent === 'Copy agent instructions');
+
+  // LLL-1008: "Add a bot" prompt Copy works when navigator.clipboard does not exist (plain HTTP).
+  if (memberToken && !memberToken.startsWith('__')) {
+    const savedCookies = await page.context().cookies(origin);
+    try {
+      await page.context().clearCookies();
+      await page.goto(`${origin}/t/${team}/?board_token=${encodeURIComponent(memberToken)}`);
+      if (await page.locator("form[action='/login'] button[type='submit']").count()) {
+        await page.locator("form[action='/login'] button[type='submit']").click();
+      }
+      await page.locator('details.rail-bot summary').click();
+      await page.locator('.rail-bot-form input[name="name"]').fill('copy-http-probe');
+      await page.locator('.rail-bot-form button').click();
+      await page.locator('#bot-prompt').waitFor();
+      const promptText = await page.locator('#bot-prompt').textContent();
+      expect(promptText, 'export LLL_TOKEN=', 'bot prompt');
+      expect(promptText, `lll attach --key ${team}`, 'bot prompt');
+
+      await page.evaluate(() => navigator.clipboard.writeText('clipboard-before-bot-copy'));
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', {value: undefined, configurable: true});
+      });
+      if (await page.evaluate(() => typeof navigator.clipboard !== 'undefined')) {
+        throw new Error('failed to remove navigator.clipboard');
+      }
+      const botCopy = page.locator('#bot-result [data-copy-from="bot-prompt"]');
+      await botCopy.click();
+      await page.waitForFunction(
+        () => document.querySelector('#bot-result [data-copy-from="bot-prompt"]')?.textContent === 'Copied'
+      );
+      await page.evaluate(() => { delete navigator.clipboard; });
+      const copiedPrompt = await page.evaluate(() => navigator.clipboard.readText());
+      if (copiedPrompt !== promptText) {
+        throw new Error('bot prompt fallback copy did not put the whole prompt on the clipboard');
+      }
+      await page.waitForFunction(
+        () => document.querySelector('#bot-result [data-copy-from="bot-prompt"]')?.textContent === 'Copy'
+      );
+      await page.locator('#bot-result').getByRole('button', {name: 'Done', exact: true}).click();
+      if (await page.locator('#bot-prompt').count()) {
+        throw new Error('Done did not clear the bot prompt');
+      }
+    } finally {
+      await page.context().clearCookies();
+      if (savedCookies.length) await page.context().addCookies(savedCookies);
+    }
+  }
+
   return 'agent copy browser passed';
 }

@@ -1,11 +1,14 @@
+import "go:crypto/sha256"
 import "go:fmt"
 import "go:github.com/escherize/lll/gopb"
 import "go:github.com/escherize/lll/web"
+import "go:io/fs"
 import "go:net"
 import "go:net/http"
 import "go:net/url"
 import "go:strconv"
 import "go:strings"
+import "go:sync"
 
 import "config"
 import "models"
@@ -550,32 +553,22 @@ fn board_mux(
   // The embedded tree keeps its repo paths, so "/static/theme.css" resolves to
   // "static/theme.css" with no prefix surgery.
   let assets = http.FileServerFS(web.Assets())
+  let etags = sync.OnceValue(static_asset_etags)
   mux.HandleFunc(
     "GET /static/",
     |w: http.ResponseWriter, r: Ref<http.Request>| {
       if admitted(ctx, w, r) {
-        // Embedded files carry a ZERO ModTime, so http.ServeContent omits
-        // Last-Modified and sets no ETag. With no validator and no freshness
-        // directive the browser cannot reuse anything: every load refetched
-        // the 352KB variable font, and theme.css's `font-display: swap`
-        // rendered the fallback until it landed. That is the flash on refresh.
-        //
-        // Fonts are the one asset here safe to pin hard: the file is a
-        // vendored Inter release, so the bytes behind
-        // /static/fonts/InterVariable.woff2 do not change without the name
-        // changing too. `immutable` means the browser does not even revalidate.
-        //
-        // theme.css and the scripts deliberately keep no caching. They DO
-        // change from deploy to deploy and the URLs carry no content hash, so
-        // caching them would serve a stale board after an upgrade with no way
-        // to say otherwise. The cost is that they are refetched per load,
-        // which is worth measuring only once the URLs are versioned; that is
-        // the upgrade path if the CSS ever becomes a problem too.
+        // Embedded files have no modification time. Content validators let
+        // browsers reuse their bytes after revalidation, including upgrades.
+        // Vendored fonts have version-stable names and remain immutable.
         if let Some(u) = r.URL {
           if strings.HasPrefix(u.Path, "/static/fonts/") {
             w
               .Header()
               .Set("Cache-Control", "public, max-age=31536000, immutable")
+          } else if let Some(etag) = etags().get(u.Path) {
+            w.Header().Set("ETag", etag)
+            w.Header().Set("Cache-Control", "no-cache")
           }
         }
         // FileServer's ServeHTTP wants a writable request; the mux hands out
@@ -589,6 +582,19 @@ fn board_mux(
   // LLL-630: every non-GET request, on every route but /api/, must come
   // from the board's own origin (serve/gate.lis).
   Ok(same_origin_writes(mux))
+}
+
+/// Hash the embedded stylesheet and scripts once, on the first admitted
+/// asset request. The returned map is read-only for concurrent requests.
+fn static_asset_etags() -> Map<string, string> {
+  let files = web.Assets()
+  let mut etags = Map.new<string, string>()
+  for name in fs.Glob(files, "static/*").unwrap_or([]) {
+    if let Ok(data) = fs.ReadFile(files, name) {
+      etags[f"/{name}"] = fmt.Sprintf("\"%x\"", sha256.Sum256(data))
+    }
+  }
+  etags
 }
 
 /// 303 to `path`, carrying the request's query string over — the bare board

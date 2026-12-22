@@ -22,6 +22,22 @@ fn main() {
   // --team is taken off the arguments before the settings are built, so the
   // team it names is a flag override like any other.
   let (args, json_errors) = flags.diagnostic_args(os.Args)
+  // LLL-1002: `lll --bot NAME` acts as a saved bot, read from its file here,
+  // so an agent switches identity with one plain `lll` command line instead
+  // of sourcing the file first. A missing or readable-by-others file stops
+  // the command before anything is parsed or sent.
+  let bot = match flags.bot_arg(args) {
+    Ok((rest, None)) => Ok((rest, None)),
+    Ok((rest, Some(name))) => config.load_bot(env, name).map(|b| (rest, Some(b))).map_err(flags.usage_error),
+    Err(e) => Err(e),
+  }
+  let (args, bot_file) = match bot {
+    Ok(found) => found,
+    Err(e) => {
+      render(output.none(), Err(e), None, None, json_errors)
+      return
+    },
+  }
   let scoped = commands.scoped_args(args)
   let team_flag = match scoped {
     Ok((_, team)) => team,
@@ -46,7 +62,7 @@ fn main() {
     },
   }
   let noun = args.get(1).unwrap_or("")
-  let resolved = config.resolve(env, config.Overrides { team: team_flag, .. })
+  let resolved = config.resolve(env, config.Overrides { team: team_flag, bot: bot_file, .. })
   // LLL-441: before anything reads the token, renew a login token near
   // expiry - only for nouns that talk to the server anyway, so --help,
   // version and completions never wait on the network.
@@ -264,6 +280,7 @@ Usage:
   lll --help              show this help
   lll help contract       the CLI contract: exit codes, --json fields, spellings
   lll --json-errors ...   final typed error JSON on stderr; exit codes unchanged
+  lll --bot NAME ...      act as the bot saved in ~/.config/lll/bots/bot-NAME.env
 
 Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 refused or conflict,
 5 nothing to do, 6 not authenticated. They and the --json fields scripts may

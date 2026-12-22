@@ -60,6 +60,13 @@ pub fn agent_env(url: string, tok: string) -> string {
   f"export LLL_URL={shell_word(url)}\nexport LLL_TOKEN={shell_word(tok)}\n"
 }
 
+/// agent_env, with LLL_TEAM when `team` is not "" (LLL-1003): the lines
+/// `lll bot create --team KEY --env` prints for a bot limited to one team.
+pub fn agent_env_for_team(url: string, tok: string, team: string) -> string {
+  if team == "" { return agent_env(url, tok) }
+  agent_env(url, tok) + f"export LLL_TEAM={shell_word(team)}\n"
+}
+
 /// The values a prompt may carry, checked before any bot is created or
 /// token minted (LLL-546 review). Quoting arbitrary input for every shell a
 /// prompt gets pasted into cannot be done (fish reads backslashes inside

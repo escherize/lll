@@ -8,3 +8,22 @@ fn diagnostic_prefix_does_not_consume_a_command_value() {
   let (empty, off) = diagnostic_args([])
   assert !off && empty.is_empty()
 }
+
+#[test]
+fn bot_prefix_is_taken_only_before_the_noun() {
+  let assert Ok((args, Some(name))) = bot_arg(["lll", "--bot", "hq", "issue", "list"])
+  assert name == "hq" && args.equals(["lll", "issue", "list"])
+  let assert Ok((eq, Some(n2))) = bot_arg(["lll", "--bot=bot-hq", "whoami"])
+  assert n2 == "bot-hq" && eq.equals(["lll", "whoami"])
+  let body = ["lll", "issue", "comment", "ENG-1", "-b", "--bot"]
+  let assert Ok((same, None)) = bot_arg(body)
+  assert same.equals(body)
+}
+
+#[test]
+fn bot_prefix_needs_one_name() {
+  assert bot_arg(["lll", "--bot"]).is_err()
+  assert bot_arg(["lll", "--bot", "--json"]).is_err()
+  assert bot_arg(["lll", "--bot=", "whoami"]).is_err()
+  assert bot_arg(["lll", "--bot", "a", "--bot", "b", "whoami"]).is_err()
+}

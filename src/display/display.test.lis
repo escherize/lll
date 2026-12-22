@@ -62,6 +62,21 @@ fn every_state_has_an_icon_symbol_and_no_symbol_is_orphaned() {
 }
 
 #[test]
+fn status_icon_marks_use_theme_tokens() {
+  let assert Ok(data) = fs.ReadFile(web.Assets(), "templates/icons.html")
+  let icons = data as string
+  for line in icons.split("\n") {
+    if line.contains("id=\"st-done\"") || line.contains("id=\"st-cancelled\"") {
+      assert line.contains("stroke=\"var(--bg)\"")
+    }
+    if line.contains("id=\"pri-urgent\"") {
+      assert line.contains("stroke=\"var(--accent-ink)\"")
+    }
+  }
+  assert !icons.contains("#0e0f11")
+}
+
+#[test]
 fn absolute_is_stable_utc_minutes() {
   // The property that matters: same input, same output, forever. relative()
   // cannot be asserted this way at all, which is the point.

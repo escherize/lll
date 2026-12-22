@@ -219,6 +219,10 @@ pub struct BoardVM {
   // banner and its writes refuse server-side. Filled by board_page ONLY,
   // same bargain as team_key.
   pub team_archived: bool,
+  // True when the viewer cannot write to this team or the team is archived
+  // (LLL-1010): hides the composers, the create dialog and its shortcut, and
+  // card dragging. Filled by board_page ONLY, same bargain as team_archived.
+  pub read_only: bool,
   // This team's saved-view cookie name (LLL-375): lll_view_<key>, seeded as
   // the $vck signal on .main so Clear and unhide-the-last-column can clear
   // the cookie by name from handlers the broadcast re-renders. Filled by
@@ -395,6 +399,9 @@ pub struct FindingVM {
 /// View model for the issue page / issue-detail fragment.
 pub struct IssueVM {
   pub parent: IssueLinkVM,
+  pub blockers: Slice<IssueLinkVM>,
+  pub blockers_hidden_text: string,
+  pub blockers_summary: string,
   pub children: Slice<IssueLinkVM>,
   pub children_progress: string,
   pub provenance: Slice<provenance.Field>,

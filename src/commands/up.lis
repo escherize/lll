@@ -429,7 +429,7 @@ password in its own data directory's .lll-admin.json."),
     // login: the demo must not overwrite it.
     let token_from_file = match src.token {
       Some(config.Source.RepoFile(_)) | Some(config.Source.HomeFile(_)) => true,
-      Some(config.Source.Flag(_)) | Some(config.Source.Env(_)) | Some(config.Source.Default) | None => false,
+      Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) | Some(config.Source.Env(_)) | Some(config.Source.Default) | None => false,
     }
     let token_in_file = token_from_file || ctx.settings.withheld().is_some()
     seed_demo(ctx, team, member.name, db_url, token_in_file)?
@@ -585,6 +585,7 @@ fn moved_warning(configured: string, db_url: string, source: Option<config.Sourc
   let fix = match source {
     Some(config.Source.RepoFile(path)) | Some(config.Source.HomeFile(path)) => f"set url = \"{db_url}\" in {path}",
     Some(config.Source.Env(name)) => f"set {name}={db_url}",
+    Some(config.Source.Bot(path)) => f"set LLL_URL={db_url} in {path}",
     Some(config.Source.Flag(_)) | Some(config.Source.Default) | None => f"put url = \"{db_url}\" in this directory's .lll.toml",
   }
   Some(f"{head}\nWARNING commands configured for {configured} reach the other server; to reach this board, {fix}")
@@ -696,7 +697,7 @@ fn adopt_refusal(db_url: string, source: Option<config.Source>, home_url: string
 if you did not choose this url: remove the url line from {path}
 only if that server is yours: LLL_URL={db_url} lll up (this sends your admin credentials to it)",
     ),
-    Some(config.Source.HomeFile(_)) | Some(config.Source.Env(_)) | Some(config.Source.Flag(_)) |
+    Some(config.Source.HomeFile(_)) | Some(config.Source.Env(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) |
       Some(config.Source.Default) | None => None,
   }
 }
@@ -714,7 +715,7 @@ fn saved_login_reaches(
 ) -> bool {
   match token_source {
     Some(config.Source.Env(_)) => false,
-    Some(config.Source.RepoFile(_)) | Some(config.Source.HomeFile(_)) | Some(config.Source.Flag(_)) |
+    Some(config.Source.RepoFile(_)) | Some(config.Source.HomeFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) |
       Some(config.Source.Default) | None => shadowed_url_notice(db_url, url, url_source).is_none(),
   }
 }
@@ -804,7 +805,7 @@ fn cli_login_plan(s: CliState) -> CliLogin {
         f"the token in {path} is not valid for this server: remove that line{home}, then restart lll up",
       )
     },
-    Some(config.Source.HomeFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Default) | None => (),
+    Some(config.Source.HomeFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) | Some(config.Source.Default) | None => (),
   }
   if s.home_token != "" && s.other_board {
     return CliLogin.Keep(
@@ -855,7 +856,7 @@ fn log_cli_in(
             f"cli    {name} in this shell overrides that login, and this server does not accept it: unset {name}",
           )
         },
-        Some(config.Source.RepoFile(_)) | Some(config.Source.HomeFile(_)) | Some(config.Source.Flag(_)) |
+        Some(config.Source.RepoFile(_)) | Some(config.Source.HomeFile(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) |
           Some(config.Source.Default) | None => (),
       }
       let (url, url_source) = configured

@@ -150,6 +150,9 @@ fn bot_comment_shows_via_owner_only_when_the_owner_was_expanded() {
   assert html.contains("<b>bot-ci</b> · via alice · ")
   assert strings.Count(html, "via ") == 1
   assert strings.Count(html, "title=\"bot member\"") == 2
+  assert strings.Count(html, "aria-label=\"bot member\"") == 2
+  assert strings.Count(html, "href=\"#ic-bot\"") == 2
+  assert !html.contains("🤖")
 
   let raw = issue_raw(IssueVM { key: "T-1", comments: [owned, hidden, person], .. })
   assert raw.contains("- **bot-ci** [bot via alice] (")
@@ -200,4 +203,63 @@ fn board_byline_shows_recorded_agent_on_comments_and_cards() {
   let assert Ok(html) = render("card", card)
   assert html.contains("Claimed: alice · via worker-1")
   assert comment_vm(decoded_comment("{\"expand\":{\"author\":{\"name\":\"alice\"}}}")).author == "alice"
+}
+
+// LLL-1009: open blockers render first, then finished ones, with links under
+// each blocker's own team key; unexpanded blockers only show a count.
+#[test]
+fn issue_blockers_order_open_before_finished_and_hide_unexpanded_details() {
+  let mut done = models.Issue { id: "b1", number: 1, title: "Finished first", state_wire: "done", .. }
+  done.expand.team.key = "ENG"
+  let mut open = models.Issue { id: "b2", number: 2, title: "Still open", state_wire: "in-progress", .. }
+  open.expand.team.key = "OPS"
+  let mut issue = models.Issue {
+    id: "i1", number: 3, title: "Blocked issue", state_wire: "todo",
+    blocked_by: ["b1", "b2"],
+    ..
+  }
+  issue.expand.team.key = "ENG"
+  issue.expand.blocked_by = [done, open]
+
+  let bvm = blockers_vm(issue)
+  assert bvm.summary == "1 open"
+  assert bvm.hidden_text == ""
+  assert bvm.items.map(|x| x.key).equals(["OPS-2", "ENG-1"])
+  assert bvm.items.map(|x| x.href).equals(["/t/OPS/issue/OPS-2", "/t/ENG/issue/ENG-1"])
+
+  let assert Ok(html) = render("issue-detail", IssueVM {
+    key: "ENG-3", title: "Blocked issue",
+    blockers: bvm.items, blockers_hidden_text: bvm.hidden_text, blockers_summary: bvm.summary,
+    ..
+  })
+  assert html.contains("Blocked by <span>1 open</span>")
+  let assert Some(ops_pos) = strings.Index(html, "OPS-2")
+  let assert Some(eng_pos) = strings.Index(html, "ENG-1")
+  assert ops_pos < eng_pos
+  assert html.contains("href=\"/t/OPS/issue/OPS-2\"")
+  assert html.contains("href=\"/t/ENG/issue/ENG-1\"")
+
+  // Unexpanded blocker (e.g. another team hidden from a scoped member): count only.
+  let mut scoped = models.Issue { id: "i2", number: 4, blocked_by: ["secret-1"], .. }
+  scoped.expand.team.key = "ENG"
+  let one_hidden = blockers_vm(scoped)
+  assert one_hidden.items.is_empty()
+  assert one_hidden.hidden_text == "1 blocker you cannot see"
+  assert one_hidden.summary == ""
+  let assert Ok(hidden_html) = render("issue-detail", IssueVM {
+    key: "ENG-4", title: "Scoped",
+    blockers: one_hidden.items, blockers_hidden_text: one_hidden.hidden_text, blockers_summary: one_hidden.summary,
+    ..
+  })
+  assert hidden_html.contains("1 blocker you cannot see")
+  assert !hidden_html.contains("secret-1")
+
+  let mut two_scoped = models.Issue { id: "i3", number: 5, blocked_by: ["secret-1", "secret-2"], .. }
+  two_scoped.expand.team.key = "ENG"
+  assert blockers_vm(two_scoped).hidden_text == "2 blockers you cannot see"
+
+  // An issue without blockers omits the section altogether.
+  let assert Ok(empty_html) = render("issue-detail", IssueVM { key: "ENG-6", title: "Clear", .. })
+  assert !empty_html.contains("issue-blockers")
+  assert !empty_html.contains("Blocked by")
 }

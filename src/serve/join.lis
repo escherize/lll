@@ -213,7 +213,7 @@ pub fn join_html(message: string, form: bool, signed_in: string) -> string {
   let note = if message == "" {
     ""
   } else {
-    f"<p role='alert' style='margin: 1.5rem 0 0; padding: .6rem .8rem; border-left: 3px solid #b3261e; background: #fdeded; color: #7f1d1b;'>{template.HTMLEscapeString(message)}</p>"
+    f"<p role='alert' class='flash'>{template.HTMLEscapeString(message)}</p>"
   }
   let replaces = if form && signed_in != "" {
     f"<p>Accept this invitation as <strong>{template.HTMLEscapeString(signed_in)}</strong>. Your existing login and teams are kept. This invitation adds access to its teams.</p>"
@@ -221,46 +221,25 @@ pub fn join_html(message: string, form: bool, signed_in: string) -> string {
   let fields = if !form {
     ""
   } else if signed_in != "" {
-    "<form method='post' style='margin: 1.5rem 0;'><button type='submit' style='padding: .55rem 1rem; font: inherit; cursor: pointer;'>Accept invite</button></form><p>Not your account? Sign out or open this link in a private window.</p>"
+    "<form method='post'><button type='submit'>Accept invite</button></form><p>Not your account? Sign out or open this link in a private window.</p>"
   } else {
-    "<form method='post' style='margin: 1.5rem 0; display: flex; gap: .6rem; flex-wrap: wrap; align-items: flex-end;'>
-<label for='name' style='flex: 1 1 20rem; display: flex; flex-direction: column; gap: .3rem;'>
+    "<form method='post' class='gate-fields'>
+<label for='name'>
 <span>Your name, as others on the board will see it</span>
 <input id='name' name='name' type='text' required autofocus maxlength='40'
-autocomplete='name' spellcheck='false'
-style='padding: .5rem .6rem; font: inherit; color: inherit; border: 1px solid #bbb; border-radius: .35rem;'>
+autocomplete='name' spellcheck='false'>
 </label>
-<button type='submit' style='padding: .55rem 1rem; font: inherit; border: 1px solid #1c1c1e; border-radius: .35rem; background: #1c1c1e; color: #fff; cursor: pointer;'>Join</button>
+<button type='submit'>Join</button>
 </form>
-<p style='color: #666;'>The link works once. This browser stays signed in for a year; if you lose it, ask whoever invited you for a new link.</p>"
+<p class='muted'>The link works once. This browser stays signed in for a year; if you lose it, ask whoever invited you for a new link.</p>"
   }
   let lead = if form && signed_in == "" {
     "<p>You were invited to this lll board. Pick a name to join.</p>"
   } else {
     ""
   }
-  strings.Join(
-    [
-      "<!doctype html>
-<html lang='en'>
-<head>
-<meta charset='utf-8'>
-<meta name='viewport' content='width=device-width, initial-scale=1'>
-<meta name='referrer' content='same-origin'>
-<title>Join this lll board</title>
-</head>
-<body style='font-family: ui-sans-serif, system-ui, sans-serif; max-width: 42rem; margin: 4rem auto; padding: 0 1rem; color: #1c1c1e; line-height: 1.5;'>
-<h1 style='font-size: 1.4rem;'>Join this lll board</h1>",
-      lead,
-      note,
-      replaces,
-      fields,
-      "</body>
-</html>
-",
-    ],
-    "\n",
-  )
+  let body = strings.Join(["<h1>Join this lll board</h1>", lead, note, replaces, fields], "\n")
+  gate_page("Join this lll board", body, true)
 }
 
 /// GET /me: who this browser is signed in as, its boards, and the offer of
@@ -308,29 +287,11 @@ pub fn me_html(viewer: Viewer, origin: string, token: string) -> string {
 {board_links(v.teams)}",
       Some(m) => f"<p>Signed in as <strong>{template.HTMLEscapeString(viewer_words(v))}</strong>.</p>
 {board_links(v.teams)}
-<h2 style='font-size: 1.1rem; margin-top: 2rem;'>Use lll from your terminal</h2>
+<h2>Use lll from your terminal</h2>
 {cli_steps(m, v.teams, origin, token)}",
     },
   }
-  strings.Join(
-    [
-      "<!doctype html>
-<html lang='en'>
-<head>
-<meta charset='utf-8'>
-<meta name='viewport' content='width=device-width, initial-scale=1'>
-<meta name='referrer' content='same-origin'>
-<title>Your lll board login</title>
-</head>
-<body style='font-family: ui-sans-serif, system-ui, sans-serif; max-width: 42rem; margin: 4rem auto; padding: 0 1rem; color: #1c1c1e; line-height: 1.5;'>
-<h1 style='font-size: 1.4rem;'>Your lll board login</h1>",
-      body,
-      "</body>
-</html>
-",
-    ],
-    "\n",
-  )
+  gate_page("Your lll board login", f"<h1>Your lll board login</h1>\n{body}", true)
 }
 
 /// One link per team this viewer opens.
@@ -350,7 +311,6 @@ fn cli_steps(
   origin: string,
   token: string,
 ) -> string {
-  let pre = "style='padding: .6rem .8rem; background: #f4f4f5; border-radius: .35rem; white-space: pre-wrap; word-break: break-all;'"
   let power = if m.access.has_writes() {
     "acts as you"
   } else {
@@ -359,11 +319,11 @@ fn cli_steps(
   if token == "" {
     return f"<p>Install lll with <code>brew install escherize/lll/lll</code> (<a href='https://github.com/escherize/lll/releases'>other platforms</a>). Use the token login below; no email or password is needed. Then show your CLI login: the token this browser signs in with. Anyone holding it {power}, so it is shown only when you ask, never on a reload.</p>
 <form method='post' action='/me'>
-<button type='submit' style='padding: .55rem 1rem; font: inherit; border: 1px solid #1c1c1e; border-radius: .35rem; background: #1c1c1e; color: #fff; cursor: pointer;'>Show my CLI login</button>
+<button type='submit'>Show my CLI login</button>
 </form>"
   }
   let attach = match teams.get(0) {
-    Some(key) => f"<li>In your repository, run this only if <code>.lll.toml</code> is not already attached to this team and server:<pre {pre}>lll attach --key {template.HTMLEscapeString(key)}</pre></li>",
+    Some(key) => f"<li>In your repository, run this only if <code>.lll.toml</code> is not already attached to this team and server:<pre>lll attach --key {template.HTMLEscapeString(key)}</pre></li>",
     None => "",
   }
   let expiry = match pb.token_expiry(token) {
@@ -373,10 +333,10 @@ fn cli_steps(
     },
     None => "",
   }
-  let agent = member_agent_steps(m, teams, pre)
+  let agent = member_agent_steps(m, teams)
   f"<ol>
-<li>Log in. The command prompts for the token:<pre {pre}>lll login --url {template.HTMLEscapeString(origin)} --token -</pre></li>
-<li>Paste this token at the prompt and press Enter:<pre {pre}>{template.HTMLEscapeString(token)}</pre></li>
+<li>Log in. The command prompts for the token:<pre>lll login --url {template.HTMLEscapeString(origin)} --token -</pre></li>
+<li>Paste this token at the prompt and press Enter:<pre>{template.HTMLEscapeString(token)}</pre></li>
 {attach}
 </ol>
 <p>Keep the token private: anyone holding it {power}.{expiry} If it leaks, ask whoever invited you to remove this member.</p>
@@ -386,7 +346,6 @@ fn cli_steps(
 fn member_agent_steps(
   m: ViewerMember,
   teams: Slice<string>,
-  pre: string,
 ) -> string {
   if !m.access.has_writes() {
     return "<p>Your login is read-only. You can read the board and use the CLI; creating an agent needs a read-write login.</p>"
@@ -399,9 +358,9 @@ fn member_agent_steps(
     "my-agent"
   } else if slug.length() > 30 { slug.substring(0..30) } else { slug }
   let command = f"lll bot create bot-{short} --team {tokens.shell_word(team)}"
-  f"<h2 style='font-size: 1.1rem; margin-top: 2rem;'>Connect your coding agent</h2>
+  f"<h2>Connect your coding agent</h2>
 <p>After logging in above, run this in your terminal:</p>
-<pre {pre}>{template.HTMLEscapeString(command)}</pre>
+<pre>{template.HTMLEscapeString(command)}</pre>
 <p>It prints a prompt with your bot's own token. Paste that prompt into your agent. Your bot is owned by you and cannot exceed your access; do not give your agent the personal login token above.</p>
 <p>If that bot name already exists, choose another name. Create does not rotate an existing bot's token.</p>"
 }

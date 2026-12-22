@@ -257,6 +257,20 @@ with tempfile.TemporaryDirectory(prefix='lll-545-') as directory:
         flash('/create', rw_tok, {'team': 'ALPHA', 'title': 'created by the viewer'})
         made = call(api, '/api/collections/issues/records?perPage=200', token=su)[1]['items']
         assert next(i for i in made if i['title'] == 'created by the viewer')['creator'] == rw_rec['id']
+        # LLL-1006: one form delivered twice stores once, as the viewer; a new
+        # key, or no key, stores again.
+        for tok, author in [(rw_tok, rw_rec['id']), (full, None)]:
+            for path, form, table, field, owner in [
+                    ('/comment', {'key': 'ALPHA-1', 'body': f'keyed {author}'}, 'comments', 'body', 'author'),
+                    ('/create', {'team': 'ALPHA', 'title': f'keyed {author}'}, 'issues', 'title', 'creator')]:
+                def rows():
+                    found = call(api, f'/api/collections/{table}/records?perPage=200', token=su)[1]['items']
+                    return [r for r in found if r[field] == f'keyed {author}']
+                for key, want in [(f'k1 {author}', 1), (f'k1 {author}', 1), (f'k2 {author}', 2), ('', 3), ('', 4)]:
+                    code, text = flash(path, tok, dict(form, idempotency_key=key))
+                    assert code == 200 and ' hidden role="alert"' in text, (path, key, text)
+                    assert len(rows()) == want, (path, key, rows())
+                assert author is None or {r[owner] for r in rows()} == {author}, rows()
         flash('/claim', rw_tok, {'key': 'ALPHA-1', 'member_id': 'whatever-the-button-said'})
         claims = call(api, '/api/collections/claims/records', token=su)[1]['items']
         assert [c['member'] for c in claims if c['issue'] == ia['id']] == [rw_rec['id']], claims
@@ -279,6 +293,24 @@ with tempfile.TemporaryDirectory(prefix='lll-545-') as directory:
         for path in ['/title', '/description', '/comment', '/create', '/state', '/claim']:
             code, _ = flash(path, ro_tok, {'key': 'ALPHA-1', 'title': 'ro', 'body': 'ro', 'team': 'ALPHA', 'state': 'done'})
             assert code == 403, (path, code)
+        # LLL-1007: Datastar drops a 4xx body, so its writes get the gate's
+        # reason in the flash strip; every other client gets the 403 text.
+        why = 'read-only board login: it can read its teams but not change them'
+        form = {'key': 'ALPHA-1', 'state': 'done'}
+        code, text = flash('/state', ro_tok, form)
+        assert (code, text) == (403, why + '\n'), (code, text)
+        def clicked(path, body, cookie, origin=board):
+            return call(board, path, body, form=True, headers={'Origin': origin, 'Datastar-Request': 'true', **cookie})
+        code, text, headers = clicked('/state', form, as_cookie(ro_tok))
+        assert code == 200 and headers['Content-Type'] == 'text/event-stream', (code, dict(headers))
+        assert f'<div id="flash" class="flash" role="alert" aria-atomic="true"><span class="error-summary">{why}</span>' in text, text
+        assert '<div id="ni-flash"' in clicked('/create', {'title': 'x', 'flash_target': 'ni-flash'}, as_cookie(ro_tok))[1]
+        code, text, _ = clicked('/state', form, {})
+        assert code == 200 and 'no longer signed in' in text, (code, text)
+        code, text, _ = clicked('/state', form, as_cookie(rw_tok), origin='http://127.0.0.1:1')
+        assert code == 200 and 'only from its own pages' in text, (code, text)
+        assert call(board, '/events?team=ALPHA', headers={'Datastar-Request': 'true'})[0] == 401, 'a refused read keeps its status'
+        assert call(api, f"/api/collections/issues/records/{ia['id']}", token=su)[1]['state'] != 'done', 'a refused write landed'
         assert call(api, f"/api/collections/issues/records/{ia['id']}", token=su)[1]['title'] == 'alpha by writer'
         assert 'Claim as writer' in page('/t/ALPHA/issue/ALPHA-2', rw_tok)[1], 'rw viewer is not offered its own claim'
         assert 'Claim as' not in page('/t/ALPHA/issue/ALPHA-2', ro_tok)[1], 'ro viewer offered a claim button'
@@ -512,6 +544,43 @@ with tempfile.TemporaryDirectory(prefix='lll-545-') as directory:
         full_rail = page('/t/ALPHA/', full)[1]
         for present in ['id="rail-favorites"', 'id="rail-views"', '/t/ALPHA/settings']:
             assert present in full_rail, f'control: board-token rail lost {present}'
+
+        # --- LLL-1010: hide board and issue controls the current login cannot use ---
+        ro2_rec, ro2_tok = member('reader2', scope='teams', teams=[alpha['id']], mode='ro')
+        write_controls = ['id="new-issue"', 'id="ni-modal"', 'draggable="true"', 'data-on:dragstart', 'data-on:drop']
+        # Board owner on active team keeps every control.
+        full_filtered = page('/t/ALPHA/?state=todo', full)[1]
+        for present in write_controls + ['Save view', 'id="sv-form"']:
+            assert present in full_filtered, f'board owner lost {present}'
+        assert 'id="fav-star"' in page('/t/ALPHA/issue/ALPHA-1', full)[1], 'board owner lost fav-star'
+        # Scoped read-write member keeps create/drag, loses workspace-wide Save view and star.
+        rw_filtered = page('/t/ALPHA/?state=todo', rw_tok)[1]
+        for present in write_controls:
+            assert present in rw_filtered, f'scoped rw member lost {present}'
+        for absent in ['Save view', 'id="sv-form"']:
+            assert absent not in rw_filtered, f'scoped rw member sees {absent}'
+        assert 'id="fav-star"' not in page('/t/ALPHA/issue/ALPHA-1', rw_tok)[1], 'scoped rw member sees fav-star'
+        # Scoped read-only member and team link lose composer, create dialog, drag, Save view and star.
+        for label, tok in [('ro member', ro2_tok), ('team link', link)]:
+            ro_filtered = page('/t/ALPHA/?state=todo', tok)[1]
+            for absent in write_controls + ['Save view', 'id="sv-form"']:
+                assert absent not in ro_filtered, f'{label} sees {absent}'
+            assert 'draggable="false"' in ro_filtered, f'{label} card missing draggable="false"'
+            assert 'id="fav-star"' not in page('/t/ALPHA/issue/ALPHA-1', tok)[1], f'{label} sees fav-star'
+        # Archived team hides write controls even for the board owner and scoped rw members.
+        _, arch, _ = call(api, '/api/collections/teams/records', {'key': 'ARCH', 'name': 'Archived Team'}, su)
+        issue(arch, 'archived task')
+        code, _, _ = call(api, f"/api/collections/teams/records/{arch['id']}", {'archived': True}, su, 'PATCH')
+        assert code == 200
+        arch_rw_rec, arch_rw_tok = member('arch-writer', scope='teams', teams=[arch['id']], mode='rw')
+        for label, tok, sees_save in [('board owner on archived', full, True), ('scoped rw on archived', arch_rw_tok, False)]:
+            arch_page = page('/t/ARCH/?state=todo', tok)[1]
+            assert 'id="archived-banner"' in arch_page, f'{label} missing archived banner'
+            for absent in write_controls:
+                assert absent not in arch_page, f'{label} sees {absent}'
+            assert 'draggable="false"' in arch_page, f'{label} card missing draggable="false"'
+            assert ('Save view' in arch_page) == sees_save, f'{label} Save view mismatch'
+            assert ('id="fav-star"' in page('/t/ARCH/issue/ARCH-1', tok)[1]) == sees_save, f'{label} fav-star mismatch'
     finally:
         for proc in streams:
             proc.terminate()
