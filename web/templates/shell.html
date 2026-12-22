@@ -158,7 +158,7 @@
 {{range $i, $h := .Results}}{{if lt $i 8}}{{if $h.Doc.Slug}}<a data-cmdk-item href="{{$h.Doc.Url}}"><span class="cmdk-kind">doc</span>{{$h.Doc.Title}}</a>
 {{else}}<a data-cmdk-item href="/issue/{{$h.Card.Key}}"><span class="cmdk-kind">{{$h.Card.Key}}</span>{{if $h.Card.Emoji}}{{$h.Card.Emoji}} {{end}}{{$h.Card.Title}}</a>
 {{end}}{{end}}{{end}}
-{{else}}<p class="cmdk-empty">No issue or doc in {{.TeamKey}} matches <b>{{.Q}}</b>. Enter searches every field.</p>
+{{else}}<p class="cmdk-empty">No issue or doc in {{.TeamKey}} matches <b>{{.Q}}</b>.<span data-cmdk-enter-hint> Enter searches every field.</span></p>
 {{end}}{{end}}</div>{{end}}
 
 {{/* The shell's other half: what every page wears in its <head>.

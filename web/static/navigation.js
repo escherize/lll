@@ -65,16 +65,25 @@ if (palette && typeof palette.showModal === 'function') {
   const none = document.getElementById('cmdk-none');
   const results = document.getElementById('cmdk-results');
   const defaultNoneText = none ? none.textContent : '';
+  const failedShortText = 'Search did not answer.';
   const failedNoneText = 'Search did not answer. Enter tries the search page.';
   let searchFailed = false;
   // The server's answer says its own empty case ("no issue matches x"), so
   // this line is only for the case it cannot cover: nothing typed matches a
   // destination and no answer has arrived, including when the fetch never
-  // happens at all, or when the search request failed.
+  // happens at all, or when the search request failed. Keep the Enter-to-search
+  // hint visible only when no selectable row is shown, so it never contradicts
+  // what Enter actually opens.
   const sayNone = () => {
+    const hasRows = shown().length > 0;
+    for (const hint of results.querySelectorAll('[data-cmdk-enter-hint]')) {
+      hint.hidden = hasRows;
+    }
     if (!none) return;
-    none.textContent = searchFailed ? failedNoneText : defaultNoneText;
-    none.hidden = !searchFailed && (shown().length > 0 || results.childElementCount > 0);
+    none.textContent = searchFailed
+      ? (hasRows ? failedShortText : failedNoneText)
+      : defaultNoneText;
+    none.hidden = !searchFailed && (hasRows || results.childElementCount > 0);
   };
   const shown = () => [...palette.querySelectorAll('[data-cmdk-item]')]
     .filter((el) => el.offsetParent !== null);
@@ -185,8 +194,7 @@ if (palette && typeof palette.showModal === 'function') {
         target.click();
       } else {
         const q = field.value.trim();
-        const searchLink = goTo.querySelector('[data-cmdk-search-page]') || goTo.querySelector('a[href$="/search"]');
-        const searchHref = searchLink?.getAttribute('href') || (endpoint ? endpoint.split('?')[0] : '');
+        const searchHref = goTo.querySelector('[data-cmdk-search-page]')?.getAttribute('href');
         if (q && searchHref) {
           event.preventDefault();
           window.location.assign(searchHref + '?q=' + encodeURIComponent(q));

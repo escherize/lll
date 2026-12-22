@@ -76,8 +76,8 @@ async page => {
   await page.keyboard.type('zzzznope', {delay: 20});
   const emptyMsg = page.locator('#cmdk-results .cmdk-empty');
   await emptyMsg.waitFor();
-  if (!(await emptyMsg.textContent()).includes('Enter searches every field.')) {
-    throw new Error('empty palette result missing Enter hint');
+  if (!(await emptyMsg.innerText()).includes('Enter searches every field.')) {
+    throw new Error('empty palette result missing visible Enter hint');
   }
   if (await page.locator('#cmdk-none:visible').count() !== 0) {
     throw new Error('two empty messages at once');
@@ -89,8 +89,24 @@ async page => {
     throw new Error('empty palette Enter did not populate search box: ' + emptyVal);
   }
 
+  // When a destination row still matches (e.g. "projects") and no issue does,
+  // Enter opens that row, so neither the empty-search line nor the failure line
+  // may claim Enter opens the search page.
+  await open();
+  await page.locator('#cmdk-q').fill('projects');
+  await emptyMsg.waitFor();
+  const destEmptyText = await emptyMsg.innerText();
+  if (destEmptyText.includes('Enter searches every field.')) {
+    throw new Error('false Enter-to-search hint shown while destination row is selected: ' + destEmptyText);
+  }
+  if (await page.locator('#cmdk-none:visible').count() !== 0) {
+    throw new Error('unexpected #cmdk-none alongside destination row');
+  }
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\/t\/[^/]+\/projects$/);
+
   // An error response and a blocked request both surface the failure line,
-  // and Enter still opens the search page with the query.
+  // and Enter still opens the search page when no row is visible.
   const failPalette = route => route.fulfill({status: 500, body: 'search failed'});
   await page.route('**/search?palette=1*', failPalette);
   try {
@@ -100,7 +116,12 @@ async page => {
       const none = document.getElementById('cmdk-none');
       return none && !none.hidden && none.textContent.includes('Search did not answer. Enter tries the search page.');
     });
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(/\/t\/[^/]+\/search\?q=err500probe$/);
+    const errVal = await page.locator('form.search-bar input[name="q"]').inputValue();
+    if (errVal !== 'err500probe') {
+      throw new Error('500 palette Enter did not populate search box: ' + errVal);
+    }
   } finally {
     await page.unroute('**/search?palette=1*', failPalette);
   }
@@ -108,6 +129,15 @@ async page => {
   const blockPalette = route => route.abort();
   await page.route('**/search?palette=1*', blockPalette);
   try {
+    await open();
+    await page.locator('#cmdk-q').fill('projects');
+    await page.waitForFunction(() => {
+      const none = document.getElementById('cmdk-none');
+      return none && !none.hidden && none.textContent === 'Search did not answer.';
+    });
+    await page.keyboard.press('Enter');
+    await page.waitForURL(/\/t\/[^/]+\/projects$/);
+
     await open();
     await page.locator('#cmdk-q').fill('blocked probe');
     await page.waitForFunction(() => {
