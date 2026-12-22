@@ -413,22 +413,30 @@ fn issue_next(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   issue_next_once(input.ctx, input.parsed)
 }
 
+struct NextOptions {
+  labels: Slice<string>,
+  project: string,
+  excluded_labels: Slice<string>,
+  creator_names: Option<string>,
+  resume: bool,
+}
+
 /// Read and rank the agenda. The wrapper uses the same selection without
 /// resuming a claim it did not acquire.
-fn next_candidate(ctx: pb.Client, p: flags.Parsed, agent: string) -> Result<(models.Issue, bool), pb.CliError> {
+fn next_candidate(ctx: pb.Client, options: NextOptions, agent: string) -> Result<(models.Issue, bool), pb.CliError> {
   // State and assignee are fixed by "ready,
   // unclaimed", so next does not declare them (LLL-684).
-  let filters = query.Filters { label: p.all("--label"), project: p.one("--project"), .. }.parse()?
+  let filters = query.Filters { label: options.labels, project: options.project, .. }.parse()?
   let scope = configured_scope(ctx)?
   // Names resolve before any fetch, so a typo fails naming the fix instead of
   // reporting an empty agenda.
   let mut excluded: Slice<models.LabelId> = []
-  for name in p.all("--exclude-label") {
+  for name in options.excluded_labels {
     excluded = excluded.append(records.label_ids(ctx, scope, name)?...)
   }
   let mut creators: Slice<models.MemberId> = []
-  if p.given("--from") {
-    for raw in strings.Split(p.one("--from"), ",") {
+  if let Some(names) = options.creator_names {
+    for raw in strings.Split(names, ",") {
       let name = strings.TrimSpace(raw)
       if name == "" { return Err(flags.usage_error("--from requires one or more member names")) }
       creators = creators.append(records.resolve_member(ctx, name)?.id)
@@ -452,7 +460,7 @@ fn next_candidate(ctx: pb.Client, p: flags.Parsed, agent: string) -> Result<(mod
   // A loop that crashed after claiming must get its own claim back, or it
   // exits 5 with its work unfinished (LLL-693). Only once nothing new is
   // offerable: unlabelled sessions sharing a token cannot be told apart.
-  let resumed = if agenda.is_empty() && p.given("--claim") {
+  let resumed = if agenda.is_empty() && options.resume {
     resumable_claim(ordered, team_claims, me, agent)
   } else {
     None
@@ -472,7 +480,15 @@ fn next_candidate(ctx: pb.Client, p: flags.Parsed, agent: string) -> Result<(mod
 /// `issue next --wait` repeats it; every other caller runs it once.
 fn issue_next_once(ctx: pb.Client, p: flags.Parsed) -> Result<output.Output, pb.CliError> {
   let agent = if p.given("--claim") { agent_label(ctx, p)? } else { "" }
-  let (best, resumed) = next_candidate(ctx, p, agent)?
+  let creator_names = if p.given("--from") { Some(p.one("--from")) } else { None }
+  let options = NextOptions {
+    labels: p.all("--label"),
+    project: p.one("--project"),
+    excluded_labels: p.all("--exclude-label"),
+    creator_names,
+    resume: p.given("--claim"),
+  }
+  let (best, resumed) = next_candidate(ctx, options, agent)?
   let key = f"{best.expand.team.key}-{best.number}"
   let mut out = output.none()
   if p.given("--claim") {

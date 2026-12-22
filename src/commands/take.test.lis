@@ -1,12 +1,13 @@
 import "go:os"
 import "go:time"
 import "pb"
+import "config"
 
 #[test]
 fn take_renews_while_the_child_runs() {
   let (_, rx) = Channel.buffered<os.Signal>(1).split()
   let mut renewals = 0
-  let result = run_take_child(["sh", "-c", "sleep 0.2"], os.Environ(), 10 * time.Millisecond, || {
+  let result = run_take_child(["sh", "-c", "sleep 0.2"], config.read_env().command_env, 10 * time.Millisecond, || {
     renewals += 1
     Ok(())
   }, rx)
@@ -16,7 +17,7 @@ fn take_renews_while_the_child_runs() {
 #[test]
 fn take_reports_a_failed_heartbeat_and_stops_the_child() {
   let (_, rx) = Channel.buffered<os.Signal>(1).split()
-  let result = run_take_child(["sleep", "5"], os.Environ(), 10 * time.Millisecond, || Err(pb.failed("lost claim")), rx)
+  let result = run_take_child(["sleep", "5"], config.read_env().command_env, 10 * time.Millisecond, || Err(pb.failed("lost claim")), rx)
   let assert Err(e) = result
   assert e.message == "lost claim"
 }

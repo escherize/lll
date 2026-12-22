@@ -112,7 +112,8 @@ usage output; they cannot provide this diagnostic format.
 `lll take --run -- COMMAND` takes one unclaimed ready issue. COMMAND receives
 `LLL_ISSUE` (the issue key), `LLL_TEAM`, `LLL_URL` and `LLL_AGENT` in its
 inherited environment. The session label comes from `--agent`, `LLL_AGENT`,
-or a generated label. The wrapper streams the child's stdout and stderr,
+or a generated label. With `--bot`, the child also receives that bot's token
+in `LLL_TOKEN`. The wrapper streams the child's stdout and stderr,
 renews the hold at start and every 30 minutes, and releases the same claim
 when the child exits. A successful child and release exit 0. A failed child,
 renewal or release exits nonzero. The wrapper leaves issue state unchanged.

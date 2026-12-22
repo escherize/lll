@@ -410,3 +410,23 @@ func TestAgentClaimExpiryWindow(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentRenewalRestartsShortWindow(t *testing.T) {
+	app, issueID, holder, _ := claimFixture(t)
+	by := releaser{memberID: holder, agent: "worker"}
+	held, err := acquireClaim(app, issueID, holder, by.agent, by)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backdateClaim(t, app, held.ClaimID, agentClaimMaxAge-time.Minute)
+	if _, err := renewClaim(app, issueID, held.ClaimID, by); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if n, err := expireClaims(app, now.Add(time.Minute), claimMaxAge); n != 0 || err != nil {
+		t.Fatalf("renewal did not restart the short window: %d %v", n, err)
+	}
+	if n, err := expireClaims(app, now.Add(agentClaimMaxAge+time.Minute), claimMaxAge); n != 1 || err != nil {
+		t.Fatalf("renewed agent hold did not expire: %d %v", n, err)
+	}
+}

@@ -34,14 +34,13 @@ fn take_run(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let agent = if label == "" { f"take-{rand.Text()}" } else { label }
   let mut argv: Slice<string> = []
   for i in 0..input.parsed.positional_count() { argv = argv.append(input.parsed.nth(i)) }
-  let scope = flags.parse(issue_next_spec(), [], 0, false, "lll take --run -- COMMAND")?
-  let (issue, _) = next_candidate(ctx, scope, agent)?
+  let (issue, _) = next_candidate(ctx, NextOptions { .. }, agent)?
   let key = f"{issue.expand.team.key}-{issue.number}"
   let Some(member) = records.find_actor(ctx)? else {
     return Err(pb.failed("taking work requires a member token"))
   }
   let url = ctx.url()?
-  let mut env = os.Environ().append(f"LLL_ISSUE={key}", f"LLL_AGENT={agent}", f"LLL_TEAM={issue.expand.team.key}", f"LLL_URL={url}")
+  let mut env = ctx.settings.env.command_env.clone().append(f"LLL_ISSUE={key}", f"LLL_AGENT={agent}", f"LLL_TEAM={issue.expand.team.key}", f"LLL_URL={url}")
   if ctx.settings.overrides.bot.is_some() { env = env.append(f"LLL_TOKEN={ctx.token()}") }
   let signals = Channel.buffered<os.Signal>(2)
   let (tx, rx) = signals.split()
