@@ -115,8 +115,10 @@ inherited environment. The session label comes from `--agent`, `LLL_AGENT`,
 or a generated label. With `--bot`, the child also receives that bot's token
 in `LLL_TOKEN`. The wrapper streams the child's stdout and stderr,
 renews the hold at start and every 30 minutes, and releases the same claim
-when the child exits. A successful child and release exit 0. A failed child,
-renewal or release exits nonzero. The wrapper leaves issue state unchanged.
+when the child exits. It retries transient renewal failures every 15 seconds
+until the two-hour window expires. A definitive loss or expired window stops
+the child with ten seconds to exit before a kill. A successful child and
+release exit 0. A failed child, lost claim or failed release exits nonzero. The wrapper leaves issue state unchanged.
 
 Agent claims (bots or claims with an agent label) expire after 2 hours
 without renewal. Unlabelled person claims expire after 24 hours.

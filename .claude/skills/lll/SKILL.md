@@ -105,7 +105,9 @@ has vanished. To hold an issue longer, renew before it lapses: `lll issue claim 
 restarts the clock on a claim you hold. Plain `claim` on your own
 issue does not renew it. `lll take --run -- COMMAND` claims a new ready issue,
 exposes its key in `LLL_ISSUE`, renews every 30 minutes while COMMAND runs,
-and releases on child exit. It uses the existing agent label or generates one
+and releases on child exit. Transient renewals retry until the current hold
+would expire; a definitive loss stops the child. It uses the existing agent
+label or generates one
 and passes it to the child as `LLL_AGENT`. The wrapper never closes the issue.
 
 `lll issue start KEY-12` sets in-progress without changing Git. To create a

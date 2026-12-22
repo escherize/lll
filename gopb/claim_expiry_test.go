@@ -10,7 +10,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 )
 
-// LLL-183: a hold older than 24 hours frees itself, and leaves the issue in
+// An unlabelled person hold older than 24 hours frees itself, and leaves the issue in
 // the state a deliberate `lll issue release` would have left it in.
 func TestExpireClaimsReleasesOnlyTheStaleOnes(t *testing.T) {
 	app, issueID, alpha, _ := claimFixture(t)

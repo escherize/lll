@@ -46,6 +46,7 @@ fn take_run(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let (tx, rx) = signals.split()
   signal.Notify(tx, os.Interrupt, syscall.SIGTERM)
   defer signal.Stop(tx)
+  let acquired_at = time.Now()
   let acquired = writes.acquire_claim(ctx, pb.Caller.Process, issue.id, member.id, agent)?
   if acquired.already_owned {
     return Err(pb.fail(pb.ErrorKind.Refused, f"{key} was already claimed; another session may be running"))
@@ -53,10 +54,8 @@ fn take_run(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let claim = models.ClaimId(acquired.claim_id)
   let renew = || writes.renew_claim(ctx, issue.id, claim, agent).map(|_| ())
   let _ = fmt.Fprintln(os.Stderr, f"Claimed {key} for {acquired.member_name} (agent {agent})")
-  let ran = match renew() {
-    Ok(_) => run_take_child(argv, env, 30 * time.Minute, renew, rx),
-    Err(e) => Err(e),
-  }
+  let timing = TakeTiming { interval: 30 * time.Minute, retry: 15 * time.Second, window: 2 * time.Hour, grace: 10 * time.Second }
+  let ran = run_take_child(argv, env, acquired_at, timing, renew, rx)
   let released = writes.release_claim(ctx, issue.id, claim, writes.ClaimAs { caller: pb.Caller.Process, agent, .. })
   if let Err(e) = released {
     if !e.has_code(pb.ServerCode.NotClaimed) {
@@ -68,9 +67,51 @@ fn take_run(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   ran.map(|_| output.none())
 }
 
-/// Keep the child attached to its terminal. Reap it before the caller releases
-/// the claim, including when a heartbeat fails or the wrapper is interrupted.
-fn run_take_child(argv: Slice<string>, env: Slice<string>, interval: time.Duration, renew: fn() -> Result<(), pb.CliError>, interrupts: Receiver<os.Signal>) -> Result<(), pb.CliError> {
+struct TakeTiming {
+  interval: time.Duration,
+  retry: time.Duration,
+  window: time.Duration,
+  grace: time.Duration,
+}
+
+/// A refusal or permanent client error is a known loss. Network errors,
+/// server failures, throttling and uncertain responses may be retried.
+fn definitive_claim_loss(e: pb.CliError) -> bool {
+  e.kind == pb.ErrorKind.Refused || e.kind == pb.ErrorKind.Auth || e.kind == pb.ErrorKind.NotFound || e.kind == pb.ErrorKind.Usage ||
+    (e.kind == pb.ErrorKind.Failed && e.status >= 400 && e.status < 500 && e.status != 408 && e.status != 429)
+}
+
+fn stop_take_child(process: Ref<os.Process>, done: Channel<Result<(), error>>, grace: time.Duration) {
+  let _ = process.Signal(syscall.SIGTERM)
+  let timer = time.NewTimer(grace)
+  defer { let _ = timer.Stop() }
+  select {
+    match done.receive() { Some(_) => (), None => () },
+    match timer.C.receive() {
+      Some(_) => {
+        let _ = process.Kill()
+        let _ = done.receive()
+      },
+      None => (),
+    },
+  }
+}
+
+/// Keep the child attached to its terminal. A separate deadline guards even a
+/// stalled renewal request. Use the request's start time conservatively.
+fn run_take_child(argv: Slice<string>, env: Slice<string>, acquired_at: time.Time, timing: TakeTiming, renew: fn() -> Result<(), pb.CliError>, interrupts: Receiver<os.Signal>) -> Result<(), pb.CliError> {
+  let mut last = acquired_at
+  let mut delay = timing.interval
+  let initial_at = time.Now()
+  match renew() {
+    Ok(_) => { last = initial_at },
+    Err(e) => {
+      if definitive_claim_loss(e) { return Err(e) }
+      delay = timing.retry
+    },
+  }
+  let expired = pb.fail(pb.ErrorKind.Refused, "claim renewal window expired before renewal could be confirmed")
+  if time.Until(last.Add(timing.window)) <= 0 { return Err(expired) }
   let mut cmd = exec.Command(argv[0], argv[1..]...)
   cmd.Env = env.clone()
   cmd.Stdin = Some(os.Stdin)
@@ -80,21 +121,46 @@ fn run_take_child(argv: Slice<string>, env: Slice<string>, interval: time.Durati
   let Some(process) = cmd.Process else { return Err(pb.failed("command did not start")) }
   let done = Channel.buffered<Result<(), error>>(1)
   task { let _ = done.send(cmd.Wait()) }
-  let ticker = time.NewTicker(interval)
-  defer ticker.Stop()
+  let updates = Channel.buffered<(time.Time, Result<(), pb.CliError>)>(1)
+  let heartbeat = time.NewTimer(delay)
+  let deadline = time.NewTimer(time.Until(last.Add(timing.window)))
+  defer { let _ = heartbeat.Stop() }
+  defer { let _ = deadline.Stop() }
   loop {
     select {
       match done.receive() {
         Some(result) => return result.map_err(|e| pb.failed(f"command failed: {e}")),
         None => return Err(pb.failed("command wait stopped")),
       },
-      match ticker.C.receive() {
+      match heartbeat.C.receive() {
         Some(_) => {
-          if let Err(e) = renew() {
-            let _ = process.Kill()
-            let _ = done.receive()
-            return Err(e)
+          task {
+            let started = time.Now()
+            let _ = updates.send((started, renew()))
           }
+        },
+        None => (),
+      },
+      match updates.receive() {
+        Some((started, result)) => match result {
+          Ok(_) => {
+            let _ = deadline.Reset(time.Until(started.Add(timing.window)))
+            let _ = heartbeat.Reset(timing.interval)
+          },
+          Err(e) => {
+            if definitive_claim_loss(e) {
+              stop_take_child(process, done, timing.grace)
+              return Err(e)
+            }
+            let _ = heartbeat.Reset(timing.retry)
+          },
+        },
+        None => (),
+      },
+      match deadline.C.receive() {
+        Some(_) => {
+          stop_take_child(process, done, timing.grace)
+          return Err(expired)
         },
         None => (),
       },

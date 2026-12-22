@@ -108,7 +108,7 @@ func expireClaim(app core.App, snapshot *core.Record, cutoff, now time.Time) boo
 		// issue is refused (registerClaimedIssueDeleteGuard, LLL-662); a
 		// team delete still cascades through. A miss is tolerated anyway:
 		// a sweep that errored on one orphan would keep erroring on it
-		// every hour.
+		// each sweep.
 		if issue, err := tx.FindRecordById("issues", claim.GetString("issue")); err == nil {
 			if issue.GetString("assignee") == memberID {
 				issue.Set("assignee", "")

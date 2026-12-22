@@ -130,7 +130,10 @@ not move. Claiming your own issue again does not renew it. The CLI spelling is
 `LLL_ISSUE` naming it and `LLL_AGENT` naming the session. It renews the
 observed hold immediately and every 30 minutes while the child runs. On child
 exit, including failure or termination, it releases that hold without closing
-the issue. If renewal fails, it stops the child and attempts release. A hard
+the issue. Transient renewal failures retry every 15 seconds until a renewal
+succeeds or the two-hour window lapses. A definitive loss or expired window
+terminates the child, with a ten-second grace period before a kill, then
+attempts release. A hard
 kill of the wrapper itself leaves the claim for the server expiry sweep.
 
 The forced-release comment commits with the release, unlike the expiry announcement, which is
