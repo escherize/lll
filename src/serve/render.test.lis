@@ -213,13 +213,15 @@ fn board_byline_shows_recorded_agent_on_comments_and_cards() {
 #[test]
 fn board_card_shows_claim_age_with_and_without_agent_label() {
   let six_hours_ago = time.Now().UTC().Add(-6 * time.Hour).Format("2006-01-02 15:04:05.000Z")
+  let expected_age = age_vm(six_hours_ago)
+  let assert Ok(expected_time) = render("age", expected_age)
   let mut labelled = models.Claim { issue: "i1", agent: "w3", created: six_hours_ago, .. }
   labelled.expand.member.name = "bot-lll-14"
   let card_labelled = board_card(models.Issue { id: "i1", state_wire: "todo", .. }, [labelled])
   assert card_labelled.claim_age == "6h ago"
   let assert Ok(html_labelled) = render("card", card_labelled)
   assert html_labelled.contains("title=\"Claimed by bot-lll-14 via w3 · 6h ago\"")
-  assert html_labelled.contains("Claimed: bot-lll-14 · via w3 · <span class=\"card-claim-age\">6h ago</span>")
+  assert html_labelled.contains(f"Claimed: bot-lll-14 · via w3 · <span class=\"card-claim-age\">{expected_time}</span>")
 
   let mut unlabelled = models.Claim { issue: "i2", created: six_hours_ago, .. }
   unlabelled.expand.member.name = "bot-lll-14"
@@ -227,7 +229,7 @@ fn board_card_shows_claim_age_with_and_without_agent_label() {
   assert card_unlabelled.claim_age == "6h ago"
   let assert Ok(html_unlabelled) = render("card", card_unlabelled)
   assert html_unlabelled.contains("title=\"Claimed by bot-lll-14 · 6h ago\"")
-  assert html_unlabelled.contains("<span class=\"card-claim-holder\">Claimed: bot-lll-14</span><span class=\"card-claim-age\"> · 6h ago</span>")
+  assert html_unlabelled.contains(f"<span class=\"card-claim-holder\">Claimed: bot-lll-14</span><span class=\"card-claim-age\"> · {expected_time}</span>")
 }
 
 // LLL-1009: open blockers render first, then finished ones, with links under
