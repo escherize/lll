@@ -125,6 +125,15 @@ fn the_raw_markdown_row_has_one_cell_per_column() {
 }
 
 #[test]
+fn the_raw_title_marks_open_asks_in_the_existing_cell() {
+  let waiting = issue_row_cells(CardVM { key: "TST-1", title: "Waiting", ask: "Which approach?", .. })
+  let ordinary = issue_row_cells(CardVM { key: "TST-2", title: "Ordinary", .. })
+  assert waiting.length() == expected_col_count()
+  assert waiting[1] == "Waiting · Needs human"
+  assert ordinary[1] == "Ordinary"
+}
+
+#[test]
 fn the_html_row_has_one_td_per_column() {
   let text = issues_template_text()
   // The row block is everything the range over .Rows emits before the empty
