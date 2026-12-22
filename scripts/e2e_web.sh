@@ -1642,6 +1642,7 @@ $_out"
   "$LIN" project create --team KEYW -n "Gutter project" >/dev/null
   "$LIN" doc create --team KEYW -s gutter-doc -t "Gutter doc" -b "Keyed text" >/dev/null
   gutter_key=$("$LIN" issue list --team KEYW | grep -o 'KEYW-[0-9]*' | head -1)
+  "$LIN" issue update "$gutter_key" -b "Keyed text" >/dev/null
   gutters_js=$(sed -e "s|__TEAM__|KEYW|g; s|__WORD__|keyed|g; s|__KEY__|$gutter_key|g; s|__SLUG__|gutter-doc|g" "$REPO_ROOT"/scripts/browser_gutters.js)
   gutters=$(pw_step "browser: gutters (browser_gutters.js)" run-code "$gutters_js")
   assert_contains "$gutters" 'every page starts at its gutter' "browser: gutters"

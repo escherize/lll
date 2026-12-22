@@ -397,15 +397,15 @@ left border running the full height. Comments thread and composer sit under
 the main column at max-width 680px, separated by a hairline top border.
 
 **Two gutters (LLL-1046):** the content of every page in the app frame starts
-at one of two left edges. Pages of rows or columns (the board, issues, projects, docs index,
-search, errors) use `--gutter-list`, 16px. Pages you read (an issue, a doc,
+at one of two left edges. Pages of rows or columns (the board, issues,
+projects, docs index, search, errors) use `--gutter-list`, 16px. Pages you read (an issue, a doc,
 settings, permissions) use `--gutter-read`, 40px. Below 720px they are 12px and
 16px. The topbar and the notices under it use the list gutter on every page. A
 row's text sits on the gutter and its hover wash reaches past it. A new page
 uses one of these tokens for its left edge, never a number. The standalone
 pages (sign in, `/join`, Your login) are outside this rule: they have no rail,
-centre one narrow column, and carry their own styles, because they are served
-before the board will serve `theme.css`.
+centre one narrow column, and share one shell with its own styles, because
+sign in is served before the board will serve `theme.css`.
 
 **Create dialog:** a fixed overlay over the whole frame (z-index 60). It and
 the toast are the two surfaces that float. Everything else displaces content.
