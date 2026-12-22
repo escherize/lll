@@ -68,9 +68,11 @@ fn fetch_issue_rows(
   ctx: pb.Client,
   rows: query.IssueFilter,
   sort: string,
+  priority: Option<models.Priority>,
 ) -> Result<models.IssueList, pb.CliError> {
   let mut path = f"/api/collections/issues/records?perPage={table_page_size()}&expand=team,assignee,labels,{records.asks_expand()}&sort={url.QueryEscape(sort)}"
-  let filter = query.filter(rows)
+  let mut filter = query.filter(rows)
+  if let Some(p) = priority { filter = f"{filter} && priority={p.wire()}" }
   if filter != "" { path = f"{path}&filter={url.QueryEscape(filter)}" }
   let mut issues = models.IssueList { .. }
   pb.fetch(ctx, path, "issues", &issues)?
@@ -176,10 +178,13 @@ fn issues_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, tea
     }
   }
 
-  let q = ViewQuery { state: display.state_name(state), assignee, label, project, sort, .. }
+  let priority = models.Priority.named(raw.prio)
+  if raw.prio != "" && priority.is_none() { err = f"unknown priority '{raw.prio}'" }
+  let prio = priority.map_or("", |p| p.name())
+  let q = ViewQuery { state: display.state_name(state), assignee, label, project, prio, sort, .. }
   let team = shell_team(ctx, team_id)
   let base = issues_base(team.key)
-  let list = match fetch_issue_rows(ctx, rows, sort) {
+  let list = match fetch_issue_rows(ctx, rows, sort, priority) {
     Ok(l) => models.IssueList { items: issues_for(viewer_is_scoped(viewer), l.items).map(|x| roster.issue(x)), ..l },
     Err(e) => {
       page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, shell_team(ctx, team_id)))
@@ -204,6 +209,8 @@ fn issues_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, tea
     truncated: rows.length() < list.total_items,
     limit: table_page_size(),
     states: state_opts(),
+    prios: prio_opts(),
+    prio,
     members,
     label_names,
     project_names,
