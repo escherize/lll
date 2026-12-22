@@ -39,7 +39,8 @@
 <div class="rail-foot">v{{.Version}}</div>
 </nav>
 {{template "cmdk" .}}
-{{template "kbd-help" .}}{{end}}
+{{template "kbd-help" .}}{{if .BotOwner}}
+<dialog id="bot-result" class="bot-result"></dialog>{{end}}{{end}}
 
 {{/* LLL-719: the topbar's "Copy agent instructions". Its dot is the
      RailVM, whose AgentText the page handler scoped to this team and issue;
@@ -63,16 +64,19 @@
 <button type="button" class="btn" data-on:click="@post('/bot', {contentType: 'form'})">Mint for {{.TeamKey}}</button>
 </form>
 <p class="rg-note">Owned by {{.BotOwner}}; it never gets more access than you.</p>
-</details>
-<div id="bot-result" class="bot-result"></div>{{end}}
+</details>{{end}}
 
 {{/* The /bot response patch: the one time the bot's token is ever shown. */}}
-{{define "bot-result"}}<div id="bot-result" class="bot-result" role="dialog" aria-label="Agent prompt for {{.Name}}">
+{{define "bot-result"}}<dialog id="bot-result" class="bot-result" aria-label="Agent prompt for {{.Name}}">
+<div class="bot-result-body">
 <p class="set-note">Paste this into the agent for <strong>{{.Name}}</strong> (team {{.Team}}). The token is shown only now; reloading the page clears it.</p>
 <pre id="bot-prompt" class="access-token-value">{{.Prompt}}</pre>
-<button type="button" class="btn" data-copy-from="bot-prompt">Copy</button>
-<button type="button" class="btn" data-on:click="document.getElementById('bot-result').replaceChildren()">Done</button>
-</div>{{end}}
+<div class="bot-result-foot">
+<button type="button" class="btn" data-copy-from="bot-prompt" data-bot-copy>Copy</button>
+<button type="button" class="btn" data-bot-done>Done</button>
+</div>
+</div>
+</dialog>{{end}}
 
 {{/* LLL-447: the ⌘K palette. It lives in the rail's own template because
      the rail is the one thing every page includes, so the palette arrives
