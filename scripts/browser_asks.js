@@ -41,13 +41,35 @@ async page => {
     const empty = await page.request.post(`${base}/answer`, {headers: {Origin: base}, form: {key: 'ASKB-1', ask: await asks.locator('input[name=ask]').inputValue(), answer: '  '}});
     if (!(await empty.text()).includes('answer is required')) throw new Error('empty answer accepted');
 
+    // LLL-1019: the comment box has an accessible name, and Cmd/Ctrl+Enter in
+    // the answer box validates required fields, preserves Enter newlines, and
+    // submits through the form.
+    if (await page.getByRole('textbox', {name: 'Comment', exact: true}).count() !== 1) throw new Error('comment box missing accessible name');
+    let sentEmpty = false;
+    const trackEmpty = req => { if (req.url().endsWith('/answer')) sentEmpty = true; };
+    page.on('request', trackEmpty);
+    await answer.fill('');
+    await answer.focus();
+    await answer.press('Control+Enter');
+    await answer.press('Meta+Enter');
+    const invalidEmpty = await answer.evaluate(el => !el.validity.valid && el.validationMessage.length > 0);
+    page.off('request', trackEmpty);
+    if (!invalidEmpty) throw new Error('empty answer did not trigger required validation');
+    if (sentEmpty) throw new Error('empty answer sent a request on Cmd/Ctrl+Enter');
+
+    await answer.fill('Line one');
+    await answer.press('Enter');
+    await answer.type('Line two');
+    if (await answer.inputValue() !== 'Line one\nLine two') throw new Error('Enter did not add a newline in answer box');
+
     await answer.fill('Ship behind the flag.');
     // The viewport is left alone: the session is shared with later drivers.
     await page.screenshot({path: '/tmp/lll-837-ask.png', fullPage: true});
     if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('ask block overflow');
     await board.screenshot({path: '/tmp/lll-837-board.png'});
     const askID = await asks.locator('input[name=ask]').inputValue();
-    await asks.locator('button[type=submit]').click();
+    await answer.focus();
+    await answer.press('Control+Enter');
     await asks.waitFor({state: 'detached'});
     await badge.waitFor({state: 'detached'});
 
