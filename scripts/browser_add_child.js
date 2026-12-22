@@ -23,11 +23,57 @@ async page => {
   await page.locator('.issue-children a').getByText('First live child').waitFor();
   await page.waitForFunction(() => document.getElementById('add-child-title')?.value === '');
 
-  // Create second child on Enter; verify count updates to 0/2 done and still no progress bar.
+  // Create second child on Enter; verify idempotency_key survives a live parent
+  // update AND a lost reply (morph before retry) without creating duplicates.
   await input.fill('Second live child');
-  await input.press('Enter');
-  await page.locator('.issue-children h2').getByText('0/2 done').waitFor();
-  await page.locator('.issue-children a').getByText('Second live child').waitFor();
+  const keyBefore = await page.locator('#add-child-form input[name="idempotency_key"]').inputValue();
+  if (!keyBefore) throw new Error('idempotency_key was empty after typing child title');
+
+  const prioResp = await page.request.post(`${origin}/priority`, {
+    headers: {Origin: origin},
+    form: {key: parentKey, priority: 'high'},
+  });
+  if (!prioResp.ok()) throw new Error(`parent priority update failed: ${prioResp.status()}`);
+  await page.waitForFunction(() => document.querySelector('#prio-form select')?.value === 'high');
+
+  const keyAfterMorph = await page.locator('#add-child-form input[name="idempotency_key"]').inputValue();
+  if (keyAfterMorph !== keyBefore) {
+    throw new Error(`live morph changed idempotency_key from ${JSON.stringify(keyBefore)} to ${JSON.stringify(keyAfterMorph)}`);
+  }
+  if (await input.inputValue() !== 'Second live child') {
+    throw new Error('live morph lost child title draft');
+  }
+
+  // Simulate a lost reply: let the first POST reach the server, return an empty
+  // 204 so the draft stays, wait for the SSE morph, then press Enter again.
+  let intercepted = false;
+  await page.route('**/create', async (route) => {
+    if (!intercepted && route.request().method() === 'POST') {
+      intercepted = true;
+      await route.fetch();
+      await route.fulfill({status: 204, body: ''});
+      return;
+    }
+    await route.continue();
+  });
+  try {
+    await input.press('Enter');
+    await page.locator('.issue-children h2').getByText('0/2 done').waitFor();
+    await page.locator('.issue-children a').getByText('Second live child').waitFor();
+    const keyAfterLostReply = await page.locator('#add-child-form input[name="idempotency_key"]').inputValue();
+    if (keyAfterLostReply !== keyBefore) {
+      throw new Error(`lost-reply morph changed idempotency_key from ${JSON.stringify(keyBefore)} to ${JSON.stringify(keyAfterLostReply)}`);
+    }
+    // Retry Enter with the same key: must reuse the child, not file a third one.
+    await input.press('Enter');
+    await page.waitForFunction(() => document.getElementById('add-child-title')?.value === '');
+  } finally {
+    await page.unroute('**/create');
+  }
+
+  if (await page.locator('.issue-children a').count() !== 2) {
+    throw new Error(`expected 2 children after lost-reply retry, got ${await page.locator('.issue-children a').count()}`);
+  }
   if (await page.locator('progress, [role="progressbar"]').count() !== 0) {
     throw new Error('progress bar appeared after adding children');
   }
