@@ -100,8 +100,11 @@ pub fn origin(source: Option<Source>) -> string {
 /// the only function in src/ that reads one. A test builds an Env literal
 /// instead of mutating the real environment, and nothing lll does later can
 /// change it: no os.Setenv carries state, so a child process (gh, git, a
-/// browser opener) inherits exactly what lll's own parent gave it.
+/// browser opener) inherits exactly what lll's own parent gave it. The take
+/// wrapper derives its child environment from this captured value.
 pub struct Env {
+  /// Parent environment captured for the explicit take child handoff.
+  pub command_env: Slice<string>,
   /// LLL_URL, LLL_TEAM, LLL_SORT, LLL_WEB_URL and LLL_TOKEN: the per-key
   /// overrides of the config files. Empty means unset; an empty variable
   /// cannot clear a file value.
@@ -502,6 +505,7 @@ impl Settings {
 /// os.Getenv (scripts/test_no_ambient_env.py holds that line).
 pub fn read_env() -> Env {
   Env {
+    command_env: os.Environ(),
     url: os.Getenv("LLL_URL"),
     team: os.Getenv("LLL_TEAM"),
     sort: os.Getenv("LLL_SORT"),

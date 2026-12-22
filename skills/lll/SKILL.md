@@ -95,15 +95,20 @@ only a hold you know is dead: its holder may still be editing. A claimed issue
 cannot be deleted until its claim is released: `lll issue delete KEY-12
 --force` releases it first.
 
-**A claim not renewed for 24 hours is released for you**: the
-server sweeps hourly and frees holds that outlived the agent that took them,
+**Agent claims expire after 2 hours without renewal.** A bot claim or a claim
+with an agent label uses that window. An unlabelled person claim lasts 24
+hours. The server sweeps every five minutes,
 leaving the issue exactly as a deliberate release would. On an issue that is
 not done or cancelled, the sweep leaves a comment naming the holder and how
 long they held it; read the comments if a claim you were relying on
-has vanished. The 24 hours is fixed on the server, not configurable. To hold
-an issue longer, renew before it lapses: `lll issue claim KEY-12 --renew`
+has vanished. To hold an issue longer, renew before it lapses: `lll issue claim KEY-12 --renew`
 restarts the clock on a claim you hold. Plain `claim` on your own
-issue does not renew it.
+issue does not renew it. `lll take --run -- COMMAND` claims a new ready issue,
+exposes its key in `LLL_ISSUE`, renews every 30 minutes while COMMAND runs,
+and releases on child exit. Transient renewals retry until the current hold
+would expire; a definitive loss stops the child. It uses the existing agent
+label or generates one
+and passes it to the child as `LLL_AGENT`. The wrapper never closes the issue.
 
 `lll issue start KEY-12` sets in-progress without changing Git. To create a
 branch and record its host/path on the issue, use `lll issue start KEY-12 --branch`.
@@ -115,7 +120,7 @@ are on an issue branch, commands can infer the issue from it:
 If an orchestrator already claimed the issue for this member and session label,
 read the full issue and verify that hold; do not claim it again. Keep the same
 label on comments and other work (`--agent YOUR-SESSION` or `LLL_AGENT`). Renew
-before the 24-hour limit when continuing a long run. A different label is a
+before the 2-hour agent limit when continuing a long run. A different label is a
 different session: do not take its hold.
 
 ## Record it

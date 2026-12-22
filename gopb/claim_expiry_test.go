@@ -10,7 +10,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 )
 
-// LLL-183: a hold older than 24 hours frees itself, and leaves the issue in
+// An unlabelled person hold older than 24 hours frees itself, and leaves the issue in
 // the state a deliberate `lll issue release` would have left it in.
 func TestExpireClaimsReleasesOnlyTheStaleOnes(t *testing.T) {
 	app, issueID, alpha, _ := claimFixture(t)
@@ -366,5 +366,67 @@ func TestRenewRefusesADifferentAgentLabel(t *testing.T) {
 		if err != nil || renewed.Agent != "wt-a" {
 			t.Fatalf("renew with %q: %#v %v", agent, renewed, err)
 		}
+	}
+}
+
+func TestAgentClaimExpiryWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind, label string
+		expires           bool
+	}{
+		{"bot", botKind, "", true},
+		{"labelled-person", "person", "session", true},
+		{"unlabelled-person", "person", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, issueID, holder, _ := claimFixture(t)
+			member, err := app.FindRecordById("members", holder)
+			if err != nil {
+				t.Fatal(err)
+			}
+			member.Set("kind", tc.kind)
+			if err := app.Save(member); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := acquireClaim(app, issueID, holder, tc.label); err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now()
+			if n, err := expireClaims(app, now.Add(119*time.Minute), claimMaxAge); n != 0 || err != nil {
+				t.Fatalf("expired early: %d %v", n, err)
+			}
+			n, err := expireClaims(app, now.Add(121*time.Minute), claimMaxAge)
+			if err != nil || (n == 1) != tc.expires {
+				t.Fatalf("wrong expiry at 2h: %d %v", n, err)
+			}
+			if tc.expires {
+				assertClaimState(t, app, issueID, "", "")
+			} else {
+				assertClaimState(t, app, issueID, holder, holder)
+				if n, err := expireClaims(app, now.Add(25*time.Hour), claimMaxAge); n != 1 || err != nil {
+					t.Fatalf("person claim did not expire: %d %v", n, err)
+				}
+			}
+		})
+	}
+}
+
+func TestAgentRenewalRestartsShortWindow(t *testing.T) {
+	app, issueID, holder, _ := claimFixture(t)
+	by := releaser{memberID: holder, agent: "worker"}
+	held, err := acquireClaim(app, issueID, holder, by.agent, by)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backdateClaim(t, app, held.ClaimID, agentClaimMaxAge-time.Minute)
+	if _, err := renewClaim(app, issueID, held.ClaimID, by); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if n, err := expireClaims(app, now.Add(time.Minute), claimMaxAge); n != 0 || err != nil {
+		t.Fatalf("renewal did not restart the short window: %d %v", n, err)
+	}
+	if n, err := expireClaims(app, now.Add(agentClaimMaxAge+time.Minute), claimMaxAge); n != 1 || err != nil {
+		t.Fatalf("renewed agent hold did not expire: %d %v", n, err)
 	}
 }

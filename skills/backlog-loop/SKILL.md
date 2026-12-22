@@ -117,7 +117,7 @@ Then, per issue:
    the point, let it stop you. (Same token = same member: see the claim trap below.)
    If the orchestrator already claimed it for your identity and label, verify
    that hold instead of re-claiming. Use the same label for comments, and renew
-   before the 24-hour limit when the run continues that long.
+   before the 2-hour agent limit when the run continues that long.
 2. **Reproduce.** Prove the problem exists, with output you can paste. If it
    does not, comment what you tried and release the claim.
 3. **Implement.** Smallest change that satisfies the criteria. Nothing else.

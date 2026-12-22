@@ -12,12 +12,12 @@ the result down. This test keeps it that way:
   syscall.Getenv/Environ) outside config.read_env. A second reader is a
   second, hidden input that tests cannot set without mutating shared state;
 - no `.Env = ...` on a command outside tests: a child gets the environment
-  lll's parent gave it, not one lll composed. (A test may build a hermetic
-  environment for a child it runs.)
+  lll's parent gave it. The take wrapper is the explicit claim-context
+  handoff exception. (A test may build a hermetic environment for its child.)
 
 `//` comments are skipped, outside string literals, so prose may name the
-calls. ALLOW lists deliberate exceptions as {(path, call): reason}; it is
-empty, and an entry must say why the value cannot come from Settings.
+calls. ALLOW lists deliberate exceptions as {(path, call): reason}. An entry must
+say why it is required.
 """
 from pathlib import Path
 import re
@@ -36,8 +36,10 @@ ALIASED = re.compile(r'^\s*import\s+(\w+)\s+"(?:go:)?(os|syscall)"|^\s*(\w+)\s+"
 READER_FILE = 'src/config/config.lis'
 READER_FN = 'read_env'
 
-# (relative path, call) -> reason. Empty: no exception is needed.
-ALLOW: dict[tuple[str, str], str] = {}
+# (relative path, call) -> reason. The parent environment remains immutable.
+ALLOW: dict[tuple[str, str], str] = {
+    ("src/commands/take.lis", ".Env ="): "take passes its selected issue and session to the child using the environment captured in Settings",
+}
 
 
 def strip_comments(source):

@@ -3,7 +3,8 @@ import "pb"
 
 /// --team selects this invocation's default scope. It is returned, not
 /// applied: main puts it in the Settings it builds (LLL-486), so it reaches
-/// every command as a value and no child process inherits it. No
+/// every command as a value. The take wrapper explicitly passes its selected
+/// issue team to its child. No
 /// configuration file is rewritten, and explicit issue identifiers still
 /// resolve their own team. The table says which nouns are scoped.
 pub fn scoped_args(args: Slice<string>) -> Result<(Slice<string>, Option<string>), pb.CliError> {

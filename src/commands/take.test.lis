@@ -1,0 +1,73 @@
+import "go:os"
+import "go:sync/atomic"
+import "go:time"
+import "pb"
+import "config"
+
+fn take_test_timing() -> TakeTiming {
+  TakeTiming { interval: 10 * time.Millisecond, retry: 5 * time.Millisecond, window: 2 * time.Second, grace: 20 * time.Millisecond }
+}
+
+#[test]
+fn take_renews_while_the_child_runs() {
+  let (_, rx) = Channel.buffered<os.Signal>(1).split()
+  let mut renewals = atomic.Int32 { .. }
+  let result = run_take_child(["sh", "-c", "sleep 0.2"], config.read_env().command_env, time.Now(), take_test_timing(), || {
+    let _ = renewals.Add(1)
+    Ok(())
+  }, rx)
+  assert result.is_ok() && renewals.Load() > 1
+}
+
+#[test]
+fn take_retries_a_transient_heartbeat_failure() {
+  let (_, rx) = Channel.buffered<os.Signal>(1).split()
+  let mut renewals = atomic.Int32 { .. }
+  let result = run_take_child(["sh", "-c", "sleep 0.2"], config.read_env().command_env, time.Now(), take_test_timing(), || {
+    match renewals.Add(1) {
+      2 => Err(pb.fail(pb.ErrorKind.Network, "temporary network failure")),
+      3 => Err(pb.CliError { kind: pb.ErrorKind.Server, status: 503, message: "server restart", .. }),
+      _ => Ok(()),
+    }
+  }, rx)
+  assert result.is_ok() && renewals.Load() > 3
+}
+
+#[test]
+fn take_stops_the_child_on_definitive_claim_loss() {
+  let (_, rx) = Channel.buffered<os.Signal>(1).split()
+  let mut renewals = atomic.Int32 { .. }
+  let result = run_take_child(["sleep", "5"], config.read_env().command_env, time.Now(), take_test_timing(), || {
+    if renewals.Add(1) == 1 { Ok(()) } else { Err(pb.fail(pb.ErrorKind.Refused, "lost claim")) }
+  }, rx)
+  let assert Err(e) = result
+  assert e.message == "lost claim"
+}
+
+#[test]
+fn take_stops_the_child_when_the_unconfirmed_window_expires() {
+  let (_, rx) = Channel.buffered<os.Signal>(1).split()
+  let timing = TakeTiming { window: 80 * time.Millisecond, ..take_test_timing() }
+  let result = run_take_child(["sleep", "5"], config.read_env().command_env, time.Now(), timing, || {
+    Err(pb.fail(pb.ErrorKind.Network, "unreachable"))
+  }, rx)
+  let assert Err(e) = result
+  assert e.message.contains("window expired")
+}
+
+#[test]
+fn take_gives_the_child_time_to_handle_termination() {
+  let assert Ok(file) = os.CreateTemp("", "lll-take-grace-")
+  let path = file.Name()
+  let _ = file.Close()
+  defer { let _ = os.Remove(path) }
+  let (_, rx) = Channel.buffered<os.Signal>(1).split()
+  let timing = TakeTiming { interval: 100 * time.Millisecond, grace: 500 * time.Millisecond, ..take_test_timing() }
+  let mut renewals = atomic.Int32 { .. }
+  let result = run_take_child(["sh", "-c", "trap 'printf handled > \"$1\"; exit 0' TERM; while :; do sleep 0.01; done", "sh", path], config.read_env().command_env, time.Now(), timing, || {
+    if renewals.Add(1) == 1 { Ok(()) } else { Err(pb.fail(pb.ErrorKind.Refused, "lost claim")) }
+  }, rx)
+  assert result.is_err()
+  let assert Ok(body) = os.ReadFile(path)
+  assert body as string == "handled"
+}

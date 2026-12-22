@@ -13,15 +13,13 @@ import (
 // which is exactly the noticing an unattended fleet cannot do - so an agent
 // that crashed at 2am parked its issue until someone read the board.
 //
-// N = 24 hours, decided on the issue: long enough that a person working
-// overnight is never interrupted, short enough that a crash frees its issue by
-// morning.
+// Bot claims and labelled sessions use the shorter agent window. An
+// unlabelled person claim can stand overnight.
 const claimMaxAge = 24 * time.Hour
+const agentClaimMaxAge = 2 * time.Hour
 
-// Hourly. The sweep is a small indexed read plus a delete or two, and a claim
-// that expires up to an hour late costs nothing - the issue was already idle
-// for a day. Minutely would be the same work sixty times over.
-const claimSweepSchedule = "0 * * * *"
+// Check every five minutes so the shorter window is not delayed by an hour.
+const claimSweepSchedule = "*/5 * * * *"
 
 // registerClaimExpiry runs the sweep on PocketBase's own scheduler, which is
 // the reason this is server-side and not a CLI verb: it must happen whether or
@@ -34,7 +32,7 @@ func registerClaimExpiry(app core.App) {
 	})
 }
 
-// expireClaims deletes every claim not renewed within maxAge and returns how
+// expireClaims deletes stale claims using their person or agent window and returns how
 // many went.
 //
 // It clears the issue's assignee exactly when `lll issue release` would - only
@@ -45,7 +43,7 @@ func registerClaimExpiry(app core.App) {
 // `now` is a parameter so the test does not have to wait a day.
 func expireClaims(app core.App, now time.Time, maxAge time.Duration) (int, error) {
 	cutoff := now.Add(-maxAge)
-	stale, err := staleClaims(app, cutoff)
+	stale, err := staleClaims(app, now.Add(-min(maxAge, agentClaimMaxAge)))
 	if err != nil {
 		return 0, err
 	}
@@ -85,8 +83,23 @@ func expireClaim(app core.App, snapshot *core.Record, cutoff, now time.Time) boo
 	// rolled-back batch.
 	err := app.RunInTransaction(func(tx core.App) error {
 		current, err := tx.FindRecordById("claims", snapshot.Id)
-		if err != nil || !current.GetDateTime("updated").Time().Before(cutoff) {
-			return nil // released or renewed since the snapshot
+		if err != nil {
+			return nil // released since the snapshot
+		}
+		agent := current.GetString("agent") != ""
+		if !agent {
+			member, err := tx.FindRecordById("members", current.GetString("member"))
+			if err != nil {
+				return err
+			}
+			agent = member.GetString("kind") == botKind
+		}
+		effectiveCutoff := cutoff
+		if agent && now.Add(-agentClaimMaxAge).After(cutoff) {
+			effectiveCutoff = now.Add(-agentClaimMaxAge)
+		}
+		if !current.GetDateTime("updated").Time().Before(effectiveCutoff) {
+			return nil // fresh or renewed since the snapshot
 		}
 		claim = current
 		memberID := claim.GetString("member")
@@ -95,7 +108,7 @@ func expireClaim(app core.App, snapshot *core.Record, cutoff, now time.Time) boo
 		// issue is refused (registerClaimedIssueDeleteGuard, LLL-662); a
 		// team delete still cascades through. A miss is tolerated anyway:
 		// a sweep that errored on one orphan would keep erroring on it
-		// every hour.
+		// each sweep.
 		if issue, err := tx.FindRecordById("issues", claim.GetString("issue")); err == nil {
 			if issue.GetString("assignee") == memberID {
 				issue.Set("assignee", "")
