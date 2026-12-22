@@ -150,6 +150,14 @@ matches no person gets the usual sign-in page, which says so. Bots never
 match, and neither does a login that is not an email address, such as
 `name@github`.
 
+`set-password` also asks for a password and ends the member's existing logins,
+so their browsers, their CLI and any agent using their token must sign in
+again. Bots they own keep their own tokens. If it answers `email: Value must be unique`, another account has that email; find it
+with `lll member list`. A person with read-write access to every team can
+create accounts, so check one you do not recognize: a Tailscale login opens
+whichever account has its email. When two emails differ only by case, that
+login opens neither.
+
 **Any program on the board's machine can sign in as any person on the board.**
 Serve removes a forged login from requests that pass through it, but a program
 that connects to the board's port directly can write its own. Leave the option
