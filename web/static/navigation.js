@@ -1,11 +1,13 @@
 // Shared shell behavior also runs on pages without Datastar or an SSE stream.
 const navigationToggle = document.getElementById('nav-toggle');
 const navigationRail = document.getElementById('rail');
+let closeMobileRail = () => {};
 if (navigationToggle && navigationRail) {
   const setOpen = (open) => {
     navigationToggle.setAttribute('aria-expanded', String(open));
     navigationRail.classList.toggle('mobile-open', open);
   };
+  closeMobileRail = () => setOpen(false);
   navigationToggle.addEventListener('click', () => {
     setOpen(navigationToggle.getAttribute('aria-expanded') !== 'true');
   });
@@ -275,6 +277,132 @@ if (palette && typeof palette.showModal === 'function') {
     if (palette.open) return;
     if (palette.contains(document.activeElement)) document.activeElement.blur();
   });
+}
+
+// LLL-1037: phone topbar controls (<= 720px). Search opens the jump palette by
+// touch; + opens the board's one-line composer (#new-issue) or the shell's
+// fallback one-line composer (#shell-composer) on non-board pages.
+const mobileSearch = document.getElementById('mobile-search');
+if (mobileSearch) {
+  mobileSearch.addEventListener('click', () => {
+    closeMobileRail();
+    if (openPalette) openPalette();
+  });
+}
+
+const mobileCompose = document.getElementById('mobile-compose');
+const boardComposer = document.getElementById('new-issue');
+const shellComposer = document.getElementById('shell-composer');
+if (mobileCompose && (boardComposer || shellComposer)) {
+  const setExpanded = (open) => mobileCompose.setAttribute('aria-expanded', String(open));
+  if (boardComposer) {
+    mobileCompose.setAttribute('aria-controls', 'new-issue');
+    const newTitle = document.getElementById('new-title');
+    const setBoardComposerOpen = (open) => {
+      boardComposer.classList.toggle('mobile-open', open);
+      setExpanded(open);
+    };
+    const closeBoardComposer = (returnFocus) => {
+      setBoardComposerOpen(false);
+      if (returnFocus) mobileCompose.focus();
+      else if (boardComposer.contains(document.activeElement)) document.activeElement.blur();
+    };
+    // Promote any focus inside #new-issue to .mobile-open instead of relying on
+    // CSS :focus-within, so pressing a control outside a focused draft on a phone
+    // never collapses the composer on pointerdown and shifts the click target.
+    boardComposer.addEventListener('focusin', () => {
+      setBoardComposerOpen(true);
+    });
+    boardComposer.addEventListener('focusout', (event) => {
+      if (window.innerWidth > 720 && !boardComposer.contains(event.relatedTarget) && !newTitle?.value.trim()) {
+        setBoardComposerOpen(false);
+      }
+    });
+    mobileCompose.addEventListener('click', () => {
+      const opening = !boardComposer.classList.contains('mobile-open');
+      if (opening) {
+        closeMobileRail();
+        setBoardComposerOpen(true);
+        newTitle?.focus();
+      } else {
+        closeBoardComposer(false);
+      }
+    });
+    boardComposer.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && boardComposer.classList.contains('mobile-open')) {
+        event.preventDefault();
+        closeBoardComposer(true);
+      }
+    });
+  } else if (shellComposer) {
+    const titleInput = document.getElementById('shell-composer-title');
+    const statusEl = document.getElementById('shell-composer-status');
+    const submitBtn = shellComposer.querySelector('button[type="submit"]');
+    const closeBtn = shellComposer.querySelector('.shell-composer-close');
+    const makeKey = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
+    let idempotencyKey = makeKey();
+    const setStatus = (text, isError) => {
+      if (!statusEl) return;
+      statusEl.textContent = text;
+      statusEl.classList.toggle('error', !!isError);
+      statusEl.setAttribute('role', isError ? 'alert' : 'status');
+      statusEl.hidden = !text;
+    };
+    const setShellComposerOpen = (open, returnFocus) => {
+      shellComposer.hidden = !open;
+      setExpanded(open);
+      if (open) {
+        closeMobileRail();
+        setStatus('', false);
+        if (!titleInput?.value.trim()) idempotencyKey = makeKey();
+        titleInput?.focus();
+      } else if (returnFocus) {
+        mobileCompose.focus();
+      }
+    };
+    mobileCompose.addEventListener('click', () => {
+      setShellComposerOpen(shellComposer.hidden, false);
+    });
+    closeBtn?.addEventListener('click', () => setShellComposerOpen(false, true));
+    shellComposer.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !shellComposer.hidden) {
+        event.preventDefault();
+        setShellComposerOpen(false, true);
+      }
+    });
+    titleInput?.addEventListener('input', () => {
+      idempotencyKey = makeKey();
+    });
+    shellComposer.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!titleInput || submitBtn?.getAttribute('aria-busy') === 'true') return;
+      const title = titleInput.value.trim();
+      if (!title) {
+        titleInput.focus();
+        return;
+      }
+      submitBtn?.setAttribute('aria-busy', 'true');
+      setStatus('', false);
+      try {
+        const body = new URLSearchParams(new FormData(shellComposer));
+        body.set('title', title);
+        body.set('idempotency_key', idempotencyKey);
+        const res = await fetch('/create', {method: 'POST', body});
+        const text = await res.text();
+        if (!res.ok) throw new Error(text.trim() || 'Could not create issue.');
+        const parsed = new DOMParser().parseFromString(text, 'text/html');
+        const err = parsed.querySelector('.error-summary')?.textContent.trim();
+        if (err) throw new Error(err);
+        titleInput.value = '';
+        idempotencyKey = makeKey();
+        setStatus('Issue created.', false);
+      } catch (error) {
+        setStatus(error.message || 'Could not create issue.', true);
+      } finally {
+        submitBtn?.removeAttribute('aria-busy');
+      }
+    });
+  }
 }
 
 // LLL-531/532: single-key shortcuts. They never fire while typing, with a
