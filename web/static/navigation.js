@@ -54,8 +54,9 @@ document.addEventListener('submit', async (event) => {
 });
 
 // LLL-1005: say when the page has stopped receiving live updates. <body> owns
-// the stream, so this is the one datastar-fetch listener for it; requests from
-// any other element are ignored.
+// the stream; the datastar-fetch listener below (LLL-1007) hands its events
+// to streamEvent and keeps every other element's for itself.
+let streamEvent = () => {};
 const streamStatus = document.getElementById('stream-status');
 if (streamStatus) {
   const [message, reload] = streamStatus.children;
@@ -73,23 +74,23 @@ if (streamStatus) {
     grace = setTimeout(() => { if (!document.hidden) paused(); }, 3000);
   };
   reload.addEventListener('click', () => location.reload());
-  document.addEventListener('datastar-fetch', ({detail}) => {
-    if (detail.el !== document.body || stream === 'stopped') return;
-    if (detail.type === 'datastar-patch-elements') {
+  streamEvent = (type) => {
+    if (stream === 'stopped') return;
+    if (type === 'datastar-patch-elements') {
       stream = 'live';
       clearTimeout(grace);
       say('');
-    } else if (detail.type === 'retrying' && stream === 'live') {
+    } else if (type === 'retrying' && stream === 'live') {
       stream = 'retrying';
       pausedSoon();
-    } else if (detail.type === 'retries-failed' || detail.type === 'finished') {
+    } else if (type === 'retries-failed' || type === 'finished') {
       // Datastar closes a hidden tab's stream without 'finished', so this is
       // always the end.
       stream = 'stopped';
       clearTimeout(grace);
       say('Live updates stopped.');
     }
-  });
+  };
   // Showing a tab reopens its stream at once. Start the wait again, so coming
   // back to a page that recovers does not flash the strip.
   document.addEventListener('visibilitychange', () => {
@@ -305,4 +306,32 @@ document.addEventListener('click', async event => {
   button.textContent = copied ? 'Copied' : 'Copy failed';
   clearTimeout(state.restore);
   state.restore = setTimeout(() => { button.textContent = state.label; }, 1600);
+});
+
+// LLL-1007: say when a write does not reach the server. Datastar sends a
+// dropped request again for about three minutes before it gives up, so the
+// first message comes after 3 seconds of trying. Refusals from the board
+// itself arrive as flash patches, not here. The live stream belongs to the
+// body and is not a write: its events go to the status strip.
+const stillTrying = 'The change has not reached the server yet. Still trying.';
+const stalledWrites = new Map(); // element that sent the write -> its timer
+document.addEventListener('datastar-fetch', ({detail: {type, el}}) => {
+  if (el === document.body) return streamEvent(type);
+  // The create dialog shows its errors inside itself, above the page's shade.
+  const target = el.closest('form')?.elements.flash_target?.value || 'flash';
+  const say = (text) => {
+    const flash = document.getElementById(target);
+    if (!flash) return;
+    flash.textContent = text;
+    flash.hidden = !text;
+  };
+  if (type === 'retrying') {
+    if (!stalledWrites.has(el)) stalledWrites.set(el, setTimeout(say, 3000, stillTrying));
+  } else if (type === 'error' || type === 'retries-failed') {
+    say('The change did not reach the server. Try again.');
+  } else if (type === 'finished') {
+    clearTimeout(stalledWrites.get(el));
+    stalledWrites.delete(el);
+    if (!stalledWrites.size && document.getElementById(target)?.textContent === stillTrying) say('');
+  }
 });

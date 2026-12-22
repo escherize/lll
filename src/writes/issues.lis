@@ -445,6 +445,21 @@ pub fn create_issue_once(
   ctx.post_idempotent(collection_path("issues") + path_query, body, key)
 }
 
+/// create_issue from a board form, whose page sends a key so that a request
+/// the network delivers twice files one issue (LLL-1006). Unlike
+/// create_issue_once it does not ask the server first: nobody was promised
+/// the guarantee, and an older server ignores the header and creates the
+/// issue as it did before. key "" is a plain create.
+pub fn create_issue_from_form(
+  ctx: pb.Client,
+  caller: pb.Caller,
+  issue: models.NewIssue,
+  key: string,
+) -> Result<string, pb.CliError> {
+  if issue.parent.is_some() { require_issue_parents(ctx)? }
+  ctx.post_idempotent_as(caller, collection_path("issues"), encode(issue, "issue")?, key)
+}
+
 /// Refuse, before anything is written, unless the server says it honours
 /// Idempotency-Key on `collection`. An older server ignores the header, so a
 /// retry there would write a second record.
