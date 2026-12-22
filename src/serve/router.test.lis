@@ -12,8 +12,8 @@ fn board_routers_are_independent_and_leave_default_mux_untouched() {
   defer upstream_a.Close()
   let mut upstream_b = httptest.NewServer(Some(http.HandlerFunc(|w, _r| { let _ = w.Write("upstream-b".bytes()) })))
   defer upstream_b.Close()
-  let Ok(router_a) = board_mux(test_client(upstream_a.URL, "", ""), models.Team { key: "AAA", .. }, router_test_hub(), records.Actor { .. }, false, Some(["cap.a"])) else { panic("first router failed") };
-  let Ok(router_b) = board_mux(test_client(upstream_b.URL, "", ""), models.Team { key: "BBB", .. }, router_test_hub(), records.Actor { .. }, false, Some(["cap.a"])) else { panic("second router failed") };
+  let Ok(router_a) = board_mux(test_client(upstream_a.URL, "", ""), models.Team { key: "AAA", .. }, router_test_hub(), records.Actor { .. }, false, Some(["cap.a"]), false) else { panic("first router failed") };
+  let Ok(router_b) = board_mux(test_client(upstream_b.URL, "", ""), models.Team { key: "BBB", .. }, router_test_hub(), records.Actor { .. }, false, Some(["cap.a"]), false) else { panic("second router failed") };
   let mut board_a = httptest.NewServer(router_a)
   defer board_a.Close()
   let mut board_b = httptest.NewServer(router_b)
@@ -41,7 +41,7 @@ fn board_routers_are_independent_and_leave_default_mux_untouched() {
 fn a_board_over_an_adopted_api_advertises_no_capabilities() {
   let mut upstream = httptest.NewServer(Some(http.HandlerFunc(|w, _r| { let _ = w.Write("upstream".bytes()) })))
   defer upstream.Close()
-  let Ok(router) = board_mux(test_client(upstream.URL, "", ""), models.Team { key: "ADO", .. }, router_test_hub(), records.Actor { .. }, false, None) else { panic("router failed") };
+  let Ok(router) = board_mux(test_client(upstream.URL, "", ""), models.Team { key: "ADO", .. }, router_test_hub(), records.Actor { .. }, false, None, false) else { panic("router failed") };
   let mut board = httptest.NewServer(router)
   defer board.Close()
   let (status, body) = router_get(board.URL + "/.well-known/lll")
@@ -64,7 +64,7 @@ fn administration_ui_requires_explicit_router_opt_in(t: TestContext) {
 }
 
 fn check_admin_router(t: TestContext, upstream: string, enabled: bool) {
-  let Ok(router) = board_mux(test_client(upstream, "", ""), models.Team { key: "ADM", .. }, router_test_hub(), records.Actor { .. }, enabled, None) else { panic("router failed") };
+  let Ok(router) = board_mux(test_client(upstream, "", ""), models.Team { key: "ADM", .. }, router_test_hub(), records.Actor { .. }, enabled, None, false) else { panic("router failed") };
   let mut board = httptest.NewServer(router)
   defer board.Close()
   for path in ["/_", "/_/", "/_/assets/app.js"] {
@@ -78,6 +78,24 @@ fn check_admin_router(t: TestContext, upstream: string, enabled: bool) {
     }
   }
   assert router_get(board.URL + "/api/health") == (200, "public-api")
+}
+
+/// LLL-1047: /_design exists on a scratch board, behind the board's gate, and
+/// nowhere else.
+#[test]
+fn design_page_route_exists_only_on_scratch_boards() {
+  let mut upstream = httptest.NewServer(Some(http.HandlerFunc(|w, _r| { let _ = w.Write("upstream".bytes()) })))
+  defer upstream.Close()
+  assert design_status(upstream.URL, false) == 404
+  assert design_status(upstream.URL, true) == 401
+}
+
+fn design_status(upstream: string, scratch: bool) -> int {
+  let Ok(router) = board_mux(test_client(upstream, "", ""), models.Team { key: "DES", .. }, router_test_hub(), records.Actor { .. }, false, None, scratch) else { panic("router failed") };
+  let mut board = httptest.NewServer(router)
+  defer board.Close()
+  let (status, _) = router_get(board.URL + "/_design")
+  status
 }
 
 fn router_get(url: string) -> (int, string) {
@@ -138,6 +156,7 @@ fn every_non_get_request_must_come_from_the_boards_own_origin() {
     records.Actor { .. },
     false,
     None,
+    false,
   ) else {
     panic("router failed")
   }
