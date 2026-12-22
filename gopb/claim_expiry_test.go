@@ -368,3 +368,45 @@ func TestRenewRefusesADifferentAgentLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentClaimExpiryWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind, label string
+		expires           bool
+	}{
+		{"bot", botKind, "", true},
+		{"labelled-person", "person", "session", true},
+		{"unlabelled-person", "person", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, issueID, holder, _ := claimFixture(t)
+			member, err := app.FindRecordById("members", holder)
+			if err != nil {
+				t.Fatal(err)
+			}
+			member.Set("kind", tc.kind)
+			if err := app.Save(member); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := acquireClaim(app, issueID, holder, tc.label); err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now()
+			if n, err := expireClaims(app, now.Add(119*time.Minute), claimMaxAge); n != 0 || err != nil {
+				t.Fatalf("expired early: %d %v", n, err)
+			}
+			n, err := expireClaims(app, now.Add(121*time.Minute), claimMaxAge)
+			if err != nil || (n == 1) != tc.expires {
+				t.Fatalf("wrong expiry at 2h: %d %v", n, err)
+			}
+			if tc.expires {
+				assertClaimState(t, app, issueID, "", "")
+			} else {
+				assertClaimState(t, app, issueID, holder, holder)
+				if n, err := expireClaims(app, now.Add(25*time.Hour), claimMaxAge); n != 1 || err != nil {
+					t.Fatalf("person claim did not expire: %d %v", n, err)
+				}
+			}
+		})
+	}
+}

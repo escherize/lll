@@ -107,6 +107,19 @@ This is a prefix, not a command flag: `-b --json-errors` still supplies that
 literal body. Clients predating this feature reject the prefix with ordinary
 usage output; they cannot provide this diagnostic format.
 
+## Claim a command's work
+
+`lll take --run -- COMMAND` takes one unclaimed ready issue. COMMAND receives
+`LLL_ISSUE` (the issue key), `LLL_TEAM`, `LLL_URL` and `LLL_AGENT` in its
+inherited environment. The session label comes from `--agent`, `LLL_AGENT`,
+or a generated label. The wrapper streams the child's stdout and stderr,
+renews the hold at start and every 30 minutes, and releases the same claim
+when the child exits. A successful child and release exit 0. A failed child,
+renewal or release exits nonzero. The wrapper leaves issue state unchanged.
+
+Agent claims (bots or claims with an agent label) expire after 2 hours
+without renewal. Unlabelled person claims expire after 24 hours.
+
 ## Ready issues
 
 An issue is ready when its state is `todo`, its team is not archived, and

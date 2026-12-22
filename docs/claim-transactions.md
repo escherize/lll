@@ -118,12 +118,20 @@ an editor skip the edit notification.
 
 ## Expiry and renewal
 
-A claim expires when it has not been renewed for 24 hours. The hourly sweep
-ages a claim by its `updated` time, and only a renewal moves `updated`
+A bot or labelled session claim expires after 2 hours without renewal.
+An unlabelled person claim expires after 24 hours. The sweep runs every
+five minutes and ages a claim by its `updated` time. Only a renewal moves `updated`
 (LLL-535). Renewing is holder-only, like a plain release: a non-holder or
 superuser is refused with a message that names the holder, and the clock does
 not move. Claiming your own issue again does not renew it. The CLI spelling is
 `lll issue claim KEY --renew`.
+
+`lll take --run -- COMMAND` takes a new ready issue and runs COMMAND with
+`LLL_ISSUE` naming it and `LLL_AGENT` naming the session. It renews the
+observed hold immediately and every 30 minutes while the child runs. On child
+exit, including failure or termination, it releases that hold without closing
+the issue. If renewal fails, it stops the child and attempts release. A hard
+kill of the wrapper itself leaves the claim for the server expiry sweep.
 
 The forced-release comment commits with the release, unlike the expiry announcement, which is
 written after its commit. A failed expiry comment must not roll back the sweep,
@@ -132,7 +140,7 @@ caller that can retry, and the comment is its only record.
 
 Direct `DELETE /api/collections/claims/records/{id}` is superuser-only
 (`claims.deleteRule` is `null`), so the holder check cannot be skipped. The
-hourly expiry sweep deletes through the Go app, where collection rules do not
+expiry sweep deletes through the Go app, where collection rules do not
 apply.
 
 ## Board behavior
