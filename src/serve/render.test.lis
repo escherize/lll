@@ -1,5 +1,6 @@
 import "go:encoding/json"
 import "go:strings"
+import "display"
 import "models"
 import "records"
 
@@ -273,7 +274,7 @@ fn answer_shortcut_and_comment_label_render_in_templates() {
 
   let assert Ok(asks) = render("issue-asks", IssueVM {
     key: "ENG-1",
-    asks: [AskVM { id: "a1", question: "Ready?", asker: "bot", target: "", age: "just now" }],
+    asks: [AskVM { id: "a1", question: "Ready?", asker: "bot", target: "", age: "just now", age_time: AgeVM { text: "just now", .. } }],
     ..
   })
   assert asks.contains("el.form.requestSubmit()")
@@ -288,8 +289,58 @@ fn answer_shortcut_and_comment_label_render_in_templates() {
 #[test]
 fn comment_age_links_to_its_comment_anchor() {
   let assert Ok(html) = render("comments", CommentsVM {
-    comments: [CommentVM { id: "cmt42", author: "alice", age: "2m ago", .. }],
+    comments: [CommentVM { id: "cmt42", author: "alice", age: "2m ago", age_time: AgeVM { text: "2m ago", .. }, .. }],
   })
   assert html.contains("id=\"comment-cmt42\"")
   assert html.contains("<a class=\"comment-link\" href=\"#comment-cmt42\">2m ago</a>")
+}
+
+// LLL-1021: relative ages render as <time datetime="..." title="... UTC"> via
+// the shared age template while ?raw stays plain relative text.
+#[test]
+fn ages_render_time_tags_with_utc_titles_and_keep_raw_unchanged() {
+  let ts = "2026-08-28 18:20:05.123Z"
+  let a = age_vm(ts)
+  assert a.iso == "2026-08-28T18:20:05Z"
+  assert a.utc == "2026-08-28 18:20:05 UTC"
+  assert a.text == display.relative(ts)
+
+  let bad = age_vm("not-a-time")
+  assert bad.iso == "" && bad.utc == "" && bad.text == "not-a-time"
+
+  let assert Ok(age_html) = render("age", a)
+  assert age_html == f"<time datetime=\"2026-08-28T18:20:05Z\" title=\"2026-08-28 18:20:05 UTC\">{a.text}</time>"
+
+  let mut issue = models.Issue { id: "i1", number: 7, title: "Age check", state_wire: "todo", created: ts, updated: ts, .. }
+  issue.expand.team.key = "ENG"
+  let card = card_vm(issue)
+  let assert Ok(card_html) = render("card", card)
+  assert card_html.contains(age_html)
+
+  let assert Ok(table_html) = render("issues-table", IssuesVM { cols: issue_cols(ViewQuery { .. }, "/t/ENG/issues"), rows: [card], .. })
+  assert strings.Count(table_html, age_html) == 2
+
+  let cmt = comment_vm(decoded_comment(f"{{\"id\":\"c1\",\"created\":\"{ts}\",\"body\":\"hi\",\"expand\":{{\"author\":{{\"name\":\"alice\"}}}}}}"))
+  let assert Ok(cmt_html) = render("comments", CommentsVM { comments: [cmt] })
+  assert cmt_html.contains(f"<a class=\"comment-link\" href=\"#comment-c1\">{age_html}</a>")
+
+  let ask = ask_vm(models.IssueAsk { id: "a1", status: "open", question: "When?", created: ts, .. })
+  let assert Ok(detail_html) = render("issue-detail", IssueVM {
+    key: "ENG-7", title: "Age check",
+    claim_id: "cl1", claim_holder: "alice", claim_age: a.text, claim_age_time: a,
+    asks: [ask], created: a.text, created_time: a, updated: a.text, updated_time: a,
+    ..
+  })
+  assert strings.Count(detail_html, age_html) == 4
+
+  // ?raw stays plain relative text with no <time> markup.
+  let raw = issue_raw(IssueVM {
+    key: "ENG-7", title: "Age check",
+    claim_holder: "alice", claim_age: a.text, claim_age_time: a,
+    asks: [ask], comments: [cmt],
+    created: a.text, created_time: a, updated: a.text, updated_time: a,
+    ..
+  })
+  assert !raw.contains("<time")
+  assert raw.contains(f"- Created: {a.text}\n- Updated: {a.text}")
 }
