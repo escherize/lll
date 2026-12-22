@@ -160,8 +160,8 @@
      and an issue are one list here: both are places to land. */}}
 {{define "cmdk-results"}}<div id="cmdk-results" class="cmdk-group">
 {{if .Q}}{{if .Results}}<h3>Issues and docs</h3>
-{{range $i, $h := .Results}}{{if lt $i 8}}{{if $h.Doc.Slug}}<a data-cmdk-item href="{{$h.Doc.Url}}"><span class="cmdk-kind">doc</span>{{$h.Doc.Title}}</a>
-{{else}}<a data-cmdk-item href="/issue/{{$h.Card.Key}}"><span class="cmdk-kind">{{$h.Card.Key}}</span>{{if $h.Card.Emoji}}{{$h.Card.Emoji}} {{end}}{{$h.Card.Title}}</a>
+{{range $i, $h := .Results}}{{if lt $i 8}}{{if $h.Doc.Slug}}<a data-cmdk-item href="{{$h.Doc.Url}}"><span class="cmdk-kind">doc</span><span class="cmdk-title">{{template "search-parts" $h.TitleParts}}</span></a>
+{{else}}<a data-cmdk-item href="/issue/{{$h.Card.Key}}"><span class="cmdk-kind">{{$h.Card.Key}}</span><span class="cmdk-title">{{if $h.Card.Emoji}}{{$h.Card.Emoji}} {{end}}{{template "search-parts" $h.TitleParts}}</span></a>
 {{end}}{{end}}{{end}}
 {{else}}<p class="cmdk-empty">No issue or doc in {{.TeamKey}} matches <b>{{.Q}}</b>.<span data-cmdk-enter-hint> Enter searches every field.</span></p>
 {{end}}{{end}}</div>{{end}}
