@@ -645,7 +645,7 @@ fn issue_snapshot(hub: Hub, key: string, client_id: int) -> Result<(), pb.CliErr
   })
 }
 
-/// #issue-detail and the comments from a fresh read as `reader`. An issue
+/// #issue-title, #issue-detail and the comments from a fresh read as `reader`. An issue
 /// the reader cannot read is, for it, deleted.
 fn issue_for_reader(hub: Hub, reader: Reader, key: string, client_id: int) -> Result<(), pb.CliError> {
   let ctx = reader.client
