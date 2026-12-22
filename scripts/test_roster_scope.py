@@ -64,7 +64,7 @@ def call(base, path, body=None, token='', method=None, headers=None):
 
 
 def clean(text, where, allow_own_email=True):
-    text = str(text)
+    text = str(text).replace('<mark>', '').replace('</mark>', '')
     if allow_own_email:
         text = text.replace(GUEST_EMAIL, '')
     for marker in HIDDEN:

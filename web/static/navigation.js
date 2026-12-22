@@ -267,10 +267,11 @@ if (palette && typeof palette.showModal === 'function') {
 
 // LLL-531/532: single-key shortcuts. They never fire while typing, with a
 // modifier held (⌘K and browser keys keep theirs), or over an open dialog,
-// so a letter meant for a field is never eaten. "Open dialog" includes the
-// Datastar-shown overlays (new issue, emoji and label pickers): they are
-// divs with role="dialog", and a chord over them would navigate away from
-// an unsaved draft. 'g' starts a chord whose
+// so a letter meant for a field is never eaten. "Open dialog" covers native
+// modal <dialog>s (palette, shortcuts, new issue, bot prompt) and the
+// Datastar-shown popover overlays (emoji and label pickers, divs with
+// role="dialog"): a chord over any of them would navigate away from an
+// unsaved draft. 'g' starts a chord whose
 // second key picks a rail row by its data-g, so the destination is always
 // the href the rail itself rendered.
 const shortcutSheet = document.getElementById('kbd-help');
@@ -309,6 +310,72 @@ if (shortcutSheet) {
   });
 }
 
+// LLL-1029: keep Tab and Shift+Tab cycling directly inside modal <dialog>s
+// instead of leaving the document for browser chrome at the edges.
+const trapDialogTab = (dialog) => {
+  if (!dialog) return;
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || !dialog.open) return;
+    const focusable = [...dialog.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )].filter((el) => el.checkVisibility());
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+};
+trapDialogTab(document.getElementById('ni-dialog'));
+
+// LLL-1029: the one-time bot prompt is a native modal <dialog>. The /bot POST
+// patches its body into #bot-result; open it modally as soon as content lands,
+// and refuse Escape until Copy or Done has been pressed so the single-use token
+// is never discarded accidentally.
+const botDialog = document.getElementById('bot-result');
+if (botDialog && typeof botDialog.showModal === 'function') {
+  trapDialogTab(botDialog);
+  let botCopied = false;
+  const openBotDialog = () => {
+    if (botDialog.childElementCount > 0 && !botDialog.open) {
+      botCopied = false;
+      botDialog.showModal();
+    }
+  };
+  new MutationObserver(openBotDialog).observe(botDialog, {childList: true});
+  openBotDialog();
+  botDialog.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !botCopied) {
+      event.preventDefault();
+    }
+  });
+  botDialog.addEventListener('cancel', (event) => {
+    if (!botCopied) {
+      event.preventDefault();
+    }
+  });
+  botDialog.addEventListener('lll-copied', () => {
+    botCopied = true;
+  });
+  botDialog.addEventListener('click', (event) => {
+    if (event.target.closest?.('[data-bot-done]')) {
+      botCopied = false;
+      botDialog.replaceChildren();
+      botDialog.close();
+    }
+  });
+  botDialog.addEventListener('close', () => {
+    botCopied = false;
+    botDialog.replaceChildren();
+    document.querySelector('.rail-bot > summary')?.focus();
+  });
+}
+
 // LLL-719: copy buttons. [data-copy-from] names the element whose text the
 // button copies; the board's "Copy agent instructions" is the first. A board
 // opened over plain HTTP on a LAN address has no Clipboard API (it is
@@ -333,12 +400,13 @@ document.addEventListener('click', async event => {
     area.setAttribute('readonly', '');
     area.style.position = 'fixed';
     area.style.opacity = '0';
-    document.body.append(area);
+    (button.closest('dialog') ?? document.body).append(area);
     area.select();
     try { copied = document.execCommand('copy'); } catch (_) { copied = false; }
     area.remove();
     button.focus();
   }
+  if (copied) button.dispatchEvent(new CustomEvent('lll-copied', {bubbles: true}));
   button.textContent = copied ? 'Copied' : 'Copy failed';
   clearTimeout(state.restore);
   state.restore = setTimeout(() => { button.textContent = state.label; }, 1600);

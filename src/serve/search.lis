@@ -1,5 +1,6 @@
 import "go:net/http"
 import "go:strings"
+import "go:unicode"
 
 import "models"
 import "pb"
@@ -41,18 +42,24 @@ fn search_page(
     match search_hits(ctx, team, q, viewer_is_scoped(viewer)) {
       Ok(hits) => results = hits,
       Err(e) => {
-        http.Error(w, e.message, 500)
+        page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team))
         return
       },
     }
   }
-  let page = SearchVM { team_key: team.key, q, results }
+  let mut page = SearchVM { team_key: team.key, q, results }
   // ?raw beats ?fragment: a raw fetch is a one-shot answer, not a datastar
   // event, so it short-circuits before the fragment branch.
   if wants_raw(w, r) {
     write_raw(w, search_raw(page))
     return
   }
+  let mut terms: Slice<string> = []
+  for term in search.tokenize(q) {
+    if !terms.contains(term) { terms = terms.append(term) }
+  }
+  let phrase = strings.ToLower(q)
+  page.results = results.map(|hit| highlight_hit(hit, terms, phrase))
   // LLL-447: the ⌘K palette asks the same question from every page and shows
   // the top few hits. Same engine, same team, same URL contract - only the
   // frame differs, so the palette can never rank a result differently from
@@ -72,7 +79,7 @@ fn search_page(
     let frag = match render("search-update", page) {
       Ok(h) => h,
       Err(e) => {
-        http.Error(w, e.message, 500)
+        page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team))
         return
       },
     }
@@ -82,7 +89,7 @@ fn search_page(
     return
   }
   let vm = PageVM { rail: rail_for(ctx, viewer, "search", me, team), page }
-  render_html(w, "search-page", vm)
+  render_page(w, r, "search-page", vm)
 }
 
 /// The team's issues, comments and docs ranked for `q` by the same engine
@@ -147,4 +154,77 @@ fn search_hits(ctx: pb.Client, team: models.Team, q: string, scoped: bool) -> Re
     }
   }
   Ok(out)
+}
+
+/// The same letter, number and combining-mark boundary as the ranker's
+/// tokenizer. Hyphens separate individual terms and join compound tokens.
+fn search_word_rune(r: rune) -> bool {
+  unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r)
+}
+
+fn whole_search_token(text: Slice<rune>, start: int, end: int, compound: bool) -> bool {
+  if start > 0 && search_word_rune(text[start - 1]) { return false }
+  if end < text.length() && search_word_rune(text[end]) { return false }
+  if !compound { return true }
+  // Compound tokens must cover the entire hyphenated run, ignoring leading
+  // and trailing hyphens just as tokenize does.
+  let mut left = start
+  let mut right = end
+  while left > 0 && text[left - 1] == '-' { left -= 1 }
+  while right < text.length() && text[right] == '-' { right += 1 }
+  (left == 0 || !search_word_rune(text[left - 1])) && (right == text.length() || !search_word_rune(text[right]))
+}
+
+/// Mark whole query tokens and token parts of the ranker's phrase match.
+/// Case folding uses one rune per original rune, preserving UTF-8 text. An
+/// excerpt selected by substring alone can retain its prefix and plain text.
+fn search_parts(text: string, terms: Slice<string>, phrase: string) -> Slice<SearchPartVM> {
+  let original = text.runes()
+  if original.is_empty() { return [] }
+  let lower = original.map(unicode.ToLower)
+  let mut matched = Slice.make<bool>(original.length())
+  let mut phrase_matches = Slice.make<bool>(original.length())
+  let phrase_runes = phrase.runes()
+  let phrase_size = phrase_runes.length()
+  if phrase_size > 0 && phrase_size <= lower.length() {
+    for start in 0..(lower.length() - phrase_size + 1) {
+      if lower[start..start + phrase_size].equals(phrase_runes) {
+        for i in start..start + phrase_size { phrase_matches[i] = true }
+      }
+    }
+  }
+  for term in terms {
+    let needle = term.runes()
+    let size = needle.length()
+    if size == 0 || size > lower.length() { continue }
+    let compound = term.contains("-")
+    for start in 0..(lower.length() - size + 1) {
+      let end = start + size
+      if !lower[start..end].equals(needle) { continue }
+      if whole_search_token(lower, start, end, compound) || phrase_matches[start..end].all(|m| m) {
+        for i in start..end { matched[i] = true }
+      }
+    }
+  }
+  let mut parts: Slice<SearchPartVM> = []
+  let mut start = 0
+  for i in 1..original.length() {
+    if matched[i] != matched[start] {
+      parts = parts.append(SearchPartVM { text: original[start..i] as string, matched: matched[start] })
+      start = i
+    }
+  }
+  parts.append(SearchPartVM { text: original[start..] as string, matched: matched[start] })
+}
+
+fn highlight_hit(hit: SearchHitVM, terms: Slice<string>, phrase: string) -> SearchHitVM {
+  let title = if hit.doc.slug != "" { hit.doc.title } else { hit.card.title }
+  SearchHitVM {
+    title_parts: search_parts(title, terms, phrase),
+    snippet_parts: hit.snippets.map(|snippet| SearchSnippetVM {
+      label: snippet.label,
+      lines: snippet.lines.map(|line| search_parts(line, terms, phrase)),
+    }),
+    ..hit
+  }
 }

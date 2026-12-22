@@ -254,8 +254,8 @@ func TestShellSkipLinkAndEveryPageTemplateHasMainContent(t *testing.T) {
 			t.Errorf("%s: %s", name, msg)
 		}
 	}
-	if pages < 9 {
-		t.Fatalf("checked %d page templates, want at least 9", pages)
+	if pages < 10 {
+		t.Fatalf("checked %d page templates, want at least 10", pages)
 	}
 }
 

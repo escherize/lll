@@ -489,7 +489,7 @@ curl -s -D - -o /dev/null -X POST "$WEB/views/save" -H "$BOARD_COOKIE" -H "Origi
 # The query lives in the URL, so a result is shareable and curl-able.
 search=$(wcurl -sf "$WEB/search?q=Already")
 assert_contains "$search" "ENG-2" "search finds the matching issue"
-assert_contains "$search" "Already in progress" "search result carries the title"
+assert_contains "$search" "<mark>Already</mark> in progress" "search result highlights the title"
 # The proof that this is not the board's client-side filter: a non-matching
 # issue is ABSENT from the markup, not shipped and hidden with CSS.
 assert_not_contains "$search" "ENG-1" "search omits non-matching issues from the markup"
@@ -1718,6 +1718,12 @@ $_out"
   shortcuts_browser=$(pw_step "browser: keyboard shortcuts sheet" run-code "$shortcuts_js")
   assert_contains "$shortcuts_browser" 'keyboard shortcuts browser passed' "browser: ? sheet, / search and g-chords, never while typing"
 
+  # LLL-1029: native modal <dialog> focus trap, Escape, 390px scroll, and plain-HTTP bot copy.
+  modal_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__TEAM__|$LLL_TEAM|" -e "s|__BOARD_TOKEN__|$BOARD_TOKEN|" -e "s|__MEMBER_TOKEN__|$WEB_TOKEN|" \
+    "$REPO_ROOT"/scripts/browser_modal_dialogs.js)
+  modal_browser=$(pw_step "browser: modal dialogs (browser_modal_dialogs.js)" run-code "$modal_js")
+  assert_contains "$modal_browser" 'modal dialogs browser passed' "browser: new-issue and bot-prompt modal dialogs"
+
   # LLL-94: title and state changes refresh favorites on both realtime pages.
   FAV_PROBE=$("$LIN" issue create -t "Favorite live original" --json)
   FAV_KEY=$(printf '%s' "$FAV_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
@@ -2245,10 +2251,28 @@ assert_contains "$palette" 'id="cmdk-results"' "the palette fragment owns its id
 # Plain HTML, not an SSE patch: /issues loads no Datastar and the palette is
 # on it like every other page.
 assert_not_contains "$palette" 'datastar-patch-elements' "the palette fragment needs no Datastar"
-assert_contains "$palette" 'Raw todo subject' "the palette fragment carries the hit"
+assert_contains "$palette" '<mark>Raw</mark> <mark>todo</mark> subject' "the palette fragment highlights the hit"
 assert_not_contains "$palette" 'id="search-results"' "the palette fragment is not the search page's"
 assert_contains "$(wcurl -sf "$WEB/search?palette=1&q=zzzznope")" 'matches' \
   "a no-hit palette query says so"
+
+# LLL-1030: highlight title and snippet matches, keeping raw output plain.
+"$LIN" team create --key HILI -n "Search highlighting" >/dev/null
+"$LIN" issue create --team HILI -t 'Claim EXPIRY fixture' -b 'CLAIM expiry in the description' >/dev/null
+"$LIN" issue create --team HILI -t '日本語クイックスタート' -b '日本語の説明' >/dev/null
+"$LIN" issue create --team HILI -t '<script>hi</script>' -b '<script>alert(1)</script>' >/dev/null
+highlight=$(wcurl -sf "$WEB/t/HILI/search?q=claim+expiry")
+assert_contains "$highlight" '<mark>Claim</mark> <mark>EXPIRY</mark> fixture' "title highlights both words"
+assert_contains "$highlight" '<mark>CLAIM</mark> <mark>expiry</mark> in the description' "snippet highlights both words"
+highlight_raw=$(wcurl -sf "$WEB/t/HILI/search?q=claim+expiry&raw")
+assert_contains "$highlight_raw" 'Claim EXPIRY fixture' "raw keeps the original title"
+assert_contains "$highlight_raw" 'CLAIM expiry in the description' "raw keeps the original snippet"
+assert_not_contains "$highlight_raw" '<mark>' "raw search contains no markup"
+japanese=$(wcurl -sfG "$WEB/t/HILI/search" --data-urlencode 'q=日本語')
+assert_contains "$japanese" '<mark>日本語</mark>クイックスタート' "highlight Unicode substring"
+escaped=$(wcurl -sfG "$WEB/t/HILI/search" --data-urlencode 'q=<script>')
+assert_contains "$escaped" '&lt;<mark>script</mark>&gt;hi&lt;/<mark>script</mark>&gt;' "highlight escapes authored markup"
+assert_not_contains "$escaped" '<script>alert(1)</script>' "authored script is never HTML"
 
 # --- Access (task-204): superuser actions behind per-action re-auth ---------
 # /settings is board-token-reachable, but minting an agent token and

@@ -285,7 +285,7 @@ fn board_mux(
     gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| {
       // Read as the viewer first (LLL-658): a team it cannot see answers 404
       // here, as a missing one does, rather than redirecting.
-      if let Some(_) = routed_team(v.reads, w, r) {
+      if let Some(_) = routed_team(v, w, r, board_member.name) {
         redirect_with_query(w, r, f"/t/{r.PathValue("team")}/")
       }
     }),
@@ -293,7 +293,7 @@ fn board_mux(
   mux.HandleFunc(
     "GET /t/{team}/{$}",
     gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| {
-      if let Some(t) = routed_team(v.reads, w, r) {
+      if let Some(t) = routed_team(v, w, r, board_member.name) {
         board_page(v.reads, w, r, t, board_member.name, v.viewer)
       }
     }),
@@ -301,7 +301,7 @@ fn board_mux(
   mux.HandleFunc(
     "GET /t/{team}/issue/{key}",
     gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| {
-      if let Some(t) = routed_team(v.reads, w, r) {
+      if let Some(t) = routed_team(v, w, r, board_member.name) {
         issue_page(v.reads, w, r, t, board_member.name, v.viewer)
       }
     }),
@@ -320,7 +320,7 @@ fn board_mux(
         return
       }
       let short = gated(ctx, |gw: http.ResponseWriter, gr: Ref<http.Request>, v: Viewing| {
-        if let Some(t) = routed_team(v.reads, gw, gr) {
+        if let Some(t) = routed_team(v, gw, gr, board_member.name) {
           redirect_with_query(gw, gr, f"/t/{t.key}/issue/{t.key}-{number}")
         }
       })
@@ -333,7 +333,7 @@ fn board_mux(
   mux.HandleFunc(
     "GET /t/{team}/doc/{slug}",
     gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| {
-      if let Some(t) = routed_team(v.reads, w, r) {
+      if let Some(t) = routed_team(v, w, r, board_member.name) {
         doc_page(v.reads, w, r, t, board_member.name, v.viewer)
       }
     }),
@@ -342,7 +342,7 @@ fn board_mux(
   mux.HandleFunc(
     "GET /t/{team}/docs",
     gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| {
-      if let Some(t) = routed_team(v.reads, w, r) {
+      if let Some(t) = routed_team(v, w, r, board_member.name) {
         docs_page(v.reads, w, r, t, board_member.name, v.viewer)
       }
     }),
@@ -350,7 +350,7 @@ fn board_mux(
   mux.HandleFunc(
     "GET /t/{team}/search",
     gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| {
-      if let Some(t) = routed_team(v.reads, w, r) {
+      if let Some(t) = routed_team(v, w, r, board_member.name) {
         search_page(v.reads, w, r, t, board_member.name, v.viewer)
       }
     }),
@@ -363,7 +363,7 @@ fn board_mux(
   mux.HandleFunc(
     "GET /t/{team}/issues",
     gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| {
-      if let Some(t) = routed_team(v.reads, w, r) {
+      if let Some(t) = routed_team(v, w, r, board_member.name) {
         issues_page(v.reads, w, r, t.id, board_member.name, v.viewer)
       }
     }),
@@ -371,7 +371,7 @@ fn board_mux(
   mux.HandleFunc(
     "GET /t/{team}/projects",
     gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| {
-      if let Some(t) = routed_team(v.reads, w, r) {
+      if let Some(t) = routed_team(v, w, r, board_member.name) {
         projects_page(v.reads, w, r, t.id, board_member.name, v.viewer)
       }
     }),
@@ -391,7 +391,7 @@ fn board_mux(
   mux.HandleFunc(
     "GET /t/{team}/settings/{section}",
     gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| {
-      if let Some(t) = routed_team(v.reads, w, r) {
+      if let Some(t) = routed_team(v, w, r, board_member.name) {
         settings_page(v.reads, w, r, t.id, board_member.name, r.PathValue("section"))
       }
     }),
@@ -443,14 +443,14 @@ fn board_mux(
       // key that does not parse 404s here instead of borrowing the boot team.
       let key = r.PathValue("key")
       let Ok((tk, _)) = records.split_issue_key(key) else {
-        http.Error(w, records.issue_not_found(key), 404)
+        page_error(w, r, records.issue_not_found(key), 404, || rail_for(v.reads, v.viewer, "", board_member.name, models.Team { .. }))
         return
       }
       // A scoped viewer's read decides first (LLL-658): an issue it cannot
       // see answers 404 here, as a missing one does.
       if let Viewer.Scoped(_) = v.viewer {
         if records.fetch_issue(v.reads, key).is_err() {
-          http.Error(w, records.issue_not_found(key), 404)
+          page_error(w, r, records.issue_not_found(key), 404, || rail_for(v.reads, v.viewer, "", board_member.name, models.Team { .. }))
           return
         }
       }
@@ -632,23 +632,21 @@ fn bare_settings_write(_ctx: pb.Client, _v: Viewing, _r: mut Ref<http.Request>) 
 /// None means the response is already written: a 404 naming the key, or a
 /// 500 for a lookup the database refused.
 fn routed_team(
-  ctx: pb.Client,
+  v: Viewing,
   w: http.ResponseWriter,
   r: Ref<http.Request>,
+  me: string,
 ) -> Option<models.Team> {
   let key = r.PathValue("team")
-  match records.find_team(ctx, key) {
+  let rail = || rail_for(v.reads, v.viewer, "", me, models.Team { .. })
+  match records.find_team(v.reads, key) {
     Ok(Some(t)) => Some(t),
     Ok(None) => {
-      http.Error(
-        w,
-        f"no team with key '{key}' on this server; see the rail's team switcher",
-        404,
-      )
+      page_error(w, r, hidden_team(key), 404, rail)
       None
     },
     Err(e) => {
-      http.Error(w, e.message, 500)
+      page_error(w, r, e.message, 500, rail)
       None
     },
   }
