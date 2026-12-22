@@ -411,3 +411,23 @@ fn video_attachment_detection_and_markup_require_matching_mime() {
   assert vms_no_probe[0].video
   assert !vms_no_probe[1].video
 }
+
+// LLL-1037: phone topbar carries touch controls for the jump palette and
+// composer; read-only viewers get Search without create controls.
+#[test]
+fn rail_renders_phone_search_and_composer_controls() {
+  let assert Ok(rw) = render("rail", RailVM { team_key: "ENG", board_base: "/t/ENG/", can_create: true, .. })
+  assert rw.contains("id=\"mobile-bar\"")
+  assert rw.contains("id=\"mobile-search\"")
+  assert rw.contains("id=\"mobile-compose\"")
+  assert rw.contains("id=\"shell-composer\"")
+  assert rw.contains("aria-label=\"Navigation\"")
+
+  let assert Ok(ro) = render("rail", RailVM { team_key: "ENG", board_base: "/t/ENG/", can_create: false, .. })
+  assert ro.contains("id=\"mobile-search\"")
+  assert !ro.contains("id=\"mobile-compose\"")
+  assert !ro.contains("id=\"shell-composer\"")
+
+  let assert Ok(head) = render("accent-head", RailVM { .. })
+  assert head.contains("href=\"/static/shell-nav.css\"")
+}

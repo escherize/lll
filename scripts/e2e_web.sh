@@ -1152,16 +1152,39 @@ $_out"
   # one - the saved view restored the hide before the page settled.
   hidden_cols=$(pw_step "browser: hidden column round trip (browser_hidden_columns.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_hidden_columns.js)")
   assert_contains "$hidden_cols" 'hidden column round trip verified' "browser: a hidden column can be shown again"
-  # Shared navigation must remain reachable on a phone, including keyboard close.
+  # Shared navigation must remain reachable on a phone, including keyboard close,
+  # and LLL-1037 phone topbar touch controls for jump palette and composer.
   mobile_nav=$(pw_step "browser: phone navigation" run-code 'async page => {
     await page.setViewportSize({width:390,height:844});
     const toggle = page.getByRole("button", {name:"Navigation",exact:true});
+    const searchBtn = page.locator("#mobile-search");
+    const composeBtn = page.locator("#mobile-compose");
     if (await page.locator("meta[name=viewport]").getAttribute("content") !== "width=device-width, initial-scale=1") throw new Error("missing device viewport");
     if (await page.locator("#rail").isVisible()) throw new Error("mobile navigation starts open");
+    if (!await searchBtn.isVisible() || !await composeBtn.isVisible()) throw new Error("mobile topbar controls missing at 390px");
+    if (await page.locator("#new-issue").isVisible()) throw new Error("board composer starts open on phone");
+    // Search button opens jump palette by tap without opening the rail.
+    await searchBtn.click();
+    await page.locator("#cmdk[open]").waitFor();
+    if (await page.locator("#rail").isVisible()) throw new Error("rail opened for mobile search");
+    await page.keyboard.press("Escape");
+    await page.locator("#cmdk").waitFor({state:"hidden"});
+    // + button opens the board one-line composer and focuses its title field.
+    await composeBtn.click();
+    await page.locator("#new-issue").waitFor({state:"visible"});
+    await page.waitForFunction(() => document.activeElement?.id === "new-title");
+    await page.keyboard.press("Escape");
+    await page.locator("#new-issue").waitFor({state:"hidden"});
     await toggle.click();
     await page.locator("#rail").waitFor({state:"visible"});
     await page.locator("#rail").getByRole("link", {name:"Projects",exact:true}).click();
     await page.waitForURL("**/projects");
+    // On a non-board page, + opens the shell one-line composer.
+    await composeBtn.click();
+    await page.locator("#shell-composer").waitFor({state:"visible"});
+    await page.waitForFunction(() => document.activeElement?.id === "shell-composer-title");
+    await page.keyboard.press("Escape");
+    await page.locator("#shell-composer").waitFor({state:"hidden"});
     await toggle.click();
     await page.locator("#rail").getByRole("link", {name:"Settings",exact:true}).focus();
     await page.keyboard.press("Escape");
@@ -1174,6 +1197,9 @@ $_out"
     await page.locator("#rail").waitFor({state:"visible"});
     // Navigation and responsive styles must settle before asserting desktop state.
     await toggle.waitFor({state:"hidden"});
+    await searchBtn.waitFor({state:"hidden"});
+    await composeBtn.waitFor({state:"hidden"});
+    await page.locator("#new-issue").waitFor({state:"visible"});
     return "phone navigation passed";
   }')
   assert_contains "$mobile_nav" 'phone navigation passed' "browser: phone navigation"

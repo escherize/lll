@@ -359,6 +359,9 @@ pub struct RailVM {
   // The agent instructions the topbar's copy button copies (LLL-719), scoped
   // to this page's team and issue. "" on pages without the button.
   pub agent_text: string,
+  // Whether this viewer may create issues in this page's team (LLL-1037):
+  // active team plus write access, false for read-only, archived or teamless pages.
+  pub can_create: bool,
 }
 
 /// One starred issue in the rail's FAVORITES group.

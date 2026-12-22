@@ -1,0 +1,84 @@
+/* Shell and navigation controls layered over theme.css (LLL-1037). */
+.mobile-bar { display: none; }
+.shell-composer[hidden] { display: none; }
+.shell-composer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 8px 12px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+.shell-composer input[name="title"] { flex: 1; min-width: 0; }
+.shell-composer-status {
+  width: 100%;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.shell-composer-status.error { color: var(--error-text); }
+
+@media (max-width: 720px) {
+  .mobile-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    min-height: 44px;
+    padding: 6px 12px;
+    background: var(--bg-rail);
+    border-bottom: 1px solid var(--border);
+  }
+  .mobile-bar .nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 5px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--bg-raised);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .mobile-bar .nav-toggle:hover { background: var(--bg-hover); }
+  .mobile-bar-spacer { flex: 1; }
+  .mobile-bar-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 5px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--bg-raised);
+    color: var(--text);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .mobile-bar-btn:hover { background: var(--bg-hover); }
+  .mobile-compose-btn {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--accent-ink);
+    font-weight: 600;
+    min-width: 34px;
+  }
+  .mobile-compose-btn:hover { background: var(--accent-hover); }
+  .new-issue:not(.mobile-open):not(:focus-within) { display: none; }
+}
+
+@media (pointer: coarse) {
+  .mobile-bar .nav-toggle,
+  .mobile-bar-btn {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
