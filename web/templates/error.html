@@ -10,7 +10,7 @@
 {{template "icons"}}
 <div class="app">
   {{if .Page.ShowRail}}{{template "rail" .Rail}}{{end}}
-  <main class="main">
+  <main id="main-content" class="main">
     <header class="topbar"><div class="crumbs"><span class="here">{{.Page.Status}} {{.Page.Reason}}</span></div></header>
     <p class="flash" role="alert">{{.Page.Message}}</p>
     <section class="search-body">
