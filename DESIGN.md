@@ -581,8 +581,9 @@ not a reason to add a persistent stream or a new visual language to prose.
   main area and at most 360px wide. On a phone it leaves the right 108px free.
   Submit buttons sit on the right, and a toast must never cover the button
   that caused it. A click on its text reaches the page underneath. While the
-  create dialog is open the toast sits inside it, so its link still works. It
-  never displaces content.
+  create dialog is open the toast sits inside it, so its link still works, and
+  takes every click on it: one that reached the backdrop would close the
+  draft. It never displaces content.
 - **Anatomy:** bg-raised, strong hairline, a 2px left edge in the done green,
   the card-whisper shadow, 12.5px text, and a 14px close glyph in text-3.
 - **One at a time.** A new toast replaces the last. There is no stack.

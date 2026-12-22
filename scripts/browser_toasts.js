@@ -31,6 +31,28 @@ async page => {
     const box = a.getBoundingClientRect();
     return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === a;
   }, key);
+  // A click anywhere on that toast stays out of the backdrop, which would close
+  // the dialog and lose the next draft. Its footer stays free on small screens.
+  await toast.evaluate(el => { el.style.animationPlayState = 'paused'; });
+  await page.locator('#ni-title').fill('the next title');
+  await page.locator('#ni-desc').fill('the next description');
+  for (const viewport of [{width: 1280, height: 800}, {width: 1280, height: 420}, {width: 740, height: 420}, {width: 390, height: 700}, {width: 390, height: 480}, {width: 320, height: 480}]) {
+    await page.setViewportSize(viewport);
+    const at = `${viewport.width}x${viewport.height}`;
+    const box = await toast.boundingBox();
+    for (const x of [box.x + 4, box.x + 30]) await page.mouse.click(x, box.y + box.height / 2);
+    const draft = await page.evaluate(() => [document.getElementById('ni-dialog').open, document.getElementById('ni-title').value, document.getElementById('ni-desc').value, document.activeElement?.id].join());
+    check(draft === 'true,the next title,the next description,ni-desc', `a click on it in the dialog lost the draft or its focus at ${at}: ${draft}`);
+    for (const control of await page.locator('#ni-form .ni-foot button, #ni-form .ni-more').all()) {
+      await control.scrollIntoViewIfNeeded();
+      const covered = await control.evaluate(el => {
+        const [t, c] = [document.querySelector('.toast'), el].map(e => e.getBoundingClientRect());
+        return t.left < c.right && c.left < t.right && t.top < c.bottom && c.top < t.bottom;
+      });
+      check(!covered, `covers "${(await control.innerText()).trim()}" in the dialog at ${at}`);
+    }
+  }
+  await page.setViewportSize({width: 1280, height: 800});
   await page.locator('#ni-more').uncheck();
   await page.locator('#ni-title').press('Escape');
   await page.waitForFunction(() => document.getElementById('toasts').parentElement === document.body);
