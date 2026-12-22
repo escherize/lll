@@ -115,6 +115,7 @@ if (streamStatus) {
 // is opening, filtering the static Go-to rows, and moving a selection. Plain
 // JS on purpose: this is the one shell behaviour that has to work on a page
 // whose Datastar has not booted yet.
+let openPalette = null;
 const palette = document.getElementById('cmdk');
 if (palette && typeof palette.showModal === 'function') {
   const field = document.getElementById('cmdk-q');
@@ -172,9 +173,11 @@ if (palette && typeof palette.showModal === 'function') {
   const open = () => {
     if (palette.open) return;
     palette.showModal();
+    field.focus();
     field.select();
     filter();
   };
+  openPalette = open;
   document.addEventListener('keydown', (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
@@ -237,7 +240,9 @@ if (palette && typeof palette.showModal === 'function') {
     timer = setTimeout(ask, 200);
   });
   palette.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) {
+    if (event.key === 'Escape' && !event.isComposing) {
+      if (palette.contains(document.activeElement)) document.activeElement.blur();
+    } else if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) {
       event.preventDefault();
       move(1);
     } else if (event.key === 'ArrowUp' || (event.key === 'Tab' && event.shiftKey)) {
@@ -262,6 +267,11 @@ if (palette && typeof palette.showModal === 'function') {
   // A click on the backdrop is outside the dialog's own box.
   palette.addEventListener('click', (event) => {
     if (event.target === palette) palette.close();
+  });
+  // Closing the dialog can leave focus on the hidden #cmdk-q input, which
+  // would swallow subsequent single-key shortcuts like '/' and g-chords.
+  palette.addEventListener('close', () => {
+    if (palette.contains(document.activeElement)) document.activeElement.blur();
   });
 }
 
@@ -296,10 +306,14 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     shortcutSheet.showModal();
   } else if (event.key === '/') {
-    const search = document.getElementById('board-search-input');
+    const search = document.getElementById('board-search-input')
+      || document.querySelector('form.search-bar input[name="q"]');
     if (search) {
       event.preventDefault();
       search.focus();
+    } else if (openPalette) {
+      event.preventDefault();
+      openPalette();
     }
   }
 });
