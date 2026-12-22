@@ -22,6 +22,7 @@ async page => {
     },
   };
   const report = [], wrong = [];
+  const viewport = page.viewportSize();
   for (const width of [1720, 1280, 390]) {
     await page.setViewportSize({width, height: 900});
     for (const [kind, paths] of Object.entries(pages)) for (const [path, selectors] of Object.entries(paths)) {
@@ -66,6 +67,8 @@ async page => {
       if ([seen.first, ...Object.values(seen.rows)].some(x => x !== seen.want)) wrong.push(line);
     }
   }
+  // The suite's later scripts share this page and expect its size.
+  await page.setViewportSize(viewport);
   if (wrong.length) throw new Error('pages off their gutter:\n' + wrong.join('\n'));
   return {verdict: 'every page starts at its gutter', report};
 }
