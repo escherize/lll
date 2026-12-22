@@ -19,7 +19,7 @@ fn view_query_href_omits_empty_parts_and_escapes_values() {
 #[test]
 fn the_board_and_the_table_share_one_encoding() {
   // Same encoder, same param names, same fixed part order — the board only
-  // adds the dimensions /issues does not have (prio, hide).
+  // adds the dimensions /issues does not have (order, hide).
   assert view_query_href("/", ViewQuery { state: "todo", assignee: "bcm", .. })
     == "/?state=todo&assignee=bcm"
   assert view_query_href("/issues", ViewQuery { state: "todo", assignee: "bcm", .. })

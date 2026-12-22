@@ -48,6 +48,9 @@ html, body {
   background: var(--bg);
   color: var(--text);
   font-family: "Inter Variable", system-ui, sans-serif;
+  /* Tailed lowercase l, so "lll" never reads as "III". The only
+     font-feature-settings rule: everything else inherits it (LLL-1045). */
+  font-feature-settings: "cv05";
   font-size: 13px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -1489,12 +1492,40 @@ input:focus, textarea:focus, select:focus {
 }
 .itbl-empty td { color: var(--text-3); padding: 20px 10px; text-align: center; }
 
-/* Below the breakpoint the table keeps its width and scrolls sideways inside
-   its own pane, the way the board's columns do — squeezing eight columns into
-   a phone turns every title into a four-line stack. */
+/* LLL-1049: compact issue rows on phones. Show the last-updated age. */
 @media (max-width: 720px) {
   .itbl-scroll { padding: 10px 12px 12px; }
   .itbl-bar { padding: 10px 12px 0; }
+  .itbl, .itbl tbody { display: block; }
+  .itbl thead { display: none; }
+  .itbl tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .85fr) minmax(0, 1.2fr) auto;
+    gap: 6px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+  }
+  .itbl tbody td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .itbl tbody .c-title {
+    grid-column: 1 / -1;
+    min-width: 0;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .itbl tbody .c-id, .itbl tbody .c-labels, .itbl tbody .c-created { display: none; }
+  .itbl tbody .c-state, .itbl tbody .c-prio, .itbl tbody .c-assignee { display: block; width: auto; }
+  .itbl .c-state span, .itbl .c-prio span, .itbl .c-assignee span:not(.avatar) { margin-left: 2px; }
+  .itbl tbody .c-updated { width: auto; text-align: right; }
+  .itbl tbody .itbl-empty td { grid-column: 1 / -1; }
 }
 
 /* ── Search page (/search) ─────────────────────────────── */

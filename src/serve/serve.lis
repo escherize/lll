@@ -105,6 +105,7 @@ pub fn run_server(
   admin_ui: bool,
   capabilities: Option<Slice<string>>,
   trailer: Slice<string>,
+  scratch: bool,
 ) -> Result<(), pb.CliError> {
   // `lll up` resolved the gate's token (generated when unset) into these
   // settings before any request could arrive, so the handlers and the
@@ -150,6 +151,7 @@ pub fn run_server(
   )?
   let _ = render("doc-page", PageVM { rail: shell, page: DocVM { .. } })?
   let _ = render("docs-page", PageVM { rail: shell, page: DocsVM { .. } })?
+  if scratch { let _ = render("design-page", PageVM { rail: shell, page: design_vm()? })? }
 
   // One PB subscription for everything. Issues are UNSCOPED (TASK-198): the
   // server hosts every team, and the bridge routes each event to the clients
@@ -179,7 +181,7 @@ pub fn run_server(
     bridge(ctx, events, hub)
   }
 
-  let mux = board_mux(ctx, boot, hub, board_member, admin_ui, capabilities)?
+  let mux = board_mux(ctx, boot, hub, board_member, admin_ui, capabilities, scratch)?
 
   // Bind BEFORE announcing: "board <url>" is the promise that the board is
   // accepting connections, and e2e_web.sh curls the URL the moment the line
@@ -234,6 +236,7 @@ fn board_mux(
   board_member: records.Actor,
   admin_ui: bool,
   capabilities: Option<Slice<string>>,
+  scratch: bool,
 ) -> Result<http.Handler, pb.CliError> {
   let mut mux: mut Ref<http.ServeMux> = http.NewServeMux()
   let boot_key = boot.key
@@ -551,6 +554,10 @@ fn board_mux(
   mux.HandleFunc("POST /bot", gated(ctx, flashing_with(ctx, bot_write)))
   mux.HandleFunc("POST /views/save", gated(ctx, flashing_with(ctx, views_save)))
   mux.HandleFunc("POST /views/delete", gated(ctx, views_delete))
+  // LLL-1047: unregistered elsewhere, so a normal board answers 404.
+  if scratch {
+    mux.HandleFunc("GET /_design", gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| design_page(v.reads, w, r, boot, board_member.name, v.viewer)))
+  }
   // The embedded tree keeps its repo paths, so "/static/theme.css" resolves to
   // "static/theme.css" with no prefix surgery.
   let assets = http.FileServerFS(web.Assets())

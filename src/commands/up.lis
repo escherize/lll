@@ -588,7 +588,7 @@ set LLL_ADMIN_EMAIL and LLL_ADMIN_PASSWORD to that server's administrator, or st
     None => ([], []),
   }
   let trailer = shared.append(tailscale_lines(ctx.settings.tailscale_name(), chosen)...).append(agent...)
-  streamed(serve.run_server(ctx, chosen, also, refresh, p.given("--admin-ui"), capabilities, trailer))
+  streamed(serve.run_server(ctx, chosen, also, refresh, p.given("--admin-ui"), capabilities, trailer, scratch))
 }
 
 /// Pure. The warning for an API that started on another port than the

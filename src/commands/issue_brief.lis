@@ -1,0 +1,45 @@
+import "go:strings"
+
+import "config"
+import "flags"
+import "output"
+import "pb"
+import "records"
+
+fn brief_spec() -> Slice<flags.Flag> {
+  flags.with_team([
+    flags.Flag { name: "--worker-bot", value: true, required: true, hint: "NAME", help: "saved bot name for the worker", .. },
+    flags.Flag { name: "--config-home", value: true, hint: "PATH", help: "worker's private lll config directory, if already configured", .. },
+    flags.Flag { name: "--worktree", value: true, required: true, hint: "PATH", help: "worker's checkout path", .. },
+    flags.Flag { name: "--branch", value: true, required: true, hint: "NAME", help: "worker's Git branch", .. },
+    flags.Flag { name: "--gate", value: true, required: true, hint: "COMMAND", help: "project's verification command", .. },
+  ])
+}
+
+fn brief_cmd(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
+  let p = input.parsed
+  let bot = config.bot_member(p.one("--worker-bot")).map_err(|_| flags.usage_error("--worker-bot requires a saved bot name"))?
+  let worktree = p.one("--worktree")
+  let branch = p.one("--branch")
+  let gate = p.one("--gate")
+  let config_home = p.one("--config-home")
+  if [worktree, branch, gate].any(|s| strings.TrimSpace(s) == "" || s.contains("\n") || s.contains("\r")) {
+    return Err(flags.usage_error("--worktree, --branch and --gate require nonempty single-line values"))
+  }
+  let ctx = input.ctx
+  let resolved = resolve_id(ctx, p.first(), "lll issue brief KEY-123")?
+  let issue = records.fetch_issue(ctx, resolved)?
+  let team = issue.expand.team.key
+  let key = f"{team}-{issue.number}"
+  let identity = if config_home == "" {
+    f"Use lll --bot {bot} for board commands."
+  } else {
+    f"Use bot {bot} with LLL_CONFIG_HOME set to {config_home}. Verify your identity with lll whoami."
+  }
+  let cli = if config_home == "" { f"lll --bot {bot}" } else { "lll" }
+  Ok(output.line(f"Work on {key} in {worktree} (branch {branch}).
+{identity} Team {team}.
+Read the issue and its comments with {cli} issue view {key} --team {team}.
+Claim the issue before editing, follow its done-when criteria, and verify with: {gate}
+Report the verification and open pull request on {key}."))
+}
