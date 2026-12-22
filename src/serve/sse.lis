@@ -653,7 +653,7 @@ fn issue_for_reader(hub: Hub, reader: Reader, key: string, client_id: int) -> Re
   let filter = url.QueryEscape(f"team.key={query.quote(team)} && number={number}")
   let mut issues = models.IssueList { .. }
   pb.fetch(ctx,
-    f"/api/collections/issues/records?filter={filter}&perPage=1&expand=team,assignee,labels,project,creator,{records.asks_expand()}",
+    f"/api/collections/issues/records?filter={filter}&perPage=1&expand=team,assignee,labels,project,blocked_by,blocked_by.team,creator,{records.asks_expand()}",
     "issue snapshot", &issues,
   )?
   // Only a successful empty read means deleted; backend errors never clear

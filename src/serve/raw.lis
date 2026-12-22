@@ -192,6 +192,12 @@ fn issue_raw(vm: IssueVM) -> string {
   if vm.parent.key != "" { lines = lines.append(f"- Parent: {vm.parent.key} {line_text(vm.parent.title)}") }
   lines = lines.append(f"- Created: {vm.created}")
   lines = lines.append(f"- Updated: {vm.updated}")
+  if !vm.blockers.is_empty() || vm.blockers_hidden_text != "" {
+    let head = if vm.blockers_summary != "" { f"\n## Blocked by ({vm.blockers_summary})" } else { "\n## Blocked by" }
+    lines = lines.append(head)
+    for blocker in vm.blockers { lines = lines.append(f"- {blocker.key} [{blocker.state_label}] {line_text(blocker.title)}") }
+    if vm.blockers_hidden_text != "" { lines = lines.append(f"- {vm.blockers_hidden_text}") }
+  }
   if !vm.children.is_empty() {
     lines = lines.append(f"\n## Children ({vm.children_progress})")
     for child in vm.children { lines = lines.append(f"- {child.key} [{child.state_label}] {line_text(child.title)}") }

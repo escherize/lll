@@ -56,7 +56,7 @@
 {{if .ClaimReadOnly}}<h1>{{.Title}}</h1><p class="issue-parent">Read-only for this login.</p>{{else}}<h1 title="Click to edit" data-show="!$edit_title" data-on:click="$title_draft = el.textContent; $edit_title = true"><button type="button" class="title-edit-trigger" aria-label="Edit issue title">{{.Title}}</button></h1>
 <form id="title-form" class="title-edit" style="display:none" data-show="$edit_title"><input type="hidden" name="key" value="{{.Key}}"><input name="title" type="text" autocomplete="off" aria-label="Issue title" data-bind:title_draft data-effect="$edit_title && setTimeout(() => el.focus(), 0)" data-on:keydown="evt.key === 'Escape' ? ($edit_title = false, setTimeout(() => document.querySelector('.title-edit-trigger')?.focus(), 0)) : evt.key === 'Enter' && (evt.preventDefault(), @post('/title', {contentType: 'form'}), evt.target.value.trim() && ($edit_title = false))" data-on:blur="$edit_title && ($edit_title = false, evt.target.value.trim() && @post('/title', {contentType: 'form'}))"></form>
 {{end}}
-{{template "issue-asks" .}}
+{{template "issue-asks" .}}{{template "issue-blockers" .}}
 {{template "issue-children" .}}
 </div>
 {{template "issue-attachments" .}}
@@ -77,6 +77,11 @@
 {{if not $.ClaimReadOnly}}<form id="answer-form-{{.Id}}" class="ask-answer" data-on:submit="evt.preventDefault(); @post('/answer', {contentType: 'form'})"><input type="hidden" name="key" value="{{$.Key}}"><input type="hidden" name="ask" value="{{.Id}}"><textarea name="answer" required aria-label="Answer" placeholder="Answer…" data-bind="answer_{{.Id}}"></textarea><button type="submit" class="btn primary">Answer</button></form>{{end}}
 </div>
 {{end}}</section>{{end}}{{end}}
+
+{{define "issue-blockers"}}{{if or .Blockers .BlockersHiddenText}}<section class="issue-blockers" aria-labelledby="blockers-heading">
+<h2 id="blockers-heading">Blocked by{{if .BlockersSummary}} <span>{{.BlockersSummary}}</span>{{end}}</h2>
+<ul>{{range .Blockers}}<li><a href="{{.Href}}"><span class="child-state" role="img" aria-label="{{.StateLabel}}" title="{{.StateLabel}}">{{template "state-icon" .State}}</span><span class="child-key">{{.Key}}</span><span class="child-title">{{.Title}}</span></a></li>{{end}}{{if .BlockersHiddenText}}<li class="blocker-hidden">{{.BlockersHiddenText}}</li>{{end}}</ul>
+</section>{{end}}{{end}}
 
 {{define "issue-children"}}{{if .Children}}<section class="issue-children" aria-labelledby="children-heading">
 <h2 id="children-heading">Children <span>{{.ChildrenProgress}}</span></h2>

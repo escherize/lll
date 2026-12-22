@@ -458,6 +458,14 @@ input:focus, textarea:focus, select:focus {
 .child-state, .child-key { flex-shrink: 0; color: var(--text-2); }
 .child-key { font-size: 12px; font-variant-numeric: tabular-nums; }
 .child-title { min-width: 0; overflow-wrap: anywhere; }
+.issue-blockers { margin: 24px 0 8px; }
+.issue-blockers h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; font-size: 14px; margin-bottom: 8px; }
+.issue-blockers h2 span { color: var(--text-2); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.issue-blockers ul { list-style: none; margin: 0; padding: 0; }
+.issue-blockers li + li { border-top: 1px solid var(--border); }
+.issue-blockers a { display: flex; align-items: baseline; gap: 10px; padding: 10px 0; color: var(--text); text-decoration: none; }
+.issue-blockers a:hover .child-title { text-decoration: underline; text-underline-offset: 3px; }
+.blocker-hidden { padding: 10px 0; color: var(--text-2); font-size: 12.5px; }
 .issue-main h1 {
   margin: 4px 0 14px;
   font-size: 19px;

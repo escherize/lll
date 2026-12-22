@@ -119,3 +119,22 @@ fn wants_raw_takes_accept_or_the_param_and_always_varies_on_accept() {
     assert w.Header().Get("Vary") == "Accept"
   }
 }
+
+#[test]
+fn raw_issue_includes_blockers_and_hidden_count_only_when_present() {
+  let plain = issue_raw(IssueVM { key: "ENG-1", title: "No blockers", .. })
+  assert !plain.contains("## Blocked by")
+
+  let with_blockers = issue_raw(IssueVM {
+    key: "ENG-2",
+    title: "Blocked",
+    blockers: [
+      IssueLinkVM { key: "ENG-1", title: "Open task", state: "todo", state_label: "Todo", href: "/t/ENG/issue/ENG-1" },
+      IssueLinkVM { key: "ENG-0", title: "Done task", state: "done", state_label: "Done", href: "/t/ENG/issue/ENG-0" },
+    ],
+    blockers_hidden_text: "1 blocker you cannot see",
+    blockers_summary: "1 open",
+    ..
+  })
+  assert with_blockers.contains("\n## Blocked by (1 open)\n- ENG-1 [Todo] Open task\n- ENG-0 [Done] Done task\n- 1 blocker you cannot see")
+}
