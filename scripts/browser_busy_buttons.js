@@ -143,6 +143,27 @@ async page => {
     },
   });
 
+  // Clearing a required field while Datastar is retrying fires `invalid` and
+  // stops the retry without `finished`: the button must unlock and work again.
+  const abortAnswer = route => route.abort('connectionrefused');
+  await page.route('**/answer', abortAnswer);
+  try {
+    const answerBox = page.locator('.ask-answer textarea').first();
+    const answerBtn = page.locator('.ask-answer button[type="submit"]').first();
+    await answerBox.fill('Temporary answer before clear');
+    await answerBtn.click();
+    await page.waitForFunction(() => document.querySelector('.ask-answer button[type="submit"]')?.getAttribute('aria-busy') === 'true');
+    await page.waitForTimeout(300);
+    await answerBox.fill('');
+    await page.waitForFunction(
+      () => document.querySelector('.ask-answer button[type="submit"]')?.getAttribute('aria-busy') === null,
+      null,
+      {timeout: 5000},
+    );
+  } finally {
+    await page.unroute('**/answer', abortAnswer);
+  }
+
   await page.locator('.ask-answer textarea').first().fill('Yes, ship busy buttons');
   await assertBusyAndSingleSend('Answer', '.ask-answer button[type="submit"]', '**/answer', {
     pathMatch: '/answer',

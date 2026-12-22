@@ -377,12 +377,19 @@ const currentBusyButton = (entry) => {
 };
 const hasActiveWrite = (button) => {
   if (!button) return false;
-  const formId = button.form?.id || '';
+  const formId = button.form?.getAttribute('id') || '';
   for (const entries of activeWrites.values()) {
     for (const entry of entries) {
+      if (entry.abandoned) continue;
       if (entry.button === button) return true;
       if (formId && entry.formId === formId && busyButtonFor(button.form) === button) return true;
     }
+  }
+  return false;
+};
+const hasAnyActiveWrite = () => {
+  for (const entries of activeWrites.values()) {
+    if (entries.some((entry) => !entry.abandoned)) return true;
   }
   return false;
 };
@@ -390,6 +397,7 @@ const isWriteBusy = (button) => !!button && (button.getAttribute('aria-busy') ==
 const syncBusyAttributes = () => {
   for (const entries of activeWrites.values()) {
     for (const entry of entries) {
+      if (entry.abandoned) continue;
       const button = currentBusyButton(entry);
       if (button && button.getAttribute('aria-busy') !== 'true') {
         button.setAttribute('aria-busy', 'true');
@@ -403,7 +411,7 @@ const busyObserver = typeof MutationObserver === 'function'
 const updateBusyObserver = () => {
   if (!busyObserver) return;
   busyObserver.disconnect();
-  if (activeWrites.size > 0 && document.body) {
+  if (hasAnyActiveWrite() && document.body) {
     busyObserver.observe(document.body, {
       subtree: true,
       childList: true,
@@ -411,6 +419,45 @@ const updateBusyObserver = () => {
       attributeFilter: ['aria-busy'],
     });
   }
+};
+const flashTargetFor = (el) => el.closest?.('form')?.elements.flash_target?.value || 'flash';
+const setFlash = (target, text) => {
+  const flash = document.getElementById(target);
+  if (!flash) return;
+  flash.textContent = text;
+  flash.hidden = !text;
+};
+const clearStalledWrite = (el) => {
+  clearTimeout(stalledWrites.get(el));
+  stalledWrites.delete(el);
+  const target = flashTargetFor(el);
+  if (!stalledWrites.size && document.getElementById(target)?.textContent === stillTrying) setFlash(target, '');
+};
+const abandonWrite = (el) => {
+  const entries = activeWrites.get(el);
+  if (entries?.length) {
+    // Keep the abandoned entry queued so the late `finished` event fired when
+    // Datastar aborts this stalled promise on the next submit pops it instead
+    // of clearing the new write.
+    for (const entry of entries) entry.abandoned = true;
+    updateBusyObserver();
+    for (const entry of entries) {
+      const button = currentBusyButton(entry) || entry.button;
+      if (button && !hasActiveWrite(button)) button.removeAttribute('aria-busy');
+    }
+  }
+  clearStalledWrite(el);
+};
+const clearWrite = (el) => {
+  const entries = activeWrites.get(el);
+  if (entries?.length) {
+    const entry = entries.shift();
+    if (!entries.length) activeWrites.delete(el);
+    updateBusyObserver();
+    const button = currentBusyButton(entry) || entry.button;
+    if (button && !hasActiveWrite(button)) button.removeAttribute('aria-busy');
+  }
+  clearStalledWrite(el);
 };
 document.addEventListener('click', (event) => {
   const target = event.target instanceof Element ? event.target : event.target?.parentElement;
@@ -430,10 +477,20 @@ document.addEventListener('submit', (event) => {
   }
   if (submitter) busySubmitters.set(form, submitter);
 }, true);
+// When Datastar retries a form POST whose required field was cleared,
+// checkValidity() fires a non-bubbling `invalid` event and Datastar stops
+// retrying without emitting `finished`. Release the busy lock and retry timer.
+document.addEventListener('invalid', (event) => {
+  const form = event.target?.form || event.target?.closest?.('form');
+  if (!form) return;
+  for (const el of new Set([...activeWrites.keys(), ...stalledWrites.keys()])) {
+    if (el === form || el.closest?.('form') === form) abandonWrite(el);
+  }
+}, true);
 document.addEventListener('datastar-fetch', ({detail: {type, el}}) => {
   if (el === document.body) {
     streamEvent(type);
-    if (type === 'datastar-patch-elements' && activeWrites.size > 0) {
+    if (type === 'datastar-patch-elements' && hasAnyActiveWrite()) {
       syncBusyAttributes();
     }
     return;
@@ -444,7 +501,7 @@ document.addEventListener('datastar-fetch', ({detail: {type, el}}) => {
       const form = button.form || (el instanceof HTMLFormElement ? el : null);
       if (!form || form.noValidate || form.checkValidity()) {
         const entries = activeWrites.get(el) || [];
-        entries.push({button, formId: form?.id || ''});
+        entries.push({button, formId: form?.getAttribute('id') || '', abandoned: false});
         activeWrites.set(el, entries);
         button.setAttribute('aria-busy', 'true');
         updateBusyObserver();
@@ -452,28 +509,12 @@ document.addEventListener('datastar-fetch', ({detail: {type, el}}) => {
     }
   }
   // The create dialog shows its errors inside itself, above the page's shade.
-  const target = el.closest('form')?.elements.flash_target?.value || 'flash';
-  const say = (text) => {
-    const flash = document.getElementById(target);
-    if (!flash) return;
-    flash.textContent = text;
-    flash.hidden = !text;
-  };
+  const target = flashTargetFor(el);
   if (type === 'retrying') {
-    if (!stalledWrites.has(el)) stalledWrites.set(el, setTimeout(say, 3000, stillTrying));
+    if (!stalledWrites.has(el)) stalledWrites.set(el, setTimeout(setFlash, 3000, target, stillTrying));
   } else if (type === 'error' || type === 'retries-failed') {
-    say('The change did not reach the server. Try again.');
+    setFlash(target, 'The change did not reach the server. Try again.');
   } else if (type === 'finished') {
-    const entries = activeWrites.get(el);
-    if (entries?.length) {
-      const entry = entries.shift();
-      if (!entries.length) activeWrites.delete(el);
-      updateBusyObserver();
-      const button = currentBusyButton(entry) || entry.button;
-      if (button && !hasActiveWrite(button)) button.removeAttribute('aria-busy');
-    }
-    clearTimeout(stalledWrites.get(el));
-    stalledWrites.delete(el);
-    if (!stalledWrites.size && document.getElementById(target)?.textContent === stillTrying) say('');
+    clearWrite(el);
   }
 });
