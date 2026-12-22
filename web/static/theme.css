@@ -48,6 +48,9 @@ html, body {
   background: var(--bg);
   color: var(--text);
   font-family: "Inter Variable", system-ui, sans-serif;
+  /* Tailed lowercase l, so "lll" never reads as "III". The only
+     font-feature-settings rule: everything else inherits it (LLL-1045). */
+  font-feature-settings: "cv05";
   font-size: 13px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
