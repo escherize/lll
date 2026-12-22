@@ -98,29 +98,31 @@
 {{/* data-cmdk-search is where navigation.js asks; no Datastar attribute
      here on purpose, since /issues loads no Datastar and the palette has to
      work the same on every page. */}}
-<input id="cmdk-q" type="text" autocomplete="off" placeholder="Jump to an issue, doc or team" aria-label="Jump to an issue, doc or team" data-cmdk-search="{{.BoardBase}}search?palette=1">
+<input id="cmdk-q" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cmdk-list" autocomplete="off" placeholder="Jump to an issue, doc or team" aria-label="Jump to an issue, doc or team" data-cmdk-search="{{.BoardBase}}search?palette=1">
 <kbd class="cmdk-esc">esc</kbd>
 </div>
 <div class="cmdk-body">
+<div id="cmdk-list" role="listbox" aria-label="Jump to results">
 {{/* The search half. Empty until something is typed, and replaced wholesale
      by the handler's patch - the id is the contract. */}}
-<div id="cmdk-results" class="cmdk-group"></div>
-<div id="cmdk-goto" class="cmdk-group">
-<h3>Go to</h3>
-<a data-cmdk-item href="{{.BoardBase}}"><span class="cmdk-kind">board</span>{{if .TeamKey}}{{.TeamKey}} board{{else}}Board{{end}}</a>
-<a data-cmdk-item href="{{.BoardBase}}issues"><span class="cmdk-kind">list</span>All issues</a>
-{{if .Me}}<a data-cmdk-item href="{{.BoardBase}}?assignee={{.Me}}"><span class="cmdk-kind">list</span>My issues</a>
-{{end}}<a data-cmdk-item href="{{.BoardBase}}projects"><span class="cmdk-kind">list</span>Projects</a>
-<a data-cmdk-item href="{{.BoardBase}}docs"><span class="cmdk-kind">list</span>Docs</a>
-<a data-cmdk-item data-cmdk-search-page href="{{.BoardBase}}search"><span class="cmdk-kind">page</span>Search every field</a>
-{{if not .Scoped}}<a data-cmdk-item href="{{.BoardBase}}settings/identity"><span class="cmdk-kind">settings</span>Identity, emoji and accent</a>
-<a data-cmdk-item href="{{.BoardBase}}settings/labels"><span class="cmdk-kind">settings</span>Labels</a>
-<a data-cmdk-item href="{{.BoardBase}}settings/projects"><span class="cmdk-kind">settings</span>Projects settings</a>
-<a data-cmdk-item href="{{.BoardBase}}settings/teams"><span class="cmdk-kind">settings</span>Teams</a>
-<a data-cmdk-item href="{{.BoardBase}}settings/members"><span class="cmdk-kind">settings</span>Members</a>
-<a data-cmdk-item href="{{.BoardBase}}settings/access"><span class="cmdk-kind">settings</span>Access, tokens and sign-in</a>
-{{end}}{{range .Teams}}<a data-cmdk-item href="{{.Href}}"><span class="cmdk-kind">team</span>{{if .Emoji}}{{.Emoji}} {{end}}{{.Key}} · {{.Name}}</a>
+<div id="cmdk-results" class="cmdk-group" role="group" aria-label="Issues and docs"></div>
+<div id="cmdk-goto" class="cmdk-group" role="group" aria-label="Go to">
+<h3 aria-hidden="true">Go to</h3>
+<a id="cmdk-goto-board" role="option" tabindex="-1" data-cmdk-item href="{{.BoardBase}}"><span class="cmdk-kind">board</span>{{if .TeamKey}}{{.TeamKey}} board{{else}}Board{{end}}</a>
+<a id="cmdk-goto-issues" role="option" tabindex="-1" data-cmdk-item href="{{.BoardBase}}issues"><span class="cmdk-kind">list</span>All issues</a>
+{{if .Me}}<a id="cmdk-goto-mine" role="option" tabindex="-1" data-cmdk-item href="{{.BoardBase}}?assignee={{.Me}}"><span class="cmdk-kind">list</span>My issues</a>
+{{end}}<a id="cmdk-goto-projects" role="option" tabindex="-1" data-cmdk-item href="{{.BoardBase}}projects"><span class="cmdk-kind">list</span>Projects</a>
+<a id="cmdk-goto-docs" role="option" tabindex="-1" data-cmdk-item href="{{.BoardBase}}docs"><span class="cmdk-kind">list</span>Docs</a>
+<a id="cmdk-goto-search" role="option" tabindex="-1" data-cmdk-item data-cmdk-search-page href="{{.BoardBase}}search"><span class="cmdk-kind">page</span>Search every field</a>
+{{if not .Scoped}}<a id="cmdk-goto-settings-identity" role="option" tabindex="-1" data-cmdk-item href="{{.BoardBase}}settings/identity"><span class="cmdk-kind">settings</span>Identity, emoji and accent</a>
+<a id="cmdk-goto-settings-labels" role="option" tabindex="-1" data-cmdk-item href="{{.BoardBase}}settings/labels"><span class="cmdk-kind">settings</span>Labels</a>
+<a id="cmdk-goto-settings-projects" role="option" tabindex="-1" data-cmdk-item href="{{.BoardBase}}settings/projects"><span class="cmdk-kind">settings</span>Projects settings</a>
+<a id="cmdk-goto-settings-teams" role="option" tabindex="-1" data-cmdk-item href="{{.BoardBase}}settings/teams"><span class="cmdk-kind">settings</span>Teams</a>
+<a id="cmdk-goto-settings-members" role="option" tabindex="-1" data-cmdk-item href="{{.BoardBase}}settings/members"><span class="cmdk-kind">settings</span>Members</a>
+<a id="cmdk-goto-settings-access" role="option" tabindex="-1" data-cmdk-item href="{{.BoardBase}}settings/access"><span class="cmdk-kind">settings</span>Access, tokens and sign-in</a>
+{{end}}{{range .Teams}}<a id="cmdk-goto-team-{{.Key}}" role="option" tabindex="-1" data-cmdk-item href="{{.Href}}"><span class="cmdk-kind">team</span>{{if .Emoji}}{{.Emoji}} {{end}}{{.Key}} · {{.Name}}</a>
 {{end}}</div>
+</div>
 <p id="cmdk-none" class="cmdk-none" hidden>Nothing matches. Enter searches every field.</p>
 </div>
 </dialog>{{end}}
@@ -135,6 +137,7 @@
 <div class="cmdk-group kbd-help">
 <h3>Anywhere</h3>
 <p><span>Jump to an issue, doc or team</span><kbd class="cmdk-esc">⌘K</kbd></p>
+<p><span>Search</span><kbd class="cmdk-esc">/</kbd></p>
 <p><span>This sheet</span><kbd class="cmdk-esc">?</kbd></p>
 <p><span>Go to board</span><kbd class="cmdk-esc">g b</kbd></p>
 <p><span>Go to all issues</span><kbd class="cmdk-esc">g i</kbd></p>
@@ -144,7 +147,6 @@
 <p><span>Go to search</span><kbd class="cmdk-esc">g s</kbd></p>
 <h3>Board</h3>
 <p><span>New issue</span><kbd class="cmdk-esc">c</kbd></p>
-<p><span>Search the board</span><kbd class="cmdk-esc">/</kbd></p>
 <h3>Issue</h3>
 <p><span>Post comment</span><kbd class="cmdk-esc">⌘ Enter</kbd></p>
 <p><span>Send answer</span><kbd class="cmdk-esc">⌘ Enter</kbd></p>
@@ -154,10 +156,10 @@
 
 {{/* The palette's search half, patched in by the ?palette=1 answer. A doc
      and an issue are one list here: both are places to land. */}}
-{{define "cmdk-results"}}<div id="cmdk-results" class="cmdk-group">
-{{if .Q}}{{if .Results}}<h3>Issues and docs</h3>
-{{range $i, $h := .Results}}{{if lt $i 8}}{{if $h.Doc.Slug}}<a data-cmdk-item href="{{$h.Doc.Url}}"><span class="cmdk-kind">doc</span>{{$h.Doc.Title}}</a>
-{{else}}<a data-cmdk-item href="/issue/{{$h.Card.Key}}"><span class="cmdk-kind">{{$h.Card.Key}}</span>{{if $h.Card.Emoji}}{{$h.Card.Emoji}} {{end}}{{$h.Card.Title}}</a>
+{{define "cmdk-results"}}<div id="cmdk-results" class="cmdk-group" role="group" aria-label="Issues and docs">
+{{if .Q}}{{if .Results}}<h3 aria-hidden="true">Issues and docs</h3>
+{{range $i, $h := .Results}}{{if lt $i 8}}{{if $h.Doc.Slug}}<a id="cmdk-opt-doc-{{$h.Doc.Slug}}" role="option" tabindex="-1" data-cmdk-item href="{{$h.Doc.Url}}"><span class="cmdk-kind">doc</span>{{$h.Doc.Title}}</a>
+{{else}}<a id="cmdk-opt-issue-{{$h.Card.Key}}" role="option" tabindex="-1" data-cmdk-item href="/issue/{{$h.Card.Key}}"><span class="cmdk-kind">{{$h.Card.Key}}</span>{{if $h.Card.Emoji}}{{$h.Card.Emoji}} {{end}}{{$h.Card.Title}}</a>
 {{end}}{{end}}{{end}}
 {{else}}<p class="cmdk-empty">No issue or doc in {{.TeamKey}} matches <b>{{.Q}}</b>.<span data-cmdk-enter-hint> Enter searches every field.</span></p>
 {{end}}{{end}}</div>{{end}}

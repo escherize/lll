@@ -115,6 +115,7 @@ if (streamStatus) {
 // is opening, filtering the static Go-to rows, and moving a selection. Plain
 // JS on purpose: this is the one shell behaviour that has to work on a page
 // whose Datastar has not booted yet.
+let openPalette = null;
 const palette = document.getElementById('cmdk');
 if (palette && typeof palette.showModal === 'function') {
   const field = document.getElementById('cmdk-q');
@@ -149,7 +150,12 @@ if (palette && typeof palette.showModal === 'function') {
       other.classList.toggle('cmdk-sel', other === el);
       other.setAttribute('aria-selected', String(other === el));
     }
-    if (el) el.scrollIntoView({block: 'nearest'});
+    if (el && el.id) {
+      field.setAttribute('aria-activedescendant', el.id);
+      el.scrollIntoView({block: 'nearest'});
+    } else {
+      field.removeAttribute('aria-activedescendant');
+    }
   };
   const move = (step) => {
     const items = shown();
@@ -172,9 +178,12 @@ if (palette && typeof palette.showModal === 'function') {
   const open = () => {
     if (palette.open) return;
     palette.showModal();
+    field.setAttribute('aria-expanded', 'true');
+    field.focus();
     field.select();
     filter();
   };
+  openPalette = open;
   document.addEventListener('keydown', (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
@@ -237,7 +246,11 @@ if (palette && typeof palette.showModal === 'function') {
     timer = setTimeout(ask, 200);
   });
   palette.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) {
+    if (event.key === 'Escape' && !event.isComposing) {
+      field.setAttribute('aria-expanded', 'false');
+      field.removeAttribute('aria-activedescendant');
+      if (palette.contains(document.activeElement)) document.activeElement.blur();
+    } else if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) {
       event.preventDefault();
       move(1);
     } else if (event.key === 'ArrowUp' || (event.key === 'Tab' && event.shiftKey)) {
@@ -262,6 +275,14 @@ if (palette && typeof palette.showModal === 'function') {
   // A click on the backdrop is outside the dialog's own box.
   palette.addEventListener('click', (event) => {
     if (event.target === palette) palette.close();
+  });
+  // Closing the dialog can leave focus on the hidden #cmdk-q input, which
+  // would swallow subsequent single-key shortcuts like '/' and g-chords.
+  palette.addEventListener('close', () => {
+    if (palette.open) return;
+    field.setAttribute('aria-expanded', 'false');
+    field.removeAttribute('aria-activedescendant');
+    if (palette.contains(document.activeElement)) document.activeElement.blur();
   });
 }
 
@@ -296,10 +317,14 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     shortcutSheet.showModal();
   } else if (event.key === '/') {
-    const search = document.getElementById('board-search-input');
+    const search = document.getElementById('board-search-input')
+      || document.querySelector('form.search-bar input[name="q"]');
     if (search) {
       event.preventDefault();
       search.focus();
+    } else if (openPalette) {
+      event.preventDefault();
+      openPalette();
     }
   }
 });
@@ -351,8 +376,55 @@ document.addEventListener('click', async event => {
 // body and is not a write: its events go to the status strip.
 const stillTrying = 'The change has not reached the server yet. Still trying.';
 const stalledWrites = new Map(); // element that sent the write -> its timer
-document.addEventListener('datastar-fetch', ({detail: {type, el}}) => {
+// LLL-1027: remember the focused control inside #issue-properties so a refused
+// property edit that replaces the panel restores keyboard focus when focus
+// falls to body, without stealing focus if the user already moved elsewhere.
+let lastPropertyFocus = null;
+const describePropertyControl = (el) => {
+  const panel = document.getElementById('issue-properties');
+  if (!panel || !(el instanceof Element) || !panel.contains(el)) return null;
+  const form = el.closest('form');
+  return {
+    formId: form?.getAttribute('id') || '',
+    name: el.getAttribute('name') || '',
+    value: el instanceof HTMLInputElement && el.type === 'checkbox' ? el.value : '',
+    type: el.getAttribute('type') || '',
+    tag: el.tagName.toLowerCase(),
+  };
+};
+document.addEventListener('focusin', (event) => {
+  lastPropertyFocus = describePropertyControl(event.target);
+});
+document.addEventListener('pointerdown', (event) => {
+  const panel = document.getElementById('issue-properties');
+  if (!panel || !(event.target instanceof Node) || !panel.contains(event.target)) {
+    lastPropertyFocus = null;
+  }
+}, true);
+const restorePropertyFocus = (saved) => {
+  if (!saved) return;
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const panel = document.getElementById('issue-properties');
+  if (!panel) return;
+  const scope = saved.formId ? panel.querySelector(`#${CSS.escape(saved.formId)}`) : panel;
+  if (!scope) return;
+  let target = null;
+  if (saved.name) {
+    target = scope.querySelector(`[name="${CSS.escape(saved.name)}"]`);
+  } else if (saved.tag === 'input' && saved.type === 'checkbox' && saved.value) {
+    target = scope.querySelector(`input[type="checkbox"][value="${CSS.escape(saved.value)}"]`);
+  } else if (saved.tag === 'button') {
+    target = scope.querySelector(saved.type ? `button[type="${CSS.escape(saved.type)}"]` : 'button');
+  }
+  if (target && typeof target.focus === 'function') target.focus();
+};
+
+document.addEventListener('datastar-fetch', ({detail: {type, el, argsRaw}}) => {
   if (el === document.body) return streamEvent(type);
+  if (type === 'datastar-patch-elements' && argsRaw?.selector === '#issue-properties') {
+    const saved = describePropertyControl(document.activeElement) || lastPropertyFocus;
+    if (saved) queueMicrotask(() => restorePropertyFocus(saved));
+  }
   // The create dialog shows its errors inside itself, above the page's shade.
   const target = el.closest('form')?.elements.flash_target?.value || 'flash';
   const say = (text) => {
