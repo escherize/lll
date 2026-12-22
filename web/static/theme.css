@@ -511,10 +511,13 @@ input:focus, textarea:focus, select:focus {
    rule, margins and spacing. */
 .thread.findings { grid-area: findings; }
 .thread > h2 { font-size: 13px; font-weight: 600; margin: 0 0 14px; }
-.comment { display: flex; gap: 10px; margin-bottom: 16px; }
+.comment { display: flex; gap: 10px; margin-bottom: 16px; scroll-margin-top: 56px; border-radius: var(--radius); }
+.comment:target { background: var(--accent-dim); box-shadow: 0 0 0 6px var(--accent-dim); }
 .comment .avatar { margin-top: 1px; }
 .comment .meta { color: var(--text-3); font-size: 12px; margin: 0 0 2px; }
 .comment .meta b { color: var(--text-2); font-weight: 600; }
+.comment .meta a { color: inherit; text-decoration: none; }
+.comment .meta a:hover { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
 .comment p { margin: 0; color: var(--text); max-width: 65ch; }
 .md { color: var(--text); max-width: 65ch; }
 .md p { margin: 0 0 6px; }
@@ -1894,11 +1897,15 @@ input:focus, textarea:focus, select:focus {
   border-radius: var(--radius);
 }
 
-/* Claim state belongs to the hold, independently of assignment. */
-.card-claim { margin-left: 8px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-/* A labelled hold needs the full card width: the footer truncates names
-   beside the age and avatar, hiding the very session label we need to show. */
-.card-claim-labelled { display: block; margin: 4px 0 0; white-space: normal; overflow-wrap: anywhere; }
+/* Claim state belongs to the hold, independently of assignment. Each claimed
+   card gives the hold its own full-width row above .row4 so the holder name
+   stays legible alongside its age even when an assignee avatar or Needs-human
+   badge occupies the footer (LLL-1015). */
+.card-claim { display: flex; align-items: baseline; margin: 4px 0 0; font-size: 11px; min-width: 0; max-width: 100%; }
+.card-claim-holder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.card-claim-age { flex-shrink: 0; white-space: pre; font-variant-numeric: tabular-nums; }
+.card-claim-labelled { display: block; white-space: normal; overflow-wrap: anywhere; }
+.card-claim-labelled .card-claim-age { white-space: nowrap; }
 .card-ask { margin-left: 8px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 .issue-asks { margin: 16px 0 8px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 8px; }
 .issue-asks h2 { display: flex; align-items: baseline; gap: 8px; font-size: 14px; margin: 0 0 8px; }

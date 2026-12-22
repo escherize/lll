@@ -1,5 +1,6 @@
 import "go:encoding/json"
 import "go:strings"
+import "go:time"
 import "models"
 import "records"
 
@@ -205,6 +206,26 @@ fn board_byline_shows_recorded_agent_on_comments_and_cards() {
   assert comment_vm(decoded_comment("{\"expand\":{\"author\":{\"name\":\"alice\"}}}")).author == "alice"
 }
 
+#[test]
+fn board_card_shows_claim_age_with_and_without_agent_label() {
+  let six_hours_ago = time.Now().UTC().Add(-6 * time.Hour).Format("2006-01-02 15:04:05.000Z")
+  let mut labelled = models.Claim { issue: "i1", agent: "w3", created: six_hours_ago, .. }
+  labelled.expand.member.name = "bot-lll-14"
+  let card_labelled = board_card(models.Issue { id: "i1", state_wire: "todo", .. }, [labelled])
+  assert card_labelled.claim_age == "6h ago"
+  let assert Ok(html_labelled) = render("card", card_labelled)
+  assert html_labelled.contains("title=\"Claimed by bot-lll-14 via w3 · 6h ago\"")
+  assert html_labelled.contains("Claimed: bot-lll-14 · via w3 · <span class=\"card-claim-age\">6h ago</span>")
+
+  let mut unlabelled = models.Claim { issue: "i2", created: six_hours_ago, .. }
+  unlabelled.expand.member.name = "bot-lll-14"
+  let card_unlabelled = board_card(models.Issue { id: "i2", state_wire: "todo", .. }, [unlabelled])
+  assert card_unlabelled.claim_age == "6h ago"
+  let assert Ok(html_unlabelled) = render("card", card_unlabelled)
+  assert html_unlabelled.contains("title=\"Claimed by bot-lll-14 · 6h ago\"")
+  assert html_unlabelled.contains("<span class=\"card-claim-holder\">Claimed: bot-lll-14</span><span class=\"card-claim-age\"> · 6h ago</span>")
+}
+
 // LLL-1009: open blockers render first, then finished ones, with links under
 // each blocker's own team key; unexpanded blockers only show a count.
 #[test]
@@ -262,4 +283,34 @@ fn issue_blockers_order_open_before_finished_and_hide_unexpanded_details() {
   let assert Ok(empty_html) = render("issue-detail", IssueVM { key: "ENG-6", title: "Clear", .. })
   assert !empty_html.contains("issue-blockers")
   assert !empty_html.contains("Blocked by")
+}
+
+// LLL-1019: comment box has accessible name; answer form binds Cmd/Ctrl+Enter
+// via requestSubmit; shortcut sheet documents Send answer.
+#[test]
+fn answer_shortcut_and_comment_label_render_in_templates() {
+  let assert Ok(composer) = render("comment-composer", "ENG-1")
+  assert composer.contains("aria-label=\"Comment\"")
+
+  let assert Ok(asks) = render("issue-asks", IssueVM {
+    key: "ENG-1",
+    asks: [AskVM { id: "a1", question: "Ready?", asker: "bot", target: "", age: "just now" }],
+    ..
+  })
+  assert asks.contains("el.form.requestSubmit()")
+  assert asks.contains("required aria-label=\"Answer\"")
+
+  let assert Ok(help) = render("kbd-help", RailVM { .. })
+  assert help.contains("<span>Post comment</span>")
+  assert help.contains("<span>Send answer</span>")
+}
+
+// LLL-1020: each comment age links to #comment-<id>.
+#[test]
+fn comment_age_links_to_its_comment_anchor() {
+  let assert Ok(html) = render("comments", CommentsVM {
+    comments: [CommentVM { id: "cmt42", author: "alice", age: "2m ago", .. }],
+  })
+  assert html.contains("id=\"comment-cmt42\"")
+  assert html.contains("<a class=\"comment-link\" href=\"#comment-cmt42\">2m ago</a>")
 }

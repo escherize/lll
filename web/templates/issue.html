@@ -75,7 +75,7 @@
 {{range .Asks}}<div class="ask" id="ask-{{.Id}}">
 <p class="meta"><b>{{.Asker}}</b> asked{{if .Target}} {{.Target}}{{end}} · {{.Age}}</p>
 <p class="ask-question">{{.Question}}</p>
-{{if not $.ClaimReadOnly}}<form id="answer-form-{{.Id}}" class="ask-answer" data-on:submit="evt.preventDefault(); @post('/answer', {contentType: 'form'})"><input type="hidden" name="key" value="{{$.Key}}"><input type="hidden" name="ask" value="{{.Id}}"><textarea name="answer" required aria-label="Answer" placeholder="Answer…" data-bind="answer_{{.Id}}"></textarea><button type="submit" class="btn primary">Answer</button></form>{{end}}
+{{if not $.ClaimReadOnly}}<form id="answer-form-{{.Id}}" class="ask-answer" data-on:submit="evt.preventDefault(); @post('/answer', {contentType: 'form'})"><input type="hidden" name="key" value="{{$.Key}}"><input type="hidden" name="ask" value="{{.Id}}"><textarea name="answer" required aria-label="Answer" placeholder="Answer…" data-bind="answer_{{.Id}}" data-on:keydown="(evt.metaKey || evt.ctrlKey) &amp;&amp; evt.key === 'Enter' &amp;&amp; (evt.preventDefault(), el.form.requestSubmit())"></textarea><button type="submit" class="btn primary">Answer</button></form>{{end}}
 </div>
 {{end}}</section>{{end}}{{end}}
 
@@ -126,7 +126,7 @@
 {{define "comment-composer"}}<form id="comment-form" class="composer" data-on:input="el.elements.idempotency_key.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
 <input type="hidden" name="key" value="{{.}}">
 <input type="hidden" name="idempotency_key" data-init="el.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
-<textarea name="body" placeholder="Leave a comment…" data-on:keydown="(evt.metaKey || evt.ctrlKey) &amp;&amp; evt.key === 'Enter' &amp;&amp; (evt.preventDefault(), @post('/comment', {contentType: 'form'}))"></textarea>
+<textarea name="body" aria-label="Comment" placeholder="Leave a comment…" data-on:keydown="(evt.metaKey || evt.ctrlKey) &amp;&amp; evt.key === 'Enter' &amp;&amp; (evt.preventDefault(), @post('/comment', {contentType: 'form'}))"></textarea>
 <button type="button" class="btn primary" data-on:click="@post('/comment', {contentType: 'form'})">Comment</button>
 </form>{{end}}
 
@@ -174,7 +174,7 @@
 <h2>Comments <span class="count">{{len .Comments}}</span></h2>
 {{range .Comments}}<div class="comment" id="comment-{{.Id}}">
 {{template "avatar" .Avatar}}
-<div><p class="meta"><b>{{.Author}}</b>{{if .Via}} · via {{.Via}}{{end}} · {{.Age}}</p>
+<div><p class="meta"><b>{{.Author}}</b>{{if .Via}} · via {{.Via}}{{end}} · <a class="comment-link" href="#comment-{{.Id}}">{{.Age}}</a></p>
 <div class="md">{{.Body}}</div></div>
 </div>
 {{end}}</section>{{end}}

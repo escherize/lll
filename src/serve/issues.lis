@@ -137,7 +137,7 @@ fn issues_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, tea
   let roster = match read_roster(ctx) {
     Ok(found) => found,
     Err(e) => {
-      http.Error(w, e.message, 500)
+      page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, shell_team(ctx, team_id)))
       return
     },
   }
@@ -182,7 +182,7 @@ fn issues_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, tea
   let list = match fetch_issue_rows(ctx, rows, sort) {
     Ok(l) => models.IssueList { items: issues_for(viewer_is_scoped(viewer), l.items).map(|x| roster.issue(x)), ..l },
     Err(e) => {
-      http.Error(w, e.message, 500)
+      page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, shell_team(ctx, team_id)))
       return
     },
   }
@@ -221,5 +221,5 @@ fn issues_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, tea
     write_raw(w, issues_raw(vm))
     return
   }
-  render_html(w, "issues-page", PageVM { rail: rail_for(ctx, viewer, "issues", me, team), page: vm })
+  render_page(w, r, "issues-page", PageVM { rail: rail_for(ctx, viewer, "issues", me, team), page: vm })
 }
