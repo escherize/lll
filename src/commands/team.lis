@@ -396,6 +396,23 @@ fn current_team(ctx: pb.Client) -> Result<models.Team, pb.CliError> {
   Ok(t)
 }
 
+/// A read-only list with no user-supplied values can recover a missing team
+/// when the caller sees exactly one. Keep the original refusal if discovery fails.
+fn list_team(input: flags.CommandInput, noun: string) -> Result<models.Team, pb.CliError> {
+  let ctx = input.ctx
+  if let Some(team) = records.configured_team(ctx)? { return Ok(team) }
+  let err = records.no_team()
+  if ctx.settings.overrides.bot.is_some() || ctx.settings.overrides.team.is_some() { return Err(err) }
+  let tail = input.args[3..]
+  if !tail.is_empty() && (tail.length() != 1 || tail[0] != "--json") { return Err(err) }
+  let Ok(teams) = records.list_teams(ctx) else { return Err(err) }
+  if teams.items.length() != 1 { return Err(err) }
+  let key = teams.items[0].key
+  if records.team_key_problem(key).is_some() { return Err(err) }
+  let mut next = [["lll", noun, "list"].append(tail...).append("--team", key)]
+  Err(pb.CliError { next: Some(&next), ..err })
+}
+
 /// The team a `--team KEY` flag names, or the configured one when the flag
 /// is absent. Labels and projects each belong to exactly one team, so
 /// neither `create` may leave it unset.

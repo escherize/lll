@@ -90,10 +90,12 @@ guessed. `server_code` is empty for local decisions, including an unclaimed
 issue caught before a request.
 
 The diagnostic excludes raw messages, server bodies, URLs and input values.
-The optional `next` field may include a resolved issue key. For example,
-renewing an unclaimed issue yields `[ ["lll", "issue", "claim", "ENG-12"] ]`
-when no explicit agent, bot or team override needs to be preserved. Ambiguous refusals such
-as claim-held and missing-team omit `next`, as do output failures.
+The optional `next` field may include a resolved issue or team key. For example,
+renewing an unclaimed issue yields `[["lll", "issue", "claim", "ENG-12"]]`
+when the caller can claim the issue and no agent, bot or team override is needed.
+An unfiltered team-scoped list with one visible team can suggest the command
+with `--team KEY`. Claim-held, missing-team with zero or several visible
+teams, commands with user-supplied values and output failures omit `next`.
 Renderer notices, login-renewal notes and version-skew warnings are suppressed
 in this mode. On success it emits no diagnostic. Streaming commands and child
 processes may write their own stderr first; the final diagnostic is the last

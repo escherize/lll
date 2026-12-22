@@ -1,5 +1,6 @@
 import "records"
 import "claims"
+import "go:encoding/json"
 import "go:os"
 import "go:regexp"
 import "go:strconv"
@@ -161,6 +162,14 @@ fn held_elsewhere_hint(key: string) -> string {
   f"the holder releases it with 'lll issue release {key}'; ask them, or if the hold is dead, 'lll issue release {key} --force --reason -' takes it and comments on the issue"
 }
 
+/// Only suggest a claim if the server confirms effective write access.
+fn claim_recovery_writable(ctx: pb.Client, id: models.MemberId, team: models.TeamId) -> bool {
+  let Ok(body) = ctx.get("/api/lll/access") else { return false }
+  let mut reply = models.AccessReply { .. }
+  if json.Unmarshal(body.bytes(), &reply).is_err() { return false }
+  reply.id == id && reply.teams.any(|t| t.id == team && t.role == "editor")
+}
+
 /// Resolve the actor and delegate acquisition to the shared claims client.
 /// The server transaction acquires the exclusive hold and assigns its holder
 /// together; the unique issue index also protects against duplicate hold rows.
@@ -185,6 +194,7 @@ fn claim(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
     let Some(held) = claims.fetch(ctx, issue.id)? else {
       let err = pb.refused(pb.RefusalReason.NotClaimed, f"{key} is not claimed; 'lll issue claim {key}' takes it")
       if input.parsed.given("--agent") || ctx.settings.overrides.bot.is_some() || ctx.settings.overrides.team.is_some() { return Err(err) }
+      if issue.expand.team.archived || !claim_recovery_writable(ctx, member.id, issue.team) { return Err(err) }
       let mut next = [["lll", "issue", "claim", key]]
       return Err(pb.CliError { next: Some(&next), ..err })
     };

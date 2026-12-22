@@ -44,7 +44,7 @@ pub struct CliError {
   /// it, then the error, so a command that stops partway still says what it
   /// had done. A reference, so a CliError stays comparable with ==.
   pub said: Option<Ref<output.Output>>,
-  /// Explicit corrective argv, restricted to fixed words and resolved issue keys.
+  /// Explicit corrective argv, restricted to fixed words and resolved issue or team keys.
   pub next: Option<Ref<Slice<Slice<string>>>>,
 }
 

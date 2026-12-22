@@ -56,6 +56,20 @@ with tempfile.TemporaryDirectory(prefix='lll-json-errors-') as home:
         else:
             assert 'next' not in error
     assert 'next' not in refusal(run('label', 'create', '-n', 'No team', extra={'LLL_TEAM': ''}), 2, 'usage', 0)
+    # One visible team is sufficient for a list with no user-supplied values.
+    ro = json.loads(run('bot', 'create', 'bot-diagnostic-ro', '--team', 'ERRJSON', '--read-only', '--json').stdout)
+    ro_env = {'LLL_TOKEN': ro['token'], 'LLL_TEAM': ''}
+    assert 'next' not in refusal(run('issue', 'claim', key, '--renew', extra=ro_env), 4, 'not_claimed', 0)
+    for noun in ('comment', 'claim', 'doc', 'finding'):
+        error = refusal(run(noun, 'list', extra=ro_env), 2, 'usage', 0)
+        assert error['next'] == [['lll', noun, 'list', '--team', 'ERRJSON']], error
+        assert run(*error['next'][0][1:], extra=ro_env).returncode == 0
+    assert 'next' not in refusal(run('finding', 'list', '--search', 'private', extra=ro_env), 2, 'usage', 0)
+    error = refusal(run('finding', 'list', '--json', extra=ro_env), 2, 'usage', 0)
+    assert error['next'] == [['lll', 'finding', 'list', '--json', '--team', 'ERRJSON']]
+    assert run(*error['next'][0][1:], extra=ro_env).returncode == 0
+    assert 'next' not in refusal(run('comment', 'list', extra={'LLL_TEAM': ''}), 2, 'usage', 0)
+    assert 'next' not in refusal(run('issue', 'claim', key, '--renew', '--team', 'ERRJSON'), 4, 'not_claimed', 0)
     refusal(run('issue', 'view', 'ERRJSON-999999'), 3, 'not_found')
     refusal(run('issue', 'update', key, '-t', 'Never applied', '--if-unchanged-since',
                 '2000-01-01T00:00:00Z'), 4, 'conflict')
@@ -114,6 +128,9 @@ with tempfile.TemporaryDirectory(prefix='lll-json-errors-') as home:
             assert Answers.secret not in result.stderr
             assert 'next' not in packet
             assert packet['server_code'] == (code if code in {'not_claimed', 'claim_changed', 'claim_held'} else '')
+        Answers.status, Answers.code = 503, ''
+        error = refusal(run('finding', 'list', extra=other | {'LLL_TEAM': ''}), 2, 'usage', 0)
+        assert 'next' not in error
         before = Answers.calls
         refusal(run('issue', 'list', '--not-a-flag', extra=other), 2, 'usage', 0)
         assert Answers.calls == before, 'usage validation made an HTTP request'
