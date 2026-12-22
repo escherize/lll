@@ -1,5 +1,6 @@
 {{define "icons"}}<svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <defs>
+<g id="ic-bot" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.2" width="9" height="8" rx="2"/><path d="M7 4.2 V1.8 M5.8 1.8 H8.2 M1 7.4 H2.5 M11.5 7.4 H13 M5 7.2 H5.1 M8.9 7.2 H9 M5.6 10 H8.4"/></g>
 <g id="ic-paperclip"><path d="M4.2 8.7 8.9 4a1.6 1.6 0 0 1 2.3 2.3l-5.4 5.4a2.7 2.7 0 0 1-3.8-3.8l5.3-5.3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></g>
 <g id="st-backlog"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2 2.4" stroke-linecap="round"/></g>
 <g id="st-todo"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/></g>
@@ -33,4 +34,4 @@
 
 {{define "priority-icon"}}{{if eq . "urgent"}}<svg class="pri-icon" width="14" height="14"><use href="#pri-urgent"/></svg>{{else if ne . "none"}}<svg class="pri-icon" width="14" height="14" style="color:var(--text-3)"><use href="#pri-{{.}}"/></svg>{{end}}{{end}}
 
-{{define "avatar"}}{{if .Initials}}<span class="avatar {{.Class}}">{{.Initials}}</span>{{if .Bot}}<span class="bot-glyph" title="bot member">🤖</span>{{end}}{{end}}{{end}}
+{{define "avatar"}}{{if .Initials}}<span class="avatar {{.Class}}">{{.Initials}}</span>{{if .Bot}}<span class="bot-glyph" role="img" aria-label="bot member" title="bot member"><svg width="14" height="14" aria-hidden="true"><use href="#ic-bot"/></svg></span>{{end}}{{end}}{{end}}

@@ -329,9 +329,10 @@ input:focus, textarea:focus, select:focus {
 .avatar.av-2 { background: #9d8fe0; }
 .avatar.av-3 { background: #82c99a; }
 .bot-glyph {
-  font-size: 10px;
+  display: inline-flex;
+  vertical-align: middle;
   margin-left: 1px;
-  line-height: 1;
+  color: var(--text-2);
   flex: none;
 }
 
