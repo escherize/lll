@@ -738,6 +738,16 @@ out=$(cd "$REPO" && LLL_URL=$URL "$LLL_ABS" issue branch-name ENG-6)
 [ "$out" = "eng-6-roundtrip-issue" ] || fail "branch-name must print only the suggested name"
 [ "$(start_git_snapshot)" = "$git_before" ] || fail "branch-name changed Git"
 [ "$(LLL_URL=$URL "$LIN" issue view ENG-6 --json)" = "$issue_before" ] || fail "branch-name changed the issue"
+out=$(LLL_URL=$URL "$LIN" issue brief ENG-6 --worker-bot bot-worker --worktree "$REPO" --branch eng-6 --gate 'mise run gate')
+assert_contains "$out" "Work on ENG-6 in $REPO (branch eng-6)" "brief identifies the worktree"
+assert_contains "$out" "lll --bot bot-worker issue view ENG-6 --team ENG" "brief identifies the bot and team"
+assert_contains "$out" "mise run gate" "brief identifies the gate"
+[[ "$out" != *"$E2E_TOKEN"* ]] || fail "brief leaked the caller token"
+out=$(LLL_URL=$URL "$LIN" issue brief ENG-6 --worker-bot bot-worker --config-home /tmp/worker --worktree "$REPO" --branch eng-6 --gate 'mise run gate')
+assert_contains "$out" "Use bot bot-worker with LLL_CONFIG_HOME set to /tmp/worker" "brief identifies private config"
+[[ "$out" != *"$E2E_TOKEN"* ]] || fail "private-config brief leaked the caller token"
+[ "$(start_git_snapshot)" = "$git_before" ] || fail "brief changed Git"
+[ "$(LLL_URL=$URL "$LIN" issue view ENG-6 --json)" = "$issue_before" ] || fail "brief changed the issue"
 
 # Help and malformed input must not start an issue or change Git.
 for verb in start branch-name; do
