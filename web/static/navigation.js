@@ -19,6 +19,31 @@ if (navigationToggle && navigationRail) {
   });
 }
 
+// LLL-1041: fold the desktop rail to icons with '[' (stored in localStorage
+// only; nothing is persisted on the server).
+const railFoldKey = 'lllRailFolded';
+const readRailFolded = () => {
+  try { return localStorage.getItem(railFoldKey) === '1'; } catch (_) { return false; }
+};
+const writeRailFolded = (folded) => {
+  try {
+    if (folded) localStorage.setItem(railFoldKey, '1');
+    else localStorage.removeItem(railFoldKey);
+  } catch (_) {}
+};
+const applyRailFolded = (folded) => {
+  if (!navigationRail) return;
+  navigationRail.classList.toggle('rail-folded', folded);
+  navigationRail.dataset.folded = String(folded);
+};
+if (navigationRail) {
+  for (const link of navigationRail.querySelectorAll(':scope > a:not([title])')) {
+    const label = link.querySelector('.rail-label')?.textContent.trim();
+    if (label) link.setAttribute('title', label);
+  }
+  applyRailFolded(readRailFolded());
+}
+
 // Delegation survives live rail morphs and works on non-Datastar pages too.
 document.addEventListener('submit', async (event) => {
   const form = event.target.closest('form[data-delete-view]');
@@ -420,6 +445,11 @@ document.addEventListener('keydown', (event) => {
   chordAt = 0;
   if (event.key === 'g') {
     chordAt = Date.now();
+  } else if (event.key === '[' && navigationRail && window.innerWidth > 720) {
+    event.preventDefault();
+    const folded = !navigationRail.classList.contains('rail-folded');
+    applyRailFolded(folded);
+    writeRailFolded(folded);
   } else if (event.key === '?' && shortcutSheet) {
     event.preventDefault();
     shortcutSheet.showModal();

@@ -82,3 +82,69 @@
     min-width: 40px;
   }
 }
+
+/* LLL-1041: laptop icon-only rail folded with '[' (browser-only state). */
+@media (min-width: 721px) {
+  .rail.rail-folded {
+    width: 52px;
+    padding: 14px 6px;
+    align-items: center;
+  }
+  .rail.rail-folded .workspace {
+    justify-content: center;
+    gap: 0;
+    padding: 4px 0 14px;
+  }
+  .rail.rail-folded .rail-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .rail.rail-folded > a {
+    width: 36px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+  .rail.rail-folded .rail-kbd,
+  .rail.rail-folded #rail-favorites,
+  .rail.rail-folded #rail-views,
+  .rail.rail-folded .rail-bot,
+  .rail.rail-folded .rail-foot {
+    display: none;
+  }
+  .rail.rail-folded #rail-teams {
+    width: 100%;
+    margin-top: 8px;
+    padding-top: 8px;
+    align-items: center;
+  }
+  .rail.rail-folded #rail-teams > h2,
+  .rail.rail-folded #rail-teams .rg-title,
+  .rail.rail-folded #rail-teams .rg-empty {
+    display: none;
+  }
+  .rail.rail-folded #rail-teams a {
+    width: 44px;
+    padding: 4px 2px;
+    justify-content: center;
+    gap: 0;
+  }
+  .rail.rail-folded #rail-teams .rt-key {
+    max-width: 40px;
+    padding: 1px 3px;
+    font-size: 9.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rail.rail-folded #rail-teams a:has(.rt-emoji) .rt-key {
+    display: none;
+  }
+}

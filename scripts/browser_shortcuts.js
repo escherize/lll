@@ -155,5 +155,27 @@ async page => {
   await page.keyboard.press('i');
   await page.waitForTimeout(500);
   if (await path() !== home) throw new Error('an expired chord still navigated to ' + await path());
+
+  // LLL-1041: '[' folds the desktop rail to icons and persists in localStorage
+  // across reloads, while '[' inside a text field types literally without toggling.
+  await page.setViewportSize({width: 1280, height: 800});
+  const railWidth = () => page.locator('#rail').evaluate(el => Math.round(el.getBoundingClientRect().width));
+  if (await railWidth() !== 220) throw new Error('desktop rail did not start at 220px: ' + await railWidth());
+  await page.keyboard.press('[');
+  await page.waitForFunction(() => Math.round(document.getElementById('rail').getBoundingClientRect().width) < 80);
+  await page.reload();
+  await page.locator('#rail').waitFor({state: 'visible'});
+  if (await railWidth() >= 80) throw new Error('folded rail did not persist across reload: ' + await railWidth());
+  await page.locator('#board-search-input').focus();
+  await page.keyboard.type('[');
+  if (await page.inputValue('#board-search-input') !== '[') throw new Error('[ inside search field did not type');
+  if (await railWidth() >= 80) throw new Error('[ inside search field unfolded the rail');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('[');
+  await page.waitForFunction(() => Math.round(document.getElementById('rail').getBoundingClientRect().width) === 220);
+  await page.reload();
+  await page.locator('#rail').waitFor({state: 'visible'});
+  if (await railWidth() !== 220) throw new Error('unfolded rail did not persist across reload: ' + await railWidth());
   return 'keyboard shortcuts browser passed';
 }
