@@ -1,6 +1,6 @@
 # Invite people and their agents
 
-Creating invitations requires a workspace Admin, an infrastructure operator,
+Creating, listing and cancelling invitations requires a workspace Admin, an infrastructure operator,
 or an independent person with a retained legacy all-team read-write grant.
 Editor access to a team alone does not authorize invitations. Bots cannot
 invite people or manage team lifecycle, whatever grant they hold. See
@@ -85,3 +85,17 @@ an Editor invitation upgrades only its named teams. Existing all-team and
 future-team coverage stays intact. Bots and owned identities cannot accept
 independent grants. A refused identity leaves the invitation unused. Existing
 bots are not automatically granted extra teams.
+
+## Cancel an unused invitation
+
+Run `lll invite list` to see outstanding invitations with their IDs, creators,
+team keys, access modes and expiry times. Cancel a link using its ID:
+
+```sh
+lll invite cancel ID
+```
+
+A workspace Admin can also open **Permissions**, find the invitation under
+**Outstanding invites**, and select **Cancel invite**. A cancelled invitation
+returns an error when someone tries to redeem it. Redeemed invitations and
+expired invitations do not appear in the list.

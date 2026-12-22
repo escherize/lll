@@ -592,6 +592,16 @@ and preserves that JSON on stdout; stderr carries the error. A failed request
 may have committed, so creation retries are not idempotent. See
 [Inviting people and agents](inviting.md).
 
+## Outstanding invitations
+
+`invite list --json` returns an array of objects with `id`, `creator` (display
+name), `teams` (team keys), `mode` (`ro` or `rw`) and `expires` (UTC timestamp).
+The list contains no link or code. `invite cancel ID` cancels an outstanding
+invitation. `invite cancel ID --json` returns `{"id":"ID","cancelled":true}`
+when cancellation succeeds, including a repeated cancellation. The server must
+advertise `invites.manage` or confirm support
+through its support route. See [Inviting people and agents](inviting.md).
+
 ## Project cascade
 
 `project delete NAME --cascade --dry-run --json` returns `project` (id),

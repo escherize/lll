@@ -172,6 +172,7 @@ The available surfaces serve different tasks:
 | Add a basic member account | **Members** settings; this is an account form |
 | Set passwords or mint credentials with operator authority | **Access** settings; each privileged action requires operator credentials |
 | Create single-use invitation links | `lll invite create`; link creation is currently a CLI workflow |
+| List and cancel outstanding invites | **Outstanding invites** on Permissions, or `lll invite list` and `lll invite cancel ID` |
 
 Invitation links can grant Viewer or Editor access to named teams. A new
 visitor joins as a person; an existing independent person adds the invited
@@ -180,14 +181,15 @@ login guidance and, for eligible people, a command to create their own bot.
 See [inviting people and their agents](inviting.md) for the steps and how to
 handle a partially completed group of invites.
 
-Creating invitations requires a workspace Admin, an infrastructure operator,
+Creating, listing and cancelling invitations requires a workspace Admin, an infrastructure operator,
 or an independent person with a retained legacy all-team read-write grant.
 Editor access to a team alone does not authorize invitations. There is no
 separate team inviter permission in 1.8.
 
 A scoped invitation permission and a quick invitation form in the board are
 proposed improvements. They are not available in this release; the current
-invitation workflow uses the CLI and the authority described above.
+link creation workflow uses the CLI and the authority described above. An Admin
+can list and cancel outstanding links on Permissions.
 
 ## Credentials and enforcement
 
