@@ -1,5 +1,6 @@
 import "go:encoding/json"
 import "go:strings"
+import "go:time"
 import "models"
 import "records"
 
@@ -200,4 +201,24 @@ fn board_byline_shows_recorded_agent_on_comments_and_cards() {
   let assert Ok(html) = render("card", card)
   assert html.contains("Claimed: alice · via worker-1")
   assert comment_vm(decoded_comment("{\"expand\":{\"author\":{\"name\":\"alice\"}}}")).author == "alice"
+}
+
+#[test]
+fn board_card_shows_claim_age_with_and_without_agent_label() {
+  let six_hours_ago = time.Now().UTC().Add(-6 * time.Hour).Format("2006-01-02 15:04:05.000Z")
+  let mut labelled = models.Claim { issue: "i1", agent: "w3", created: six_hours_ago, .. }
+  labelled.expand.member.name = "bot-lll-14"
+  let card_labelled = board_card(models.Issue { id: "i1", state_wire: "todo", .. }, [labelled])
+  assert card_labelled.claim_age == "6h ago"
+  let assert Ok(html_labelled) = render("card", card_labelled)
+  assert html_labelled.contains("title=\"Claimed by bot-lll-14 via w3 · 6h ago\"")
+  assert html_labelled.contains("Claimed: bot-lll-14 · via w3 · <span class=\"card-claim-age\">6h ago</span>")
+
+  let mut unlabelled = models.Claim { issue: "i2", created: six_hours_ago, .. }
+  unlabelled.expand.member.name = "bot-lll-14"
+  let card_unlabelled = board_card(models.Issue { id: "i2", state_wire: "todo", .. }, [unlabelled])
+  assert card_unlabelled.claim_age == "6h ago"
+  let assert Ok(html_unlabelled) = render("card", card_unlabelled)
+  assert html_unlabelled.contains("title=\"Claimed by bot-lll-14 · 6h ago\"")
+  assert html_unlabelled.contains("<span class=\"card-claim-holder\">Claimed: bot-lll-14</span><span class=\"card-claim-age\"> · 6h ago</span>")
 }
