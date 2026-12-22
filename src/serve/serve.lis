@@ -150,6 +150,7 @@ pub fn run_server(
   )?
   let _ = render("doc-page", PageVM { rail: shell, page: DocVM { .. } })?
   let _ = render("docs-page", PageVM { rail: shell, page: DocsVM { .. } })?
+  let _ = render("attention-page", PageVM { rail: shell, page: AttentionVM { .. } })?
 
   // One PB subscription for everything. Issues are UNSCOPED (TASK-198): the
   // server hosts every team, and the bridge routes each event to the clients
@@ -369,6 +370,14 @@ fn board_mux(
     }),
   )
   mux.HandleFunc(
+    "GET /t/{team}/attention",
+    gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| {
+      if let Some(t) = routed_team(v, w, r, board_member.name) {
+        attention_page(v.reads, w, r, t, board_member, v.viewer)
+      }
+    }),
+  )
+  mux.HandleFunc(
     "GET /t/{team}/projects",
     gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| {
       if let Some(t) = routed_team(v, w, r, board_member.name) {
@@ -433,6 +442,12 @@ fn board_mux(
     "GET /issues",
     gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, _v: Viewing| {
       redirect_with_query(w, r, f"/t/{boot_key}/issues")
+    }),
+  )
+  mux.HandleFunc(
+    "GET /attention",
+    gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, _v: Viewing| {
+      redirect_with_query(w, r, f"/t/{boot_key}/attention")
     }),
   )
   mux.HandleFunc(
@@ -524,7 +539,7 @@ fn board_mux(
   mux.HandleFunc(
     "GET /events",
     gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| {
-      events_stream(ctx, w, r, hub, boot_key, v)
+      events_stream(ctx, w, r, hub, boot_key, board_member.id, v)
     }),
   )
   mux.HandleFunc(

@@ -24,6 +24,7 @@
 <nav id="rail" class="rail" aria-label="Workspace">
 <div class="workspace"><span class="mark">L</span> lll</div>
 {{if or .TeamKey .Teams}}<a data-g="b" href="{{.BoardBase}}"{{if eq .Active "board"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-board"/></svg> Board</a>
+<a data-g="a" href="{{.BoardBase}}attention"{{if eq .Active "attention"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-attention"/></svg> Attention</a>
 <a data-g="i" href="{{.BoardBase}}issues"{{if eq .Active "issues"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-issues"/></svg> All issues</a>
 {{if .Me}}<a data-g="m" href="{{.BoardBase}}?assignee={{.Me}}" title="Issues assigned to {{.Me}}"{{if eq .Active "mine"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-me"/></svg> My issues</a>
 {{end}}<a data-g="p" href="{{.BoardBase}}projects"{{if eq .Active "projects"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-project"/></svg> Projects</a>
@@ -113,6 +114,7 @@
 <div id="cmdk-goto" class="cmdk-group">
 <h3>Go to</h3>
 <a data-cmdk-item href="{{.BoardBase}}"><span class="cmdk-kind">board</span>{{if .TeamKey}}{{.TeamKey}} board{{else}}Board{{end}}</a>
+<a data-cmdk-item href="{{.BoardBase}}attention"><span class="cmdk-kind">page</span>Attention</a>
 <a data-cmdk-item href="{{.BoardBase}}issues"><span class="cmdk-kind">list</span>All issues</a>
 {{if .Me}}<a data-cmdk-item href="{{.BoardBase}}?assignee={{.Me}}"><span class="cmdk-kind">list</span>My issues</a>
 {{end}}<a data-cmdk-item href="{{.BoardBase}}projects"><span class="cmdk-kind">list</span>Projects</a>

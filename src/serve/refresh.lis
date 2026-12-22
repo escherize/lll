@@ -11,6 +11,9 @@ struct BoardRefresh { team_key: string, team_id: Option<models.TeamId>, order: s
 /// An issue page, for one client or all (0): #issue-detail and comments.
 struct IssueRefresh { key: string, client_id: int }
 
+/// A team's #attention-content view, for one client or all (0).
+struct AttentionRefresh { team_key: string, team_id: Option<models.TeamId>, client_id: int }
+
 /// A claim or a comment names its issue by id: read the issue, then refresh
 /// its page, and its board too when `board`.
 struct ResolveRefresh { issue_id: models.IssueId, board: bool }
@@ -23,6 +26,7 @@ struct ResolveRefresh { issue_id: models.IssueId, board: bool }
 /// other asked for meanwhile.
 enum Refresh {
   Board(BoardRefresh),
+  Attention(AttentionRefresh),
   Issue(IssueRefresh),
   Resolve(ResolveRefresh),
   Favorites,
@@ -32,6 +36,7 @@ enum Refresh {
 fn refresh_key(job: Refresh) -> string {
   match job {
     Refresh.Board(b) => f"board:{records.normalize_team_key(b.team_key)}",
+    Refresh.Attention(a) => f"attention:{records.normalize_team_key(a.team_key)}",
     Refresh.Issue(i) => f"issue:{i.key}",
     Refresh.Resolve(r) => f"resolve:{r.issue_id}",
     Refresh.Favorites => "favorites",
@@ -51,6 +56,14 @@ fn merge_refresh(prev: Refresh, next: Refresh) -> Refresh {
         let order = if a.order == b.order { a.order } else { "" }
         let client_id = if a.client_id == b.client_id { a.client_id } else { 0 }
         Refresh.Board(BoardRefresh { team_key: named.team_key, team_id: named.team_id, order, client_id })
+      },
+      other => other,
+    },
+    Refresh.Attention(a) => match next {
+      Refresh.Attention(b) => {
+        let named = if a.team_id.is_some() { a } else { b }
+        let client_id = if a.client_id == b.client_id { a.client_id } else { 0 }
+        Refresh.Attention(AttentionRefresh { team_key: named.team_key, team_id: named.team_id, client_id })
       },
       other => other,
     },

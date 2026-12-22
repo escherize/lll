@@ -630,7 +630,7 @@ pub fn scoped_route(method: string, path: string, writes: bool) -> ScopedVerdict
   }
   let Some(routed) = strings.CutPrefix(path, "/t/") else { return closed }
   let (_, rest, slash) = strings.Cut(routed, "/")
-  if !slash || rest == "" || rest == "issues" || rest == "projects" || rest == "docs" || rest == "search" ||
+  if !slash || rest == "" || rest == "attention" || rest == "issues" || rest == "projects" || rest == "docs" || rest == "search" ||
      is_issue_number(rest) {
     return ScopedVerdict.Open
   }

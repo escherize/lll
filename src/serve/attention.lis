@@ -1,0 +1,260 @@
+import "claims"
+import "display"
+import "models"
+import "pb"
+import "query"
+import "records"
+
+import "go:net/http"
+import "go:net/url"
+import "go:strings"
+import "go:time"
+
+// Attention view (LLL-898): waiting on me (LLL-895/896), mine (open issues
+// assigned to or claimed by me, excluding waiting), bots at work (LLL-897),
+// inline ask answers (T32), and active/stalled claim counts (T35).
+// Idea and reference implementation from visua-lll by dpsutton.
+
+const STALLED_AFTER: time.Duration = 2 * time.Hour
+
+pub struct AttentionItemVM {
+  pub id: string,
+  pub key: string,
+  pub href: string,
+  pub title: string,
+  pub emoji: string,
+  pub state: string,
+  pub state_label: string,
+  pub prio: string,
+  pub prio_label: string,
+  pub claim_holder: string,
+  pub claim_agent: string,
+  pub claim_stalled: bool,
+  pub activity_time: AgeVM,
+  pub reason: string,
+  pub read_only: bool,
+  pub asks: Slice<AskVM>,
+}
+
+pub struct BotWorkVM {
+  pub claim_id: string,
+  pub bot_name: string,
+  pub avatar: AvatarVM,
+  pub owner_name: string,
+  pub is_mine: bool,
+  pub agent: string,
+  pub issue_key: string,
+  pub issue_href: string,
+  pub issue_title: string,
+  pub issue_emoji: string,
+  pub issue_state: string,
+  pub issue_state_label: string,
+  pub claim_age: AgeVM,
+  pub stalled: bool,
+}
+
+pub struct AttentionVM {
+  pub team_key: string,
+  pub team_archived: bool,
+  pub read_only: bool,
+  pub has_identity: bool,
+  pub waiting: Slice<AttentionItemVM>,
+  pub mine: Slice<AttentionItemVM>,
+  pub bots: Slice<BotWorkVM>,
+  pub active_claims: int,
+  pub stalled_claims: int,
+  pub open_asks: int,
+}
+
+fn parse_pb_time(ts: string) -> Option<time.Time> {
+  if ts == "" { return None }
+  time.Parse("2006-01-02 15:04:05.999Z", ts).or_else(|_| time.Parse(time.RFC3339Nano, ts)).ok()
+}
+
+/// True when a claim has had no renewal or issue activity for >= 2h.
+fn claim_is_stalled(claim: models.Claim, issue: models.Issue, now: time.Time) -> bool {
+  let mut latest: Option<time.Time> = None
+  for raw in [claim.updated, claim.created, issue.last_activity] {
+    if let Some(t) = parse_pb_time(raw) {
+      if latest.map_or(true, |prev| t.After(prev)) { latest = Some(t) }
+    }
+  }
+  latest.map_or(false, |t| now.Sub(t) >= STALLED_AFTER)
+}
+
+fn activity_stamp(issue: models.Issue) -> string {
+  if issue.last_activity != "" { issue.last_activity } else { issue.updated }
+}
+
+fn sort_by_recent(issues: Slice<models.Issue>) -> Slice<models.Issue> {
+  let mut out = issues.clone()
+  for i in 1..out.length() {
+    let mut j = i
+    while j > 0 {
+      let (sa, sb) = (activity_stamp(out[j]), activity_stamp(out[j - 1]))
+      let before = if sa != sb { sa > sb } else { out[j].number < out[j - 1].number }
+      if !before { break }
+      let tmp = out[j - 1]; out[j - 1] = out[j]; out[j] = tmp; j -= 1
+    }
+  }
+  out
+}
+
+fn waiting_reason(me: models.MemberId, issue: models.Issue) -> string {
+  let has_ask = issue.open_asks().any(|a| a.for_member == me)
+  let in_review = issue.state() == Some(models.IssueState.InReview)
+  if has_ask && in_review { "Open ask · In review" } else if has_ask { "Open ask" } else if in_review { "In review" } else { "" }
+}
+
+fn attention_item_vm(team_key: string, issue: models.Issue, held: Option<models.Claim>, reason: string, read_only: bool, now: time.Time) -> AttentionItemVM {
+  let key = f"{team_key}-{issue.number}"
+  let state = display.state_name(issue.state())
+  let prio = display.priority_name(issue.priority())
+  let (claim_holder, claim_agent, claim_stalled) = match held {
+    Some(c) => (if c.expand.member.name != "" { c.expand.member.name } else { "unknown member" }, c.agent, claim_is_stalled(c, issue, now)),
+    None => ("", "", false),
+  }
+  AttentionItemVM {
+    id: issue.id.string(), key, href: f"/t/{team_key}/issue/{key}", title: issue.title, emoji: issue.emoji,
+    state, state_label: state_label(state), prio, prio_label: prio_label(prio),
+    claim_holder, claim_agent, claim_stalled, activity_time: age_vm(activity_stamp(issue)),
+    reason, read_only, asks: issue.open_asks().map(ask_vm),
+  }
+}
+
+fn sort_bots(bots: Slice<BotWorkVM>) -> Slice<BotWorkVM> {
+  let mut out = bots.clone()
+  for i in 1..out.length() {
+    let mut j = i
+    while j > 0 {
+      let (a, b) = (out[j], out[j - 1])
+      let before = if a.is_mine != b.is_mine { a.is_mine }
+        else if a.stalled != b.stalled { a.stalled }
+        else if a.claim_age.iso != b.claim_age.iso { a.claim_age.iso > b.claim_age.iso }
+        else { a.issue_key < b.issue_key }
+      if !before { break }
+      let tmp = out[j - 1]; out[j - 1] = out[j]; out[j] = tmp; j -= 1
+    }
+  }
+  out
+}
+
+/// Pure derivation of the Attention view from fetched issues, claims and roster.
+fn build_attention_vm(
+  team: models.Team,
+  me: Option<models.MemberId>,
+  issues: Slice<models.Issue>,
+  claimed: Slice<models.Claim>,
+  roster: Roster,
+  read_only: bool,
+  now: time.Time,
+) -> AttentionVM {
+  let waiting_issues: Slice<models.Issue> = match me {
+    Some(id) => records.waiting_on_me(id, issues, claimed, roster.members),
+    None => [],
+  }
+  let waiting_ids = waiting_issues.map(|i| i.id)
+  let mine_issues: Slice<models.Issue> = match me {
+    Some(id) => sort_by_recent(issues.filter(|i| {
+      let open = !i.state().map_or(false, |s| s.is_terminal())
+      open && !waiting_ids.contains(i.id) && (i.assignee == id || claimed.any(|c| c.issue == i.id && c.member == id))
+    })),
+    None => [],
+  }
+  let waiting = waiting_issues.map(|i| attention_item_vm(team.key, i, claimed.find(|c| c.issue == i.id), me.map_or("", |id| waiting_reason(id, i)), read_only, now))
+  let mine = mine_issues.map(|i| attention_item_vm(team.key, i, claimed.find(|c| c.issue == i.id), "", read_only, now))
+
+  let mut bots: Slice<BotWorkVM> = []
+  let mut active_claims = 0
+  let mut stalled_claims = 0
+  for c in claimed {
+    let Some(issue) = issues.find(|i| i.id == c.issue) else { continue };
+    active_claims += 1
+    let stalled = claim_is_stalled(c, issue, now)
+    if stalled { stalled_claims += 1 }
+    let member = roster.members.find(|m| m.id == c.member).unwrap_or(c.expand.member)
+    if !member.is_bot() { continue }
+    let owner_name = if member.owner != "" && roster.sees(member.owner) {
+      roster.members.find(|m| m.id == member.owner).map_or("", |o| o.name)
+    } else { "" }
+    let issue_key = f"{team.key}-{issue.number}"
+    let state = display.state_name(issue.state())
+    bots = bots.append(BotWorkVM {
+      claim_id: c.id.string(), bot_name: member.name, avatar: avatar_vm(member), owner_name,
+      is_mine: me.map_or(false, |id| member.owner == id), agent: c.agent,
+      issue_key, issue_href: f"/t/{team.key}/issue/{issue_key}", issue_title: issue.title,
+      issue_emoji: issue.emoji, issue_state: state, issue_state_label: state_label(state),
+      claim_age: age_vm(c.created), stalled,
+    })
+  }
+  let mut open_asks = 0
+  for issue in issues { open_asks += issue.open_asks().length() }
+  AttentionVM {
+    team_key: team.key, team_archived: team.archived, read_only, has_identity: me.is_some(),
+    waiting, mine, bots: sort_bots(bots), active_claims, stalled_claims, open_asks,
+  }
+}
+
+fn fetch_attention_issues(ctx: pb.Client, team_id: models.TeamId) -> Result<Slice<models.Issue>, pb.CliError> {
+  let filter = url.QueryEscape(query.filter(query.IssueFilter.over(query.TeamScope.Only(team_id))))
+  let expand = url.QueryEscape(f"team,assignee,labels,project,{records.asks_expand()}")
+  records.fetch_all_issues(ctx, f"&sort=sort,created,id&expand={expand}&filter={filter}")
+}
+
+fn fetch_attention_vm(ctx: pb.Client, team: models.Team, me: Option<models.MemberId>, scoped: bool, read_only: bool) -> Result<AttentionVM, pb.CliError> {
+  let held = Channel.buffered<Result<Slice<models.Claim>, pb.CliError>>(1)
+  task { let _ = held.send(claims.for_team(ctx, query.TeamScope.Only(team.id))) }
+  let roster_ch = Channel.buffered<Result<Roster, pb.CliError>>(1)
+  task { let _ = roster_ch.send(read_roster(ctx)) }
+  let fetched = fetch_attention_issues(ctx, team.id)
+  let roster = roster_ch.receive().unwrap_or_else(|| Err(pb.failed("reading the roster stopped")))?
+  let issues = issues_for(scoped, fetched?).map(|i| roster.issue(i))
+  let claimed = held.receive().unwrap_or_else(|| Err(pb.failed("reading the claims stopped")))?.map(|c| roster.claim(c))
+  Ok(build_attention_vm(team, me, issues, claimed, roster, read_only, time.Now()))
+}
+
+fn attention_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team: models.Team, board_member: records.Actor, viewer: Viewer) {
+  let me_id = match viewer {
+    Viewer.Full => if board_member.id.is_empty() { None } else { Some(board_member.id) },
+    Viewer.Scoped(s) => s.member.map(|m| m.id),
+  }
+  let read_only = team.archived || !viewer_writes_team(viewer, team.id)
+  let raw_mode = wants_raw(w, r)
+  let vm = match fetch_attention_vm(ctx, team, me_id, viewer_is_scoped(viewer), read_only) {
+    Ok(v) => v,
+    Err(e) => { page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "attention", board_member.name, team)); return },
+  }
+  if raw_mode { write_raw(w, attention_raw(vm)); return }
+  let rail = with_agent_text(rail_for(ctx, viewer, "attention", board_member.name, team), r, team.key, "")
+  render_page(w, r, "attention-page", PageVM { rail, page: vm })
+}
+
+/// GET /t/KEY/attention?raw - markdown projection of the Attention view.
+fn attention_raw(vm: AttentionVM) -> string {
+  let stalled = if vm.stalled_claims > 0 { f" ({vm.stalled_claims} stalled)" } else { "" }
+  let mut lines: Slice<string> = [
+    f"# Attention · {vm.team_key}",
+    f"Waiting: {vm.waiting.length()} · Mine: {vm.mine.length()} · Bots at work: {vm.bots.length()} · Active claims: {vm.active_claims}{stalled} · Open asks: {vm.open_asks}",
+    f"\n## Waiting on me ({vm.waiting.length()})",
+  ]
+  for item in vm.waiting {
+    let why = if item.reason != "" { f" [{item.reason}]" } else { "" }
+    lines = lines.append(f"- [{item.key}]({item.href}) | {cell(item.title)} | {item.state}{why}")
+    for ask in item.asks { lines = lines.append(f"  - Ask ({ask.id}) by {line_text(ask.asker)}: {line_text(ask.question)}") }
+  }
+  lines = lines.append(f"\n## Mine ({vm.mine.length()})")
+  for item in vm.mine {
+    let stale = if item.claim_stalled { " [stalled]" } else { "" }
+    lines = lines.append(f"- [{item.key}]({item.href}) | {cell(item.title)} | {item.state}{stale}")
+    for ask in item.asks { lines = lines.append(f"  - Ask ({ask.id}) by {line_text(ask.asker)}: {line_text(ask.question)}") }
+  }
+  lines = lines.append(f"\n## Bots at work ({vm.bots.length()})")
+  for b in vm.bots {
+    let via = if b.owner_name != "" { f" via {line_text(b.owner_name)}" } else { "" }
+    let agent = if b.agent != "" { f" ({line_text(b.agent)})" } else { "" }
+    let mine = if b.is_mine { " [yours]" } else { "" }
+    let stale = if b.stalled { " [stalled]" } else { "" }
+    lines = lines.append(f"- {line_text(b.bot_name)}{agent}{via}{mine}{stale} → [{b.issue_key}]({b.issue_href}) | {cell(b.issue_title)} | {b.issue_state}")
+  }
+  strings.Join(lines, "\n")
+}
