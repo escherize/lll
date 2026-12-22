@@ -1,0 +1,128 @@
+import "go:os"
+import "go:path/filepath"
+import "go:regexp"
+import "go:strings"
+
+/// A saved bot identity, read from `bots/bot-NAME.env` under the config root
+/// by `lll --bot NAME` (LLL-1002). It stands in for sourcing that file: an
+/// agent that had to run `set -a; . bot-NAME.env; set +a; lll ...` issued a
+/// compound shell command on every call, which a prefix permission rule such
+/// as `Bash(lll:*)` never matches. The file keeps the `export KEY=VALUE`
+/// lines `lll bot create --env` prints, so one file serves both ways.
+pub struct BotFile {
+  /// The member name, with its `bot-` prefix.
+  pub name: string,
+  pub path: string,
+  /// LLL_URL, LLL_TEAM and LLL_TOKEN from the file; "" for a key it lacks.
+  pub url: string,
+  pub team: string,
+  pub token: string,
+}
+
+/// Pure. The path `lll --bot NAME` reads: `bots/bot-NAME.env` beside the
+/// machine config. NAME may carry its `bot-` prefix or not.
+pub fn bot_path(env: Env, name: string) -> Result<string, string> {
+  let member = bot_member(name)?
+  Ok(filepath.Join(config_root(env)?, "lll", "bots", f"{member}.env"))
+}
+
+/// Pure. `lll-hq` and `bot-lll-hq` both name the member `bot-lll-hq`. A name
+/// is one path segment of letters, digits, dots, dashes and underscores, so
+/// it cannot reach outside the bots directory.
+pub fn bot_member(name: string) -> Result<string, string> {
+  let bare = strings.TrimPrefix(strings.TrimSpace(name), "bot-")
+  if !regexp.MustCompile("^[A-Za-z0-9_-][A-Za-z0-9._-]*$").MatchString(bare) {
+    return Err(f"--bot takes a bot name such as lll-hq or bot-lll-hq, not '{name}'")
+  }
+  Ok(f"bot-{bare}")
+}
+
+/// The bot file for `name`, checked and parsed. It is refused unless only
+/// its owner can read it (mode 600 or narrower), because it holds a token.
+/// No message names the token's value.
+pub fn load_bot(env: Env, name: string) -> Result<BotFile, string> {
+  let member = bot_member(name)?
+  let path = bot_path(env, name)?
+  let info = match os.Stat(path) {
+    Ok(info) => info,
+    Err(_) => return Err(
+      f"no bot file for {member} at {path}
+create it: lll bot create {member} --team KEY --env > {path} && chmod 600 {path}
+or, for an existing bot, its owner runs: lll bot rotate {member} --env > {path}",
+    ),
+  }
+  if info.IsDir() { return Err(f"{path} is a directory; --bot reads a file of export lines") }
+  let perm = info.Mode().Perm() as int
+  if perm % 64 != 0 {
+    return Err(f"{path} holds a token but other users can read it (mode {mode_octal(perm)}); run: chmod 600 {path}")
+  }
+  let data = match os.ReadFile(path) {
+    Ok(data) => data,
+    Err(e) => return Err(f"reading {path}: {e}"),
+  }
+  let bot = parse_bot_file(data as string, member, path)?
+  if bot.token == "" {
+    return Err(f"{path} sets no LLL_TOKEN; its owner runs: lll bot rotate {member} --env > {path}")
+  }
+  Ok(bot)
+}
+
+/// Pure. The LLL_URL, LLL_TEAM and LLL_TOKEN lines of a bot file. A line may
+/// start with `export`; a value may be single- or double-quoted, as
+/// `tokens.shell_word` writes it. Blank lines and `#` comments are skipped,
+/// and so are other variables, which `lll --bot` does not apply. Anything
+/// else is refused, naming the line number but not the line, which may hold
+/// the token.
+pub fn parse_bot_file(text: string, member: string, path: string) -> Result<BotFile, string> {
+  let mut bot = BotFile { name: member, path, .. }
+  let mut n = 0
+  for raw in text.split("\n") {
+    n += 1
+    let line = strings.TrimSpace(raw)
+    if line == "" || line.starts_with("#") { continue }
+    let assignment = strings.TrimSpace(strings.TrimPrefix(line, "export "))
+    let parts = strings.SplitN(assignment, "=", 2)
+    if parts.length() != 2 {
+      return Err(f"{path} line {n} is not a KEY=VALUE line; --bot reads the export lines 'lll bot create --env' prints")
+    }
+    let Some(value) = unquote(parts[1]) else {
+      return Err(f"{path} line {n} has a value lll cannot read; quote it as 'lll bot create --env' does")
+    }
+    match strings.TrimSpace(parts[0]) {
+      "LLL_URL" => bot.url = value,
+      "LLL_TEAM" => bot.team = value,
+      "LLL_TOKEN" => bot.token = value,
+      _ => (),
+    }
+  }
+  Ok(bot)
+}
+
+/// Pure. A shell word as `tokens.shell_word` writes one: bare, or in single
+/// quotes with `'\''` for a quote; double quotes are accepted without
+/// escapes. None for anything else.
+fn unquote(word: string) -> Option<string> {
+  let w = strings.TrimSpace(word)
+  if w.length() >= 2 && w.starts_with("\"") && strings.HasSuffix(w, "\"") {
+    let inner = strings.TrimSuffix(strings.TrimPrefix(w, "\""), "\"")
+    if strings.ContainsAny(inner, "\"\\$`") { return None }
+    return Some(inner)
+  }
+  if w.starts_with("'") {
+    let joined = strings.ReplaceAll(w, "'\\''", "")
+    if joined.length() < 2 || !strings.HasSuffix(joined, "'") || strings.Count(joined, "'") != 2 { return None }
+    return Some(strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(w, "'"), "'"), "'\\''", "'"))
+  }
+  if strings.ContainsAny(w, " \t'\"\\$`;&|<>()") { return None }
+  Some(w)
+}
+
+/// Pure. A permission as `ls` and chmod spell it: 644, 600.
+fn mode_octal(perm: int) -> string {
+  f"{perm / 64}{perm / 8 % 8}{perm % 8}"
+}
+
+/// Pure. The member a bot file at `path` belongs to: its name without `.env`.
+pub fn bot_file_member(path: string) -> string {
+  strings.TrimSuffix(filepath.Base(path), ".env")
+}

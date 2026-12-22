@@ -53,6 +53,63 @@ document.addEventListener('submit', async (event) => {
   }
 });
 
+// LLL-1005: say when the page has stopped receiving live updates. <body> owns
+// the stream; the datastar-fetch listener below (LLL-1007) hands its events
+// to streamEvent and keeps every other element's for itself.
+let streamEvent = () => {};
+const streamStatus = document.getElementById('stream-status');
+if (streamStatus) {
+  const [message, reload] = streamStatus.children;
+  let stream = 'live'; // or 'retrying', or 'stopped', which only a reload ends
+  let grace = 0;
+  const say = (text) => {
+    streamStatus.hidden = !text;
+    reload.hidden = stream !== 'stopped';
+    if (message.textContent !== text) message.textContent = text;
+  };
+  const paused = () => say('Live updates paused. Reconnecting.');
+  // Most reconnects take about a second; only a longer one is worth saying.
+  const pausedSoon = () => {
+    clearTimeout(grace);
+    grace = setTimeout(() => { if (!document.hidden) paused(); }, 3000);
+  };
+  reload.addEventListener('click', () => location.reload());
+  streamEvent = (type) => {
+    if (stream === 'stopped') return;
+    if (type === 'datastar-patch-elements') {
+      stream = 'live';
+      clearTimeout(grace);
+      say('');
+    } else if (type === 'retrying' && stream === 'live') {
+      stream = 'retrying';
+      pausedSoon();
+    } else if (type === 'retries-failed' || type === 'finished') {
+      // Datastar closes a hidden tab's stream without 'finished', so this is
+      // always the end.
+      stream = 'stopped';
+      clearTimeout(grace);
+      say('Live updates stopped.');
+    }
+  };
+  // Showing a tab reopens its stream at once. Start the wait again, so coming
+  // back to a page that recovers does not flash the strip.
+  document.addEventListener('visibilitychange', () => {
+    if (stream === 'stopped') return;
+    clearTimeout(grace);
+    if (document.hidden) say('');
+    else if (stream === 'retrying') pausedSoon();
+  });
+  // A board on this machine still answers with no network, so ask it first.
+  window.addEventListener('offline', () => {
+    fetch('/static/navigation.js', {method: 'HEAD', cache: 'no-store'}).catch(() => {
+      if (stream !== 'stopped' && !document.hidden) paused();
+    });
+  });
+  window.addEventListener('online', () => {
+    if (stream === 'live') say('');
+  });
+}
+
 // LLL-447: the ⌘K palette's keyboard half. The markup is rendered with every
 // rail (shell.html) and the search half arrives from the server; what is left
 // is opening, filtering the static Go-to rows, and moving a selection. Plain
@@ -287,12 +344,19 @@ document.addEventListener('click', async event => {
   state.restore = setTimeout(() => { button.textContent = state.label; }, 1600);
 });
 
-// LLL-1022: mark in-flight Datastar write buttons as aria-busy without
-// disabling them, so keyboard focus stays on the button and duplicate clicks
-// send nothing while the request runs.
+// LLL-1007 / LLL-1022: one datastar-fetch listener for the live stream
+// (body -> streamEvent), stalled-write notices, and in-flight write buttons.
+// Datastar sends a dropped request again for about three minutes before it
+// gives up, so the first notice comes after 3 seconds of trying. Write buttons
+// get aria-busy="true" without disabled so keyboard focus stays put and
+// duplicate clicks send nothing while the request runs. Live morphs strip
+// browser-only attributes from forms inside #issue-detail (Answer, Claim,
+// Release), so active writes are tracked in memory and aria-busy is re-applied
+// whenever a morph clears it.
+const stillTrying = 'The change has not reached the server yet. Still trying.';
+const stalledWrites = new Map(); // element that sent the write -> its timer
 const busySubmitters = new WeakMap();
-const busyCounts = new WeakMap();
-const activeBusyTargets = new WeakMap();
+const activeWrites = new Map(); // element that sent the write -> [{button, formId}]
 const busyButtonFor = (el) => {
   if (!(el instanceof Element)) return null;
   if (el.matches('button, input[type="submit"]')) return el;
@@ -303,10 +367,55 @@ const busyButtonFor = (el) => {
   }
   return null;
 };
+const currentBusyButton = (entry) => {
+  if (entry.button.isConnected) return entry.button;
+  if (!entry.formId) return null;
+  const form = document.getElementById(entry.formId);
+  const fresh = form ? busyButtonFor(form) : null;
+  if (fresh) entry.button = fresh;
+  return fresh;
+};
+const hasActiveWrite = (button) => {
+  if (!button) return false;
+  const formId = button.form?.id || '';
+  for (const entries of activeWrites.values()) {
+    for (const entry of entries) {
+      if (entry.button === button) return true;
+      if (formId && entry.formId === formId && busyButtonFor(button.form) === button) return true;
+    }
+  }
+  return false;
+};
+const isWriteBusy = (button) => !!button && (button.getAttribute('aria-busy') === 'true' || hasActiveWrite(button));
+const syncBusyAttributes = () => {
+  for (const entries of activeWrites.values()) {
+    for (const entry of entries) {
+      const button = currentBusyButton(entry);
+      if (button && button.getAttribute('aria-busy') !== 'true') {
+        button.setAttribute('aria-busy', 'true');
+      }
+    }
+  }
+};
+const busyObserver = typeof MutationObserver === 'function'
+  ? new MutationObserver(syncBusyAttributes)
+  : null;
+const updateBusyObserver = () => {
+  if (!busyObserver) return;
+  busyObserver.disconnect();
+  if (activeWrites.size > 0 && document.body) {
+    busyObserver.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['aria-busy'],
+    });
+  }
+};
 document.addEventListener('click', (event) => {
   const target = event.target instanceof Element ? event.target : event.target?.parentElement;
-  const button = target?.closest?.('button[aria-busy="true"], input[type="submit"][aria-busy="true"]');
-  if (!button) return;
+  const button = target?.closest?.('button, input[type="submit"]');
+  if (!isWriteBusy(button)) return;
   event.preventDefault();
   event.stopImmediatePropagation();
 }, true);
@@ -314,41 +423,57 @@ document.addEventListener('submit', (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
   const submitter = event.submitter || form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
-  if (submitter?.getAttribute('aria-busy') === 'true') {
+  if (isWriteBusy(submitter)) {
     event.preventDefault();
     event.stopImmediatePropagation();
     return;
   }
   if (submitter) busySubmitters.set(form, submitter);
 }, true);
-document.addEventListener('datastar-fetch', (event) => {
-  const detail = event.detail;
-  if (!detail) return;
-  const {type, el} = detail;
+document.addEventListener('datastar-fetch', ({detail: {type, el}}) => {
+  if (el === document.body) {
+    streamEvent(type);
+    if (type === 'datastar-patch-elements' && activeWrites.size > 0) {
+      syncBusyAttributes();
+    }
+    return;
+  }
   if (type === 'started') {
     const button = busyButtonFor(el);
-    if (!button) return;
-    const form = button.form || (el instanceof HTMLFormElement ? el : null);
-    if (form && !form.noValidate && !form.checkValidity()) return;
-    const targets = activeBusyTargets.get(el) || [];
-    targets.push(button);
-    activeBusyTargets.set(el, targets);
-    busyCounts.set(button, (busyCounts.get(button) || 0) + 1);
-    button.setAttribute('aria-busy', 'true');
-  } else if (type === 'retrying') {
-    const targets = activeBusyTargets.get(el);
-    const button = targets?.[targets.length - 1] || busyButtonFor(el);
-    if (button) button.removeAttribute('aria-busy');
-  } else if (type === 'finished') {
-    const targets = activeBusyTargets.get(el);
-    const button = targets?.length ? targets.shift() : busyButtonFor(el);
-    if (!button) return;
-    const next = Math.max(0, (busyCounts.get(button) || 0) - 1);
-    if (next === 0) {
-      busyCounts.delete(button);
-      button.removeAttribute('aria-busy');
-    } else {
-      busyCounts.set(button, next);
+    if (button) {
+      const form = button.form || (el instanceof HTMLFormElement ? el : null);
+      if (!form || form.noValidate || form.checkValidity()) {
+        const entries = activeWrites.get(el) || [];
+        entries.push({button, formId: form?.id || ''});
+        activeWrites.set(el, entries);
+        button.setAttribute('aria-busy', 'true');
+        updateBusyObserver();
+      }
     }
+  }
+  // The create dialog shows its errors inside itself, above the page's shade.
+  const target = el.closest('form')?.elements.flash_target?.value || 'flash';
+  const say = (text) => {
+    const flash = document.getElementById(target);
+    if (!flash) return;
+    flash.textContent = text;
+    flash.hidden = !text;
+  };
+  if (type === 'retrying') {
+    if (!stalledWrites.has(el)) stalledWrites.set(el, setTimeout(say, 3000, stillTrying));
+  } else if (type === 'error' || type === 'retries-failed') {
+    say('The change did not reach the server. Try again.');
+  } else if (type === 'finished') {
+    const entries = activeWrites.get(el);
+    if (entries?.length) {
+      const entry = entries.shift();
+      if (!entries.length) activeWrites.delete(el);
+      updateBusyObserver();
+      const button = currentBusyButton(entry) || entry.button;
+      if (button && !hasActiveWrite(button)) button.removeAttribute('aria-busy');
+    }
+    clearTimeout(stalledWrites.get(el));
+    stalledWrites.delete(el);
+    if (!stalledWrites.size && document.getElementById(target)?.textContent === stillTrying) say('');
   }
 });

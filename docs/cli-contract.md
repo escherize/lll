@@ -134,7 +134,17 @@ its own code. Without `--claim`, several waiters can print the same key.
 With `--json`, stdout is exactly one JSON value (`lll watch --json`: one per
 line). `lll issue next --claim --json` and `lll issue start --json` print no
 normal progress notice: the JSON carries the claim and the branch. `lll bot create
---env` and `lll bot rotate --env` print the two export lines on stdout.
+--env` and `lll bot rotate --env` print the export lines on stdout: LLL_URL and
+LLL_TOKEN, and LLL_TEAM after them when `bot create` was given exactly one
+`--team`.
+
+`lll --bot NAME COMMAND ...` runs one command as the bot whose export lines are
+saved in `bots/bot-NAME.env` under the config root (`~/.config/lll` unless
+LLL_CONFIG_HOME or XDG_CONFIG_HOME says otherwise). It comes before the noun,
+after `--json-errors` if both are given. The file's values outrank the
+environment and config files; `--team` outranks the file. A missing file, or
+one that group or other users can read, is a usage error (exit 2) and nothing
+is sent. `lll config list` and `lll whoami` report the source as `bot:<path>`.
 
 A write is an agent write when it carries an agent label (`--agent` or
 `LLL_AGENT`) or has no terminal on stdin. On a person's token, lll decides

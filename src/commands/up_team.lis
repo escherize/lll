@@ -86,7 +86,7 @@ fn should_save_team(source: Option<config.Source>, throwaway: bool) -> bool {
   // A file already carries it; rewriting it every boot is churn.
   match source {
     Some(config.Source.RepoFile(_)) | Some(config.Source.HomeFile(_)) => false,
-    Some(config.Source.Flag(_)) | Some(config.Source.Env(_)) | Some(config.Source.Default) | None => true,
+    Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) | Some(config.Source.Env(_)) | Some(config.Source.Default) | None => true,
   }
 }
 

@@ -303,8 +303,9 @@ input:focus, textarea:focus, select:focus {
 }
 
 /* The archived-team banner (TASK-210): the flash strip's shape in a muted
-   gray — informational, not an error, and quieter than the cards below. */
-.archived-banner {
+   gray — informational, not an error, and quieter than the cards below. The
+   live-update strip (LLL-1005) is the same kind of notice. */
+.archived-banner, .stream-status {
   margin: 10px 16px 0;
   padding: 6px 10px;
   border-radius: var(--radius);
@@ -313,6 +314,8 @@ input:focus, textarea:focus, select:focus {
   color: var(--text-2);
   font-size: 12.5px;
 }
+.stream-status { display: flex; align-items: center; gap: 10px; }
+.stream-status[hidden], .stream-status [hidden] { display: none; }
 
 .avatar {
   width: 18px; height: 18px;
@@ -329,9 +332,10 @@ input:focus, textarea:focus, select:focus {
 .avatar.av-2 { background: #9d8fe0; }
 .avatar.av-3 { background: #82c99a; }
 .bot-glyph {
-  font-size: 10px;
+  display: inline-flex;
+  vertical-align: middle;
   margin-left: 1px;
-  line-height: 1;
+  color: var(--text-2);
   flex: none;
 }
 
@@ -458,6 +462,14 @@ input:focus, textarea:focus, select:focus {
 .child-state, .child-key { flex-shrink: 0; color: var(--text-2); }
 .child-key { font-size: 12px; font-variant-numeric: tabular-nums; }
 .child-title { min-width: 0; overflow-wrap: anywhere; }
+.issue-blockers { margin: 24px 0 8px; }
+.issue-blockers h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; font-size: 14px; margin-bottom: 8px; }
+.issue-blockers h2 span { color: var(--text-2); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.issue-blockers ul { list-style: none; margin: 0; padding: 0; }
+.issue-blockers li + li { border-top: 1px solid var(--border); }
+.issue-blockers a { display: flex; align-items: baseline; gap: 10px; padding: 10px 0; color: var(--text); text-decoration: none; }
+.issue-blockers a:hover .child-title { text-decoration: underline; text-underline-offset: 3px; }
+.blocker-hidden { padding: 10px 0; color: var(--text-2); font-size: 12.5px; }
 .issue-main h1 {
   margin: 4px 0 14px;
   font-size: 19px;

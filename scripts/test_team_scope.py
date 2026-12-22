@@ -558,8 +558,11 @@ with tempfile.TemporaryDirectory(prefix='lll-team-scope-') as directory:
         ro_bot_tok = next(l for l in out.stdout.splitlines() if l.startswith('export LLL_TOKEN='))[len('export LLL_TOKEN='):]
         assert call(api, '/api/collections/issues/records', {'team': alpha['id'], 'title': 'x', 'state': 'todo'}, ro_bot_tok)[0] in (400, 403), \
             'a --read-only bot wrote an issue'
+        # LLL-1003: one --team adds LLL_TEAM after the url and token lines.
         out = lll('bot', 'create', 'bot-boss-envscope', '--team', 'ALPHA', '--env', env=boss_env)
-        assert out.returncode == 0 and len(out.stdout.splitlines()) == 2 and out.stderr == '', out.stdout + out.stderr
+        env_lines = out.stdout.splitlines()
+        assert out.returncode == 0 and len(env_lines) == 3 and out.stderr == '', out.stdout + out.stderr
+        assert env_lines[2] == 'export LLL_TEAM=ALPHA', out.stdout
         assert record('bot-boss-envscope')['teams'] == [alpha['id']]
         out = lll('bot', 'create', 'bot-boss-json', '--team', 'ALPHA', '--json', env=boss_env)
         assert out.returncode == 0 and json.loads(out.stdout)['team'] == 'ALPHA', out.stdout + out.stderr

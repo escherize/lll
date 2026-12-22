@@ -258,6 +258,13 @@ fn agent_env_is_only_the_two_export_lines() {
 }
 
 #[test]
+fn a_single_team_bot_env_also_exports_its_team() {
+  let got = tokens.agent_env_for_team("http://h", "aaa.bbb.ccc", "TRIP")
+  assert got == "export LLL_URL=http://h\nexport LLL_TOKEN=aaa.bbb.ccc\nexport LLL_TEAM=TRIP\n"
+  assert tokens.agent_env_for_team("http://h", "t", "") == tokens.agent_env("http://h", "t")
+}
+
+#[test]
 fn shell_word_quotes_anything_a_shell_would_interpret() {
   assert tokens.shell_word("https://h.example:8090/x") == "https://h.example:8090/x"
   // A url from LLL_URL is pasted into the agent's shell: no command

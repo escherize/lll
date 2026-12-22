@@ -445,6 +445,21 @@ pub fn create_issue_once(
   ctx.post_idempotent(collection_path("issues") + path_query, body, key)
 }
 
+/// create_issue from a board form, whose page sends a key so that a request
+/// the network delivers twice files one issue (LLL-1006). Unlike
+/// create_issue_once it does not ask the server first: nobody was promised
+/// the guarantee, and an older server ignores the header and creates the
+/// issue as it did before. key "" is a plain create.
+pub fn create_issue_from_form(
+  ctx: pb.Client,
+  caller: pb.Caller,
+  issue: models.NewIssue,
+  key: string,
+) -> Result<string, pb.CliError> {
+  if issue.parent.is_some() { require_issue_parents(ctx)? }
+  ctx.post_idempotent_as(caller, collection_path("issues"), encode(issue, "issue")?, key)
+}
+
 /// Refuse, before anything is written, unless the server says it honours
 /// Idempotency-Key on `collection`. An older server ignores the header, so a
 /// retry there would write a second record.
@@ -521,15 +536,18 @@ pub fn set_work_site(
 }
 
 /// Append uploaded files: `form` is a multipart body whose file parts are
-/// named `attachments+`. The response is the saved issue.
+/// named `attachments+`. The response is the saved issue. With a `key`
+/// ("" for none), a form sent again with the same key and file adds nothing
+/// (LLL-1035); an older server ignores the key and appends.
 pub fn upload_attachments(
   ctx: pb.Client,
   caller: pb.Caller,
   id: models.IssueId,
   form: string,
   content_type: string,
+  key: string,
 ) -> Result<string, pb.CliError> {
-  ctx.upload_as(caller, "PATCH", record_path("issues", id.string()), form, content_type)
+  ctx.upload_as(caller, "PATCH", record_path("issues", id.string()), form, content_type, key)
 }
 
 #[json]

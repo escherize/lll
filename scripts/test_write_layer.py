@@ -8,8 +8,8 @@ src/writes/ and the HTTP client itself (src/pb/), no source makes a mutating
 request through the client:
 
 - `.post(`, `.patch(`, `.post_as(`, `.patch_as(`, `.delete_as(`,
-  `.post_idempotent(`, `.patch_with_stamp(`, `.patch_with_stamp_as(`,
-  `.post_anon(`, `post_anon_to(`, whatever the receiver is called;
+  `.post_idempotent(`, `.post_idempotent_as(`, `.patch_with_stamp(`,
+  `.patch_with_stamp_as(`, `.post_anon(`, `post_anon_to(`, whatever the receiver is called;
 - `.send_as(` at all: it is the layer's own primitive;
 - `.delete(` whose first argument names an API path or a path variable
   (Map.delete takes a key).
@@ -28,7 +28,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 CALL = re.compile(
-    r'\.(post|patch|post_as|patch_as|delete_as|post_idempotent|patch_with_stamp|patch_with_stamp_as|post_anon|send_as|delete)\s*\('
+    r'\.(post|patch|post_as|patch_as|delete_as|post_idempotent|post_idempotent_as|patch_with_stamp|patch_with_stamp_as|post_anon|send_as|delete)\s*\('
     r'|\b(post_anon_to)\s*\(',
 )
 

@@ -11,7 +11,7 @@
 <script type="module" src="/static/datastar.js"></script>
 <script src="/static/mermaid-init.js" defer></script>
 </head>
-<body data-init="@get('/events?page=issue&key={{.Page.Key}}')" data-on:pageshow__window="evt.persisted && window.location.reload()">
+<body data-init="@get('/events?page=issue&key={{.Page.Key}}', {retry: 'always', retryMaxCount: 1000})" data-on:pageshow__window="evt.persisted && window.location.reload()">
 {{template "icons"}}
 <div class="app">
   {{template "rail" .Rail}}
@@ -27,7 +27,8 @@
            flips locally so the click feels immediate. -->
       <button type="button" id="fav-star" class="fav-star" aria-label="Favorite for the workspace" data-signals:fav="{{if .Page.Favorited}}true{{else}}false{{end}}" data-class:on="$fav" data-attr:aria-pressed="$fav ? 'true' : 'false'" data-attr:title="$fav ? 'Starred for the whole workspace; click to unstar' : 'Star for the whole workspace'" data-on:click="$fav = !$fav; @post('/favorite?key={{.Page.Key}}&on=' + $fav)"><svg width="14" height="14"><use href="#ic-star"/></svg></button>
     </header>
-    <div id="flash" class="flash" hidden></div>
+    {{template "stream-status"}}
+    <div id="flash" class="flash" hidden role="alert" aria-atomic="true"></div>
     <!-- Title-edit state lives here, OUTSIDE #issue-detail (the SSE morph
          target): $edit_title / $title_draft survive every wholesale morph,
          and data-bind repopulates the re-created input from $title_draft. -->
@@ -56,7 +57,7 @@
 {{if .ClaimReadOnly}}<h1>{{.Title}}</h1><p class="issue-parent">Read-only for this login.</p>{{else}}<h1 title="Click to edit" data-show="!$edit_title" data-on:click="$title_draft = el.textContent; $edit_title = true"><button type="button" class="title-edit-trigger" aria-label="Edit issue title">{{.Title}}</button></h1>
 <form id="title-form" class="title-edit" style="display:none" data-show="$edit_title"><input type="hidden" name="key" value="{{.Key}}"><input name="title" type="text" autocomplete="off" aria-label="Issue title" data-bind:title_draft data-effect="$edit_title && setTimeout(() => el.focus(), 0)" data-on:keydown="evt.key === 'Escape' ? ($edit_title = false, setTimeout(() => document.querySelector('.title-edit-trigger')?.focus(), 0)) : evt.key === 'Enter' && (evt.preventDefault(), @post('/title', {contentType: 'form'}), evt.target.value.trim() && ($edit_title = false))" data-on:blur="$edit_title && ($edit_title = false, evt.target.value.trim() && @post('/title', {contentType: 'form'}))"></form>
 {{end}}
-{{template "issue-asks" .}}
+{{template "issue-asks" .}}{{template "issue-blockers" .}}
 {{template "issue-children" .}}
 </div>
 {{template "issue-attachments" .}}
@@ -77,6 +78,11 @@
 {{if not $.ClaimReadOnly}}<form id="answer-form-{{.Id}}" class="ask-answer" data-on:submit="evt.preventDefault(); @post('/answer', {contentType: 'form'})"><input type="hidden" name="key" value="{{$.Key}}"><input type="hidden" name="ask" value="{{.Id}}"><textarea name="answer" required aria-label="Answer" placeholder="Answer…" data-bind="answer_{{.Id}}"></textarea><button type="submit" class="btn primary">Answer</button></form>{{end}}
 </div>
 {{end}}</section>{{end}}{{end}}
+
+{{define "issue-blockers"}}{{if or .Blockers .BlockersHiddenText}}<section class="issue-blockers" aria-labelledby="blockers-heading">
+<h2 id="blockers-heading">Blocked by{{if .BlockersSummary}} <span>{{.BlockersSummary}}</span>{{end}}</h2>
+<ul>{{range .Blockers}}<li><a href="{{.Href}}"><span class="child-state" role="img" aria-label="{{.StateLabel}}" title="{{.StateLabel}}">{{template "state-icon" .State}}</span><span class="child-key">{{.Key}}</span><span class="child-title">{{.Title}}</span></a></li>{{end}}{{if .BlockersHiddenText}}<li class="blocker-hidden">{{.BlockersHiddenText}}</li>{{end}}</ul>
+</section>{{end}}{{end}}
 
 {{define "issue-children"}}{{if .Children}}<section class="issue-children" aria-labelledby="children-heading">
 <h2 id="children-heading">Children <span>{{.ChildrenProgress}}</span></h2>
@@ -110,15 +116,23 @@
      below, and the reason both sit outside the issue morph boundary.
 
      cmd/ctrl+enter sends. Enter alone must stay a newline - comments are
-     markdown and multi-line by default. */}}
-{{define "comment-composer"}}<form id="comment-form" class="composer">
+     markdown and multi-line by default.
+
+     idempotency_key names one comment, so a send the network repeats stores
+     it once (LLL-1006). Editing the text makes a new key, because the server
+     refuses changed text under a used one; a successful send replaces this
+     form, which makes a new key too. getRandomValues, not randomUUID: that
+     one is missing on a plain-HTTP board. */}}
+{{define "comment-composer"}}<form id="comment-form" class="composer" data-on:input="el.elements.idempotency_key.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
 <input type="hidden" name="key" value="{{.}}">
+<input type="hidden" name="idempotency_key" data-init="el.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
 <textarea name="body" placeholder="Leave a comment…" data-on:keydown="(evt.metaKey || evt.ctrlKey) &amp;&amp; evt.key === 'Enter' &amp;&amp; (evt.preventDefault(), @post('/comment', {contentType: 'form'}))"></textarea>
 <button type="button" class="btn primary" data-on:click="@post('/comment', {contentType: 'form'})">Comment</button>
 </form>{{end}}
 
-{{define "attachment-upload"}}<form id="attachment-upload" class="attachment-upload" enctype="multipart/form-data" data-on:submit="evt.preventDefault(); @post('/attachments/upload', {contentType: 'form'})">
+{{define "attachment-upload"}}<form id="attachment-upload" class="attachment-upload" enctype="multipart/form-data" data-on:input="el.elements.idempotency_key.value = crypto.getRandomValues(new Uint32Array(4)).join('-')" data-on:submit="evt.preventDefault(); @post('/attachments/upload', {contentType: 'form'})">
 <input type="hidden" name="key" value="{{.}}">
+<input type="hidden" name="idempotency_key" data-init="el.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
 <label>Attach a file <input type="file" name="file" required></label>
 <button type="submit" class="btn">Upload</button>
 </form>{{end}}
@@ -205,7 +219,7 @@
 <div class="prop"><span class="k">Assignee</span>
   <span class="v">{{if .Assignee}}{{template "avatar" .Avatar}}{{end}}
   <form id="assignee-form">{{template "issue-property-key" .Key}}<select{{if $.ClaimReadOnly}} disabled{{end}} name="assignee" aria-label="Assignee" data-on:change="@post('/assignee', {contentType: 'form'})"><option value=""{{if eq $.AssigneeId ""}} selected{{end}}>Unassigned</option>
-  {{range .MemberOpts}}<option value="{{.Id}}"{{if eq .Id $.AssigneeId}} selected{{end}}>{{.Name}}{{if .Bot}} 🤖{{end}}</option>
+  {{range .MemberOpts}}<option value="{{.Id}}"{{if eq .Id $.AssigneeId}} selected{{end}}>{{.Name}}{{if .Bot}} (bot){{end}}</option>
   {{end}}</select></form></span>
 </div>
 <div class="prop" id="issue-claim"><span class="k">Claim</span><span class="v claim-controls">

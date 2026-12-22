@@ -75,6 +75,15 @@ async page => {
   must((await row('ENG').locator('td[data-label="Grant"]').innerText())==='Editor' && (await row('ENG').locator('td[data-label="Effective access"] strong').innerText())==='Editor','Engineering grant/effective role missing');
   must((await row('FIN').locator('td[data-label="Grant"]').innerText())==='Viewer' && (await row('FIN').locator('td[data-label="Effective access"] strong').innerText())==='Viewer','Finance grant/effective role missing');
   await shot('desktop-management');
+  must(await page.locator('meta[name="viewport"]').count()===1,'permissions page has duplicate viewport metadata');
+  for (const width of [710,721]) {
+    await page.setViewportSize({width,height:844});
+    const phone = width <= 720;
+    must(await page.locator('.rail').isVisible()===!phone,'rail breakpoint disagrees at '+width+'px');
+    const layout = await row('ENG').evaluate(el=>getComputedStyle(el).display);
+    must(layout===(phone?'grid':'table-row'),'permissions layout disagrees at '+width+'px: '+layout);
+    await shot('management-'+width+'px');
+  }
   await page.setViewportSize({width:390,height:844});
   await shot('mobile-management-top');
   await page.locator('.perm-scroll').evaluate(el=>{
