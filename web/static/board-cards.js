@@ -147,6 +147,7 @@
   const statusEl = document.getElementById('card-menu-status');
   let activeKey = '';
   let activeHref = '';
+  let openedAt = 0;
   let statusTimer = 0;
 
   const menuItems = () => (menu ? [...menu.querySelectorAll('[role="menuitem"]')] : []);
@@ -254,7 +255,7 @@
     menu.hidden = true;
     activeKey = '';
     activeHref = '';
-    if (restoreFocus) triggerForKey(key)?.focus();
+    if (restoreFocus) triggerForKey(key)?.focus({ preventScroll: true });
   };
 
   const openMenu = (btn, focusWhich = 'first') => {
@@ -269,6 +270,7 @@
     if (!menu.hidden) setExpanded(activeKey, false);
     activeKey = key;
     activeHref = href;
+    openedAt = performance.now();
     const openLink = menu.querySelector('[data-card-action="open"]');
     if (openLink) openLink.setAttribute('href', href);
     menu.setAttribute('aria-label', `Card actions for ${key}`);
@@ -277,7 +279,7 @@
     positionMenu(btn);
     const items = menuItems();
     if (items.length) {
-      (focusWhich === 'last' ? items[items.length - 1] : items[0]).focus();
+      (focusWhich === 'last' ? items[items.length - 1] : items[0]).focus({ preventScroll: true });
     }
   };
 
@@ -389,7 +391,15 @@
 
     window.addEventListener('resize', () => closeMenu(false));
     document.addEventListener('scroll', (event) => {
-      if (!menu.hidden && !menu.contains(event.target)) closeMenu(false);
+      if (menu.hidden || menu.contains(event.target)) return;
+      // Ignore queued scroll events from focusing or scrolling the trigger into
+      // view right before open; reposition instead of dismissing immediately.
+      if (performance.now() - openedAt < 150) {
+        const btn = triggerForKey(activeKey);
+        if (btn) positionMenu(btn);
+        return;
+      }
+      closeMenu(false);
     }, true);
   }
 
