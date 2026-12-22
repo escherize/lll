@@ -304,3 +304,13 @@ fn answer_shortcut_and_comment_label_render_in_templates() {
   assert help.contains("<span>Post comment</span>")
   assert help.contains("<span>Send answer</span>")
 }
+
+// LLL-1020: each comment age links to #comment-<id>.
+#[test]
+fn comment_age_links_to_its_comment_anchor() {
+  let assert Ok(html) = render("comments", CommentsVM {
+    comments: [CommentVM { id: "cmt42", author: "alice", age: "2m ago", .. }],
+  })
+  assert html.contains("id=\"comment-cmt42\"")
+  assert html.contains("<a class=\"comment-link\" href=\"#comment-cmt42\">2m ago</a>")
+}
