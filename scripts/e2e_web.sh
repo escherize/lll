@@ -276,6 +276,22 @@ assert_contains "$board" 'id="new-issue"' "board has new-issue form"
 assert_contains "$board" "datastar" "board loads Datastar"
 wcurl -sf "$WEB/static/theme.css" >/dev/null || fail "static css served"
 
+# LLL-1023: content validators revalidate assets without bypassing login.
+for asset in theme.css datastar.js mermaid.min.js; do
+  url="$WEB/static/$asset"
+  headers=$(wcurl -sfI "$url")
+  etag=$(printf '%s\n' "$headers" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')
+  [ -n "$etag" ] || fail "$asset has no ETag"
+  printf '%s\n' "$headers" | grep -qi '^cache-control: no-cache' || fail "$asset must revalidate"
+  conditional=$(wcurl -s -o /dev/null -w '%{http_code} %{size_download}' -H "If-None-Match: $etag" "$url")
+  [ "$conditional" = "304 0" ] || fail "$asset conditional request: $conditional"
+  stale=$(wcurl -s -o /dev/null -w '%{http_code}' -H 'If-None-Match: "obsolete"' "$url")
+  [ "$stale" = "200" ] || fail "$asset stale validator: $stale"
+  anonymous=$(curl -s -o /dev/null -w '%{http_code}' -H "If-None-Match: $etag" "$url")
+  [ "$anonymous" = "401" ] || fail "$asset anonymous conditional request: $anonymous"
+done
+
+
 # --- card presentation: relative age + server-rendered hover preview ---
 assert_contains "$board" 'class="age"' "cards carry an age row"
 assert_contains "$board" "just now" "card age is relative"
