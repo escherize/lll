@@ -408,7 +408,7 @@ assert_contains "$board_rail" "Star an issue to pin it here for the whole worksp
 # ?mine=1 any more). The page marks the row current and seeds the chip the
 # URL implies.
 mine=$(wcurl -sf "$WEB/?assignee=e2e")
-assert_contains "$mine" '<a data-g="m" href="/t/ENG/?assignee=e2e" title="Issues assigned to e2e" class="active">' \
+assert_contains "$mine" '<a data-g="m" href="/t/ENG/?assignee=e2e" title="Issues assigned to e2e" class="active" aria-current="page">' \
   "the My issues URL marks the My issues row current"
 assert_contains "$mine" 'data-signals:flt="[&#34;assignee:e2e&#34;]"' \
   "the My issues URL seeds the assignee filter chip"
@@ -497,7 +497,7 @@ assert_not_contains "$search" 'id="board"' "search results are not the board fra
 assert_not_contains "$search" "/events" "the search page opens no SSE stream to be morphed by"
 assert_contains "$search" 'value="Already"' "the query round-trips into the field"
 assert_contains "$board_rail" 'href="/t/ENG/search"' "rail has a Search row"
-assert_contains "$(rail "$search")" 'href="/t/ENG/search" class="active"' \
+assert_contains "$(rail "$search")" 'href="/t/ENG/search" class="active" aria-current="page"' \
   "the search page marks its own rail row current"
 empty=$(wcurl -sf "$WEB/search?q=zzzznope")
 assert_contains "$empty" "matches <b>zzzznope</b>" "an empty result says so"
@@ -1872,8 +1872,8 @@ board_rail_now=$(rail "$(wcurl -sf "$WEB/")")
 $(diff <(rail_rows "$board_rail_now") <(rail_rows "$issues_rail") || true)"
 assert_contains "$issues_rail" 'href="/t/ENG/issues"' "the rail has an All issues row"
 assert_contains "$board_rail" 'href="/t/ENG/issues"' "the board's rail has it too"
-assert_contains "$issues_rail" '<a data-g="i" href="/t/ENG/issues" class="active">' "the All issues row is current on its own page"
-assert_not_contains "$issues_rail" '<a href="/" class="active">' "and the board row is not"
+assert_contains "$issues_rail" '<a data-g="i" href="/t/ENG/issues" class="active" aria-current="page">' "the All issues row is current on its own page"
+assert_not_contains "$issues_rail" 'href="/t/ENG/" class="active"' "and the board row is not"
 # --- /t/ENG/doc/SLUG: the document page (LLL-405) ---
 # Decisions and findings were the one record kind with no URL: reachable only
 # through `lll doc view`, which needs a terminal. Every assertion here is a
@@ -1955,7 +1955,7 @@ assert_contains "$docs" 'id="docs"' "the docs page carries its stable id"
 assert_contains "$docs" 'href="/t/ENG/doc/board-render-decision"' "each row links to its doc page"
 assert_contains "$docs" "Render on the server" "the row shows the title"
 assert_contains "$docs" "web-migrations" "every kind is listed by default"
-assert_contains "$(rail "$docs")" '<a data-g="d" href="/t/ENG/docs" class="active">' \
+assert_contains "$(rail "$docs")" '<a data-g="d" href="/t/ENG/docs" class="active" aria-current="page">' \
   "the Docs row is current on its own page"
 assert_contains "$board_rail_now" 'href="/t/ENG/docs"' "the board's rail has a Docs row"
 assert_not_contains "$docs" "data-init" "the docs page opens no SSE connection"
@@ -2003,7 +2003,7 @@ assert_not_contains "$projects" "data-init" "the projects page opens no SSE conn
 # The rail row is what makes a project reachable from the board at all.
 projects_rail=$(rail "$projects")
 assert_contains "$board_rail_now" 'href="/t/ENG/projects"' "the board's rail has a Projects row"
-assert_contains "$projects_rail" '<a data-g="p" href="/t/ENG/projects" class="active">' \
+assert_contains "$projects_rail" '<a data-g="p" href="/t/ENG/projects" class="active" aria-current="page">' \
   "the Projects row is current on its own page"
 board_rail_projects=$(rail "$(wcurl -sf "$WEB/")")
 [ "$(rail_rows "$projects_rail")" = "$(rail_rows "$board_rail_projects")" ] \
@@ -2162,7 +2162,7 @@ print(m.group(1) if m else "")
 # LLL-446: six sections, six URLs, grouped by what a write there reaches.
 settings=$(wcurl -sf "$WEB/settings/identity") || fail "/settings/identity did not respond"
 assert_contains "$settings" 'id="settings"' "settings page has its morph target"
-assert_contains "$(rail "$settings")" 'href="/t/ENG/settings" class="active"' \
+assert_contains "$(rail "$settings")" 'href="/t/ENG/settings" class="active" aria-current="page"' \
   "the rail's Settings row is current on a settings section"
 assert_contains "$settings" 'id="team-form"' "settings identity edits the team"
 assert_contains "$settings" 'name="accent"' "settings identity edits the team accent"
@@ -2704,7 +2704,7 @@ code=$(curl -s -o /dev/null -w '%{http_code}' "$WEB/t/OPS/")
 # The rail switcher lists every team, marking the routed one, on every team.
 assert_contains "$eng_board" 'id="rail-teams"' "the rail carries the team switcher"
 assert_contains "$eng_board" 'href="/t/OPS/"' "the switcher links the other team's board"
-assert_contains "$ops_board" 'href="/t/OPS/" title="OPS · Operations" class="active"' \
+assert_contains "$ops_board" 'href="/t/OPS/" title="OPS · Operations" class="active" aria-current="true"' \
   "the switcher marks the routed team current"
 assert_not_contains "$eng_board" 'href="/t/OPS/" title="OPS · Operations" class="active"' \
   "the boot team's board does not mark OPS current"
@@ -2742,12 +2742,12 @@ env LLL_TEAM=OPS "$LIN" project create -n "Ops Project" >/dev/null 2>&1 || true
 
 ops_settings=$(wcurl -sf "$WEB/t/OPS/settings/identity") || fail "/t/OPS/settings did not serve"
 assert_contains "$ops_settings" 'id="set-key" value="OPS"' "settings shows the ROUTED team's key"
-assert_contains "$(rail "$ops_settings")" 'href="/t/OPS/" title="OPS · Operations" class="active"' \
+assert_contains "$(rail "$ops_settings")" 'href="/t/OPS/" title="OPS · Operations" class="active" aria-current="true"' \
   "the current team does not change when you open its settings"
 # LLL-446: the server-wide sections are routed under the team too, so the
 # rail keeps the board you came from while you edit accounts every team shares.
 ops_members=$(wcurl -sf "$WEB/t/OPS/settings/members") || fail "/t/OPS/settings/members did not serve"
-assert_contains "$(rail "$ops_members")" 'href="/t/OPS/" title="OPS · Operations" class="active"' \
+assert_contains "$(rail "$ops_members")" 'href="/t/OPS/" title="OPS · Operations" class="active" aria-current="true"' \
   "a server-wide section does not switch the team you are standing in"
 ops_labels=$(wcurl -sf "$WEB/t/OPS/settings/labels")
 assert_contains "$ops_labels" 'value="ops-only"' "settings lists the routed team's labels"

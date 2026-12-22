@@ -79,6 +79,7 @@ pub struct CardVM {
   pub children_progress: string,
   pub claim_holder: string,
   pub claim_agent: string,
+  pub claim_age: string,
   pub attachment_count: int,
   pub id: string,
   pub key: string,

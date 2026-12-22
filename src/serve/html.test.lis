@@ -1,5 +1,8 @@
+import "go:net/http"
 import "go:net/http/httptest"
 import "go:strings"
+
+import "models"
 
 #[test]
 fn html_response_preserves_template_bytes_and_headers() {
@@ -23,4 +26,70 @@ fn html_render_failure_is_an_error_response_without_success_headers() {
   assert w.Header().Get("Cache-Control") == ""
   let assert Some(body) = w.Body
   assert strings.Contains(body.String(), "missing-template-for-response-test")
+}
+
+#[test]
+fn page_error_keeps_plain_response_for_non_page_requests() {
+  for (accept, path, datastar) in [
+    ("", "/t/TST/issue/TST-99", false),
+    ("*/*", "/t/TST/issue/TST-99", false),
+    ("text/html;q=0", "/t/TST/issue/TST-99", false),
+    ("text/markdown, text/html;q=0.5", "/t/TST/issue/TST-99", false),
+    ("text/html", "/t/TST/issue/TST-99?raw", false),
+    ("text/html", "/t/TST/issue/TST-99?description", false),
+    ("text/html", "/t/TST/search?fragment=1", false),
+    ("text/html", "/t/TST/search?palette=1", false),
+    ("text/html", "/t/TST/issue/TST-99", true),
+  ] {
+    let mut r = httptest.NewRequest("GET", path, None)
+    let mut h = r.Header.unwrap_or(http.Header { .. })
+    if accept != "" { h.Set("Accept", accept) }
+    if datastar { h.Set("Datastar-Request", "") }
+    let mut w = httptest.NewRecorder()
+    page_error(w, r, "missing issue", 404, || { panic("plain error must not fetch the rail") })
+    assert w.Code == 404
+    assert w.Header().Get("Content-Type") == "text/plain; charset=utf-8"
+    assert w.Header().Get("Vary") == "Accept"
+    let assert Some(body) = w.Body
+    assert body.String() == "missing issue\n"
+  }
+}
+
+#[test]
+fn page_error_preserves_status_and_escapes_message_in_the_shell() {
+  let mut r = httptest.NewRequest("GET", "/t/TST/issue/TST-99", None)
+  let mut h = r.Header.unwrap_or(http.Header { .. })
+  h.Set("Accept", "text/html, */*;q=0.8")
+  let mut w = httptest.NewRecorder()
+  page_error(w, r, "Missing <script>", 404, || RailVM {
+    team_key: "TST", board_base: "/t/TST/", teams: [RailTeamVM { key: "TST", name: "Test", href: "/t/TST/", .. }], ..
+  })
+  assert w.Code == 404
+  assert w.Header().Get("Content-Type") == "text/html; charset=utf-8"
+  assert w.Header().Get("Cache-Control") == "no-store"
+  assert w.Header().Get("Vary") == "Accept"
+  let assert Some(body) = w.Body
+  let text = body.String()
+  assert text.contains("id=\"rail\"")
+  assert text.contains("Missing &lt;script&gt;")
+  assert text.contains("href=\"/t/TST/\">Back to the board")
+  assert text.contains("href=\"/t/TST/search\">Search issues and docs")
+}
+
+#[test]
+fn page_error_renders_without_rail_when_the_reader_fails() {
+  let mut upstream = httptest.NewServer(Some(http.HandlerFunc(|w, _r| http.Error(w, "unavailable", 500))))
+  defer upstream.Close()
+  let ctx = test_client(upstream.URL, "", "")
+  let mut r = httptest.NewRequest("GET", "/t/TST/issue/TST-99", None)
+  let mut h = r.Header.unwrap_or(http.Header { .. })
+  h.Set("Accept", "text/html")
+  let mut w = httptest.NewRecorder()
+  page_error(w, r, "unavailable", 500, || rail_for(ctx, Viewer.Full, "", "", models.Team { key: "TST", .. }))
+  assert w.Code == 500
+  let assert Some(body) = w.Body
+  let text = body.String()
+  assert text.contains("unavailable")
+  assert !text.contains("id=\"rail\"")
+  assert text.contains("href=\"/t/TST/\">Back to the board")
 }
