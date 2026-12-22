@@ -1,0 +1,24 @@
+import "go:encoding/json"
+import "go:net/url"
+import "pb"
+
+#[json]
+pub struct OutstandingInvite {
+  pub id: string,
+  pub creator: string,
+  pub teams: Slice<string>,
+  pub mode: string,
+  pub expires: string,
+}
+
+pub fn outstanding_invites(ctx: pb.Client) -> Result<Slice<OutstandingInvite>, pb.CliError> {
+  let raw = ctx.get("/api/lll/invites")?
+  let mut invites: Slice<OutstandingInvite> = []
+  json.Unmarshal(raw.bytes(), &invites).map_err(|e| pb.failed(f"decoding invites: {e}"))?
+  Ok(invites)
+}
+
+pub fn cancel_invite(ctx: pb.Client, id: string) -> Result<(), pb.CliError> {
+  let _ = ctx.post(f"/api/lll/invites/{url.PathEscape(id)}/cancel", "{}")?
+  Ok(())
+}

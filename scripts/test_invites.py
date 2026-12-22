@@ -462,6 +462,24 @@ with tempfile.TemporaryDirectory(prefix='lll-invites-') as directory:
             proxy.shutdown()
             proxy.server_close()
             thread.join(timeout=5)
+        # Cancellation is authorized like creation, hides the credential, and kills the link.
+        before = {row['id'] for row in json.loads(lll('invite', 'list', '--json').stdout)}
+        cancel_path = invite('--team', 'ALPHA', '--ro')
+        listing = lll('invite', 'list', '--json')
+        assert listing.returncode == 0, listing.stderr
+        rows = [row for row in json.loads(listing.stdout) if row['id'] not in before]
+        assert len(rows) == 1 and rows[0]['creator'] == 'owner' and rows[0]['teams'] == ['ALPHA'], rows
+        assert rows[0]['mode'] == 'ro' and rows[0]['expires'] and 'code' not in rows[0]
+        cancel_id = rows[0]['id']
+        guest = member('cancel-guest', scope='teams', mode='rw', teams=[alpha['id']])
+        assert call(api, '/api/lll/invites', token=guest)[0] == 403
+        assert call(api, f'/api/lll/invites/{cancel_id}/cancel', {}, guest)[0] == 403
+        cancelled = lll('invite', 'cancel', cancel_id)
+        assert cancelled.returncode == 0, cancelled.stderr
+        assert cancel_id not in {row['id'] for row in json.loads(lll('invite', 'list', '--json').stdout)}
+        status, body, _ = redeem(cancel_path, 'Cancelled Guest')
+        assert status == 410 and 'cancelled' in body, (status, body)
+
         from browser_session import new_session, open_session, require_result, require_browser
         if require_browser('invites browser check'):
             evidence = Path(os.environ.get('LLL_INVITE_EVIDENCE', str(root / 'browser-evidence')))
@@ -478,6 +496,28 @@ with tempfile.TemporaryDirectory(prefix='lll-invites-') as directory:
                 require_result(driven, 'invite setup browser passed', board)
             finally:
                 subprocess.run(['playwright-cli', '-s=' + session, 'close'], capture_output=True, timeout=20)
+            manager = member('invite-manager', scope='teams', mode='ro', workspace_role='admin')
+            before = {row['id'] for row in json.loads(lll('invite', 'list', '--json').stdout)}
+            browser_path = invite('--team', 'BETA')
+            browser_id, = [row['id'] for row in json.loads(lll('invite', 'list', '--json').stdout) if row['id'] not in before]
+            session = new_session()
+            try:
+                open_session(session, board)
+                fixture = json.dumps({'board': board, 'token': manager, 'id': browser_id})
+                driver = """async page => {
+                  const fixture = FIXTURE;
+                  await page.context().addCookies([{name:'lll_board',value:fixture.token,url:fixture.board}]);
+                  await page.goto(fixture.board+'/permissions');
+                  const form = page.locator('form[action="/permissions/invites/cancel"]').filter({has:page.locator('input[value="'+fixture.id+'"]')});
+                  await form.getByRole('button', {name:'Cancel invite'}).click();
+                  await form.waitFor({state:'detached'});
+                  return 'invite cancelled from Permissions';
+                }""".replace('FIXTURE', fixture)
+                driven = subprocess.run(['playwright-cli', '-s='+session, 'run-code', driver], text=True, capture_output=True, timeout=90)
+                require_result(driven, 'invite cancelled from Permissions', board)
+            finally:
+                subprocess.run(['playwright-cli', '-s='+session, 'close'], capture_output=True, timeout=20)
+            assert redeem(browser_path, 'Browser Cancelled')[0] == 410
         existing = member('ExistingPerson', scope='teams', teams=[alpha['id']], mode='rw')
         old_members = call(api, '/api/collections/members/records?perPage=200', token=su)[1]['items']
         existing_id = next(m['id'] for m in old_members if m['name'] == 'ExistingPerson')

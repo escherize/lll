@@ -9,6 +9,7 @@ import "models"
 import "output"
 import "pb"
 import "records"
+import "writes"
 
 // `lll invite create` (LLL-544; doc scoped-access-invites): a single-use,
 // expiring link that lets one person join with the named teams and mode.
@@ -18,6 +19,22 @@ import "records"
 
 pub fn invite_commands() -> Slice<flags.Command> {
   [
+    flags.Command {
+      name: "list",
+      access: flags.Access.Read,
+      summary: "list outstanding invites",
+      spec: [flags.Flag { name: "--json", help: "print invites as JSON", .. }],
+      run: invite_list,
+      ..,
+    },
+    flags.Command {
+      name: "cancel",
+      access: flags.Access.Write,
+      summary: "cancel an outstanding invite by ID",
+      positional: "ID",
+      run: invite_cancel,
+      ..,
+    },
     flags.Command {
       name: "create",
       access: flags.Access.Write,
@@ -303,4 +320,18 @@ fn shareable_invite_base(api: string, candidate: string) -> Result<string, pb.Cl
     ))
   }
   Ok(board)
+}
+
+fn invite_list(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
+  let invites = writes.outstanding_invites(input.ctx)?
+  if input.parsed.given("--json") { return json_value(invites, "invites") }
+  let rows = invites.map(|i| f"{i.id}  {i.creator}  {strings.Join(i.teams, ", ")}  {i.mode}  {i.expires}")
+  Ok(output.text(strings.Join(["ID  CREATOR  TEAMS  MODE  EXPIRES"].append(rows...), "\n") + "\n"))
+}
+
+fn invite_cancel(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
+  let id = input.parsed.first()
+  if id == "" { return Err(flags.usage_error(f"usage: {input.usage}")) }
+  writes.cancel_invite(input.ctx, id)?
+  Ok(output.line(f"Cancelled invite {id}"))
 }

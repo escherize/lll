@@ -156,6 +156,7 @@ Rules: list (superuser only) view (superuser only) create (superuser only) updat
 | redeemed | date |  |  |
 | redeemed_by | relation |  | relation to members |
 | created | autodate |  | set on create |
+| cancelled | date |  |  |
 
 ## issue_counters (base)
 
