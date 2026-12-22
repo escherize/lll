@@ -258,6 +258,24 @@ if (palette && typeof palette.showModal === 'function') {
   };
   // The Action and Go-to rows are this page's own entries, so filtering them
   // needs no server. The issue rows are the server's answer and are left alone.
+  const actionLabel = (el) => {
+    const clone = el.cloneNode(true);
+    clone.querySelector('.cmdk-kind')?.remove();
+    return clone.textContent.trim().toLowerCase();
+  };
+  // When the query is a prefix of an action's label (2+ chars, e.g. "new",
+  // "new issue", "copy", "copy agent"), keep that command selected even after
+  // server search hits land in #cmdk-results; otherwise search hits still win
+  // over Go-to rows.
+  const preferredItem = () => {
+    const q = field.value.trim().toLowerCase();
+    if (q.length >= 2 && actions) {
+      const match = [...actions.querySelectorAll('[data-cmdk-action]')]
+        .find((el) => el.offsetParent !== null && actionLabel(el).startsWith(q));
+      if (match) return match;
+    }
+    return shown()[0];
+  };
   const filterGroup = (group, q) => {
     if (!group) return;
     for (const row of group.querySelectorAll('[data-cmdk-item]')) {
@@ -270,7 +288,7 @@ if (palette && typeof palette.showModal === 'function') {
     filterGroup(actions, q);
     filterGroup(goTo, q);
     sayNone();
-    select(shown()[0]);
+    select(preferredItem());
   };
   const open = () => {
     if (palette.open) return;
@@ -318,17 +336,16 @@ if (palette && typeof palette.showModal === 'function') {
         searchFailed = false;
         results.innerHTML = fragment.innerHTML;
         // The list changed, so where the old selection sat means nothing:
-        // take the top of the new one. Enter has to follow the best match,
-        // not whichever destination happened to be selected while the
-        // answer was still in flight.
-        select(shown()[0]);
+        // take the preferred match (an exact command prefix if typed, else
+        // the top search hit).
+        select(preferredItem());
         sayNone();
       })
       .catch(() => {
         if (request.signal.aborted) return;
         searchFailed = true;
         results.innerHTML = '';
-        select(shown()[0]);
+        select(preferredItem());
         sayNone();
       });
   };

@@ -8,6 +8,8 @@ async page => {
   const key = '__KEY__';
   const query = '__QUERY__';
   const otherTeam = '__OTHER_TEAM__';
+  const niHitKey = '__NI_HIT_KEY__';
+  const cpHitKey = '__CP_HIT_KEY__';
   const open = async () => {
     await page.keyboard.press('Meta+k');
     await page.locator('#cmdk[open]').waitFor();
@@ -191,6 +193,9 @@ async page => {
   if (actionLabels.length !== 2) throw new Error('expected exactly 2 palette actions, got: ' + JSON.stringify(actionLabels));
   if (actionLabels.some(l => /close|revoke/i.test(l))) throw new Error('forbidden close/revoke action in palette: ' + JSON.stringify(actionLabels));
   await page.locator('#cmdk-q').fill('New issue');
+  if (niHitKey && !niHitKey.startsWith('__')) {
+    await page.locator(`#cmdk-results a[href="/issue/${niHitKey}"]`).waitFor();
+  }
   await page.waitForFunction(() => document.querySelector('#cmdk .cmdk-sel')?.dataset.cmdkAction === 'new-issue');
   await page.keyboard.press('Enter');
   await page.locator('#ni-dialog[open]').waitFor();
@@ -201,6 +206,9 @@ async page => {
   const expectedAgent = await page.locator('#agent-text').textContent();
   await open();
   await page.locator('#cmdk-q').fill('Copy agent');
+  if (cpHitKey && !cpHitKey.startsWith('__')) {
+    await page.locator(`#cmdk-results a[href="/issue/${cpHitKey}"]`).waitFor();
+  }
   await page.waitForFunction(() => document.querySelector('#cmdk .cmdk-sel')?.dataset.cmdkAction === 'copy-agent');
   await page.keyboard.press('Enter');
   await page.locator('#cmdk').waitFor({state: 'hidden'});

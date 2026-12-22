@@ -1730,18 +1730,25 @@ $_out"
   "$LIN" issue delete "$DELETE_KEY" --yes >/dev/null
 
   # LLL-447, LLL-1042: the ⌘K palette, on every page, ranked by the search engine,
-  # plus safe commands (New issue and Copy agent instructions) including on a
-  # non-boot team's non-board page.
+  # plus safe commands (New issue and Copy agent instructions) including when
+  # competing issue search hits arrive and on a non-boot team's non-board page.
   CMDK_PROBE=$("$LIN" issue create -t "Palette landing probe" --json)
   CMDK_KEY=$(printf '%s' "$CMDK_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
+  CMDK_NI_PROBE=$("$LIN" issue create -t "New issue button is misaligned" --json)
+  CMDK_NI_KEY=$(printf '%s' "$CMDK_NI_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
+  CMDK_CP_PROBE=$("$LIN" issue create -t "Copy agent instructions says wrong team" --json)
+  CMDK_CP_KEY=$(printf '%s' "$CMDK_CP_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
   "$LIN" team create --key CMDK2 -n "Palette second team" >/dev/null
   cmdk_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__KEY__|$CMDK_KEY|" -e "s|__QUERY__|Palette landing|" -e "s|__OTHER_TEAM__|CMDK2|" \
+    -e "s|__NI_HIT_KEY__|$CMDK_NI_KEY|" -e "s|__CP_HIT_KEY__|$CMDK_CP_KEY|" \
     "$REPO_ROOT"/scripts/browser_cmdk.js)
   cmdk_browser=$(pw_step "browser: cmd+K palette" run-code "$cmdk_js")
   assert_contains "$cmdk_browser" 'cmdk palette browser passed' "browser: the cmd+K palette opens, filters, searches and lands"
   CMDK2_LIST=$("$LIN" issue list --team CMDK2)
   assert_contains "$CMDK2_LIST" "Palette shell composer issue" "palette New issue on non-board page created issue in that page's team"
   "$LIN" issue delete "$CMDK_KEY" --yes >/dev/null
+  "$LIN" issue delete "$CMDK_NI_KEY" --yes >/dev/null
+  "$LIN" issue delete "$CMDK_CP_KEY" --yes >/dev/null
   "$LIN" issue delete CMDK2-1 --yes >/dev/null
   "$LIN" team delete CMDK2 --yes >/dev/null
 
