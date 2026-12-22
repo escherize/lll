@@ -105,8 +105,14 @@ fn gate_style_tokens_match_the_embedded_board_theme() {
   assert tokens.length() == 11
   for token in tokens { assert root.contains(token) }
   let flash = strings.SplitN(strings.SplitN(theme, ".flash {", 2)[1], "}", 2)[0]
-  for declaration in ["border: 1px solid rgba(229, 83, 75, 0.4);", "background: rgba(229, 83, 75, 0.12);", "color: #f0827b;"] {
-    assert flash.contains(declaration)
-    assert GATE_STYLE.contains(declaration)
+  let gate_flash = strings.SplitN(strings.SplitN(GATE_STYLE, ".flash {", 2)[1], "}", 2)[0]
+  for (prop, token, value) in [
+    ("border: 1px solid ", "--error-border", "rgba(229, 83, 75, 0.4)"),
+    ("background: ", "--error-wash", "rgba(229, 83, 75, 0.12)"),
+    ("color: ", "--error-text", "#f0827b"),
+  ] {
+    assert root.contains(f"{token}: {value};")
+    assert flash.contains(f"{prop}var({token});")
+    assert gate_flash.contains(f"{prop}{value};")
   }
 }
