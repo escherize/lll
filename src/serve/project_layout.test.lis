@@ -6,6 +6,7 @@ fn project_layout_keeps_team_project_and_common_filters() {
   assert layout.board_href == "/t/ENG/?state=todo&assignee=Ada+L&label=bug&project=Release+%26+QA"
   assert layout.project == "Release & QA"
   assert layout.active == "list"
+  assert layout.visible
   assert project_layout("OPS", q, "board").board_href == "/t/OPS/?state=todo&assignee=Ada+L&label=bug&project=Release+%26+QA"
 }
 
@@ -14,4 +15,17 @@ fn a_multi_project_board_is_not_a_single_project_view() {
   // The table accepts one project, so offering it for a set would widen scope.
   assert project_layout("ENG", ViewQuery { project: "Alpha,Beta", .. }, "board").project == ""
   assert project_layout("ENG", ViewQuery { .. }, "list").project == ""
+}
+
+#[test]
+fn switcher_requires_single_values_in_every_filter() {
+  assert project_layout("ENG", ViewQuery { .. }, "board").visible
+  let q = ViewQuery { label: "bug", assignee: "Ada", prio: "none", .. }
+  let layout = project_layout("ENG", q, "board")
+  assert layout.visible
+  assert layout.list_href == "/t/ENG/issues?assignee=Ada&label=bug&prio=none"
+  for dim in ["state", "assignee", "label", "prio", "project"] {
+    let multi = view_query_toggle(view_query_toggle(ViewQuery { .. }, dim, "one"), dim, "two")
+    assert !project_layout("ENG", multi, "board").visible
+  }
 }
