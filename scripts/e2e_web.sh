@@ -487,21 +487,36 @@ curl -s -D - -o /dev/null -X POST "$WEB/views/save" -H "$BOARD_COOKIE" -H "Origi
   | grep -qi "^set-cookie: lll_view_ENG=todo" \
   || fail "saving a view did not write the saved-view cookie"
 # The query lives in the URL, so a result is shareable and curl-able.
+search_results() { # html
+  python3 - "$1" <<'PY'
+import sys
+html = sys.argv[1]
+marker = '<div id="search-results"'
+if marker in html:
+    print(html.split(marker, 1)[1].split('</body>', 1)[0])
+PY
+}
 search=$(wcurl -sf "$WEB/search?q=Already")
-assert_contains "$search" "ENG-2" "search finds the matching issue"
-assert_contains "$search" "<mark>Already</mark> in progress" "search result highlights the title"
+search_body=$(search_results "$search")
+assert_contains "$search_body" "ENG-2" "search finds the matching issue"
+assert_contains "$search_body" "<mark>Already</mark> in progress" "search result highlights the title"
 # The proof that this is not the board's client-side filter: a non-matching
-# issue is ABSENT from the markup, not shipped and hidden with CSS.
-assert_not_contains "$search" "ENG-1" "search omits non-matching issues from the markup"
+# issue is ABSENT from the results markup, not shipped and hidden with CSS.
+# Scope to #search-results so static example keys in #cmdk-agent-text do not
+# masquerade as a search hit.
+assert_not_contains "$search_body" "ENG-1" "search omits non-matching issues from the markup"
+assert_not_contains "$search_body" "Web board issue" "search omits non-matching issue titles from the markup"
+assert_contains "$search" 'value="Already"' "the query round-trips into the field"
 assert_not_contains "$search" 'id="board"' "search results are not the board fragment"
 assert_not_contains "$search" "/events" "the search page opens no SSE stream to be morphed by"
-assert_contains "$search" 'value="Already"' "the query round-trips into the field"
 assert_contains "$board_rail" 'href="/t/ENG/search"' "rail has a Search row"
 assert_contains "$(rail "$search")" 'href="/t/ENG/search" class="active" aria-current="page"' \
   "the search page marks its own rail row current"
 empty=$(wcurl -sf "$WEB/search?q=zzzznope")
-assert_contains "$empty" "matches <b>zzzznope</b>" "an empty result says so"
-assert_not_contains "$empty" "ENG-1" "an empty result lists nothing"
+empty_body=$(search_results "$empty")
+assert_contains "$empty_body" "matches <b>zzzznope</b>" "an empty result says so"
+assert_not_contains "$empty_body" "ENG-1" "an empty result lists nothing"
+assert_not_contains "$empty_body" "Web board issue" "an empty result lists no issue title"
 assert_contains "$(wcurl -sf "$WEB/search")" 'class="search-bar"' \
   "/search with no query still renders the field"
 
@@ -2237,9 +2252,20 @@ assert_contains "$bogus" "404" "an unknown settings section 404s"
 assert_contains "$(curl -s -H "$BOARD_COOKIE" "$WEB/t/ENG/settings/nope")" "identity, labels" \
   "the 404 names the sections that do exist"
 # Per-browser state and unwritable config must not appear here.
-assert_not_contains "$settings" "Hidden columns" "settings does not duplicate the board's per-browser column state"
-assert_not_contains "$settings" "pb-dir" "settings does not offer config the running process cannot change"
-assert_not_contains "$settings" "$WEB" "settings does not offer the port it is served on"
+# Scope to #settings so the shell palette's #cmdk-agent-text (which names the
+# board URL for coding agents) does not trip the server-port check.
+settings_body=$(python3 - "$settings" <<'PY'
+import sys
+html = sys.argv[1]
+marker = '<div id="settings"'
+if marker in html:
+    print(html.split(marker, 1)[1].split('</body>', 1)[0])
+PY
+)
+assert_contains "$settings_body" 'id="team-form"' "settings body holds the section form"
+assert_not_contains "$settings_body" "Hidden columns" "settings does not duplicate the board's per-browser column state"
+assert_not_contains "$settings_body" "pb-dir" "settings does not offer config the running process cannot change"
+assert_not_contains "$settings_body" "$WEB" "settings does not offer the port it is served on"
 
 # Labels, members and projects are creatable and editable from the page.
 web_post "POST settings/label" "$WEB/t/ENG/settings/label" -d 'name=web-made' -d 'color=#4cb782' >/dev/null
