@@ -90,9 +90,13 @@ func TestSavedViewsHaveSeparateDeleteForms(t *testing.T) {
 }
 
 func TestProjectLayoutNavigation(t *testing.T) {
+	type layout struct {
+		Project, ListHref, BoardHref, Active string
+		Visible                              bool
+	}
 	for _, active := range []string{"list", "board"} {
-		got, err := Render("project-layout", struct{ Project, ListHref, BoardHref, Active string }{
-			"Release & QA", "/t/ENG/issues?project=Release+%26+QA", "/t/ENG/?project=Release+%26+QA", active,
+		got, err := Render("project-layout", layout{
+			"Release & QA", "/t/ENG/issues?project=Release+%26+QA", "/t/ENG/?project=Release+%26+QA", active, true,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -103,6 +107,14 @@ func TestProjectLayoutNavigation(t *testing.T) {
 				t.Errorf("%s navigation is missing %s", active, want)
 			}
 		}
+	}
+	got, err := Render("project-layout", layout{ListHref: "/issues", BoardHref: "/", Active: "list", Visible: true})
+	if err != nil || !strings.Contains(got, `aria-label="Issue layout"`) {
+		t.Fatalf("unfiltered layout navigation missing: %q, %v", got, err)
+	}
+	got, err = Render("project-layout", layout{Project: "Release & QA", Visible: false})
+	if err != nil || strings.TrimSpace(got) != "" {
+		t.Fatalf("unsupported filter layout rendered: %q, %v", got, err)
 	}
 }
 
