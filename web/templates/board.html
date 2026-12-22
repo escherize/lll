@@ -35,8 +35,11 @@ provenance.
 <script type="module" src="/static/datastar.js"></script>
 </head>
 <!-- data-init lives on <body>, which is never patched, so the SSE
-     connection is opened exactly once per page load. -->
-<body data-init="@get('/events?page=board&team={{.Page.TeamKey}}&order={{.Page.Order}}')" data-on:pageshow__window="evt.persisted && window.location.reload()">
+     connection is opened exactly once per page load. retry: 'always'
+     (LLL-1004): Datastar's default stops for good when the server ends the
+     stream cleanly or a retry gets a non-200. The wait is capped at 30 s, so
+     1000 tries is about eight hours of outage. -->
+<body data-init="@get('/events?page=board&team={{.Page.TeamKey}}&order={{.Page.Order}}', {retry: 'always', retryMaxCount: 1000})" data-on:pageshow__window="evt.persisted && window.location.reload()">
 {{template "icons"}}
 <div class="app">
   {{template "rail" .Rail}}
