@@ -43,7 +43,8 @@ fn projects_page(
     write_raw(w, projects_raw(vm, team.key))
     return
   }
-  let page = PageVM { rail: rail_for(ctx, viewer, "projects", me, team), page: vm }
+  let rail = with_agent_text(rail_for(ctx, viewer, "projects", me, team), r, team.key, "")
+  let page = PageVM { rail, page: vm }
   render_page(w, r, "projects-page", page)
 }
 

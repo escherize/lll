@@ -88,7 +88,8 @@ fn search_page(
     let _ = w.Write(patch_event(frag).bytes())
     return
   }
-  let vm = PageVM { rail: rail_for(ctx, viewer, "search", me, team), page }
+  let rail = with_agent_text(rail_for(ctx, viewer, "search", me, team), r, team.key, "")
+  let vm = PageVM { rail, page }
   render_page(w, r, "search-page", vm)
 }
 

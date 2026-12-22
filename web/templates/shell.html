@@ -51,6 +51,7 @@
      the member's CLI login. Root-relative, like the page itself. */}}<a href="/me" title="Who this browser is signed in as, and your CLI login"><svg width="14" height="14"><use href="#ic-me"/></svg> <span class="rail-label">Your login</span></a>
 <div class="rail-foot">v{{.Version}}</div>
 </nav>
+<p id="shell-status" class="shell-status" role="status" aria-live="polite" hidden></p>
 {{template "cmdk" .}}
 {{template "kbd-help" .}}{{if .BotOwner}}
 <dialog id="bot-result" class="bot-result"></dialog>{{end}}{{end}}
@@ -122,11 +123,6 @@
 {{/* The search half. Empty until something is typed, and replaced wholesale
      by the handler's patch - the id is the contract. */}}
 <div id="cmdk-results" class="cmdk-group"></div>
-{{if or .CanCreate .AgentText .TeamKey .Teams}}<div id="cmdk-actions" class="cmdk-group">
-<h3>Actions</h3>
-{{if .CanCreate}}<button type="button" data-cmdk-item data-cmdk-action="new-issue"><span class="cmdk-kind">action</span>New issue</button>
-{{end}}{{if or .AgentText .TeamKey .Teams}}<button type="button" data-cmdk-item data-cmdk-action="copy-agent"><span class="cmdk-kind">action</span>Copy agent instructions</button>
-{{end}}</div>{{end}}
 <div id="cmdk-goto" class="cmdk-group">
 <h3>Go to</h3>
 <a data-cmdk-item href="{{.BoardBase}}"><span class="cmdk-kind">board</span>{{if .TeamKey}}{{.TeamKey}} board{{else}}Board{{end}}</a>
@@ -143,6 +139,12 @@
 <a data-cmdk-item href="{{.BoardBase}}settings/access"><span class="cmdk-kind">settings</span>Access, tokens and sign-in</a>
 {{end}}{{range .Teams}}<a data-cmdk-item href="{{.Href}}"><span class="cmdk-kind">team</span>{{if .Emoji}}{{.Emoji}} {{end}}{{.Key}} · {{.Name}}</a>
 {{end}}</div>
+{{if or .CanCreate .AgentText}}<div id="cmdk-actions" class="cmdk-group">
+<h3>Actions</h3>
+{{if .CanCreate}}<button type="button" data-cmdk-item data-cmdk-action="new-issue"><span class="cmdk-kind">action</span>New issue</button>
+{{end}}{{if .AgentText}}<button type="button" data-cmdk-item data-cmdk-action="copy-agent"><span class="cmdk-kind">action</span>Copy agent instructions</button>
+<pre id="cmdk-agent-text" hidden>{{.AgentText}}</pre>
+{{end}}</div>{{end}}
 <p id="cmdk-none" class="cmdk-none" hidden>Nothing matches. Enter searches every field.</p>
 </div>
 </dialog>{{end}}
