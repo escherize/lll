@@ -324,7 +324,11 @@ def main():
             assert cli(disable_token, 'whoami', code=6).returncode != 0
             remaining = expect(200, disable_path, {'preview': True}, manager_token)
             assert set(remaining['claims']) == {first_key, second_key}
-            checks.append('Admin preview lists claim keys, stale confirmation refuses, disable retires the CLI token and preserves claims')
+            query = urllib.parse.urlencode({'filter': f'member="{disable_bot["id"]}" && actor="{manager["id"]}"'})
+            disable_events = expect(200, events_path + '?' + query, token=manager_token)['items']
+            assert len(disable_events) == 1, disable_events
+            assert disable_events[0]['actor_kind'] == 'person' and 'mode' in disable_events[0]['changes']
+            checks.append('Admin preview lists claim keys, stale confirmation refuses, disable retires the CLI token, preserves claims, and attributes the permission event to the Admin')
 
             # Self-grants are explicit and leave the same audit evidence.
             self_grant = change(manager, manager_token, team=finance, role='viewer')

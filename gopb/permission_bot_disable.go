@@ -58,6 +58,7 @@ func (m permissionManager) disableBot(id, revision string, preview bool) (botDis
 		if revision != plan.Revision {
 			return botDisablePlan{}, router.NewApiError(http.StatusConflict, "the bot or its claims changed; review the disable again", nil)
 		}
+		stampPermissionActor(bot, s.actor)
 		if err := disableBot(s.app, bot); err != nil {
 			return botDisablePlan{}, err
 		}
