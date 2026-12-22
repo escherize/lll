@@ -198,9 +198,7 @@ fn run_bulk_list(
       "--since needs a non-empty continuation cursor",
     ))
   }
-  let Some(team) = records.configured_team(ctx)? else {
-    return Err(records.no_team())
-  }
+  let team = list_team(input, noun)?
   let project = if p.given("--project") {
     records.resolve_project(ctx, team.id, p.one("--project"))?.id.string()
   } else {

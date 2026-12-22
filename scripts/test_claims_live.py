@@ -96,6 +96,11 @@ for actor, p in results:
         assert p.returncode != 0 and 'already claimed by' in p.stderr, p.stderr
         assert 'lll issue release ' + key + ' --force' in p.stderr, p.stderr
 actor = next(a for a in actors if a['id'] == holder)
+other = next(a for a in actors if a['id'] != holder)
+p = cli('--json-errors', 'issue', 'claim', key, actor=other)
+assert p.returncode == 4, p.stderr
+error = json.loads(p.stderr.splitlines()[-1])['error']
+assert error['reason'] == 'claim_held' and 'next' not in error, error
 assert cli('issue', 'claim', key, actor=actor).returncode == 0
 assert state()['claim']['id'] == held['claim']['id']
 assert state()['claim']['claimed'] == held['claim']['claimed']
