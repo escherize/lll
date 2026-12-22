@@ -105,7 +105,8 @@ async page => {
       const s = getComputedStyle(el);
       return [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft];
     });
-    if (JSON.stringify(padding) !== JSON.stringify(['16px', '12px', '24px', '12px']))
+    // The sides are the phone's reading gutter (LLL-1046).
+    if (JSON.stringify(padding) !== JSON.stringify(['16px', '16px', '24px', '16px']))
       throw new Error(`mobile Settings padding overridden at ${width}px: ${JSON.stringify(padding)}`);
     const nav = page.getByRole('navigation', {name: 'Settings sections'});
     const layout = await nav.evaluate(el => ({width: el.clientWidth, parent: el.parentElement.clientWidth}));

@@ -1659,6 +1659,20 @@ $_out"
   assert_contains "$keyed_writes" 'keyed writes passed' "browser: a resent create is stored once"
   assert_not_contains "$keyed_writes" "### Error" "keyed writes browser errors"
 
+  # LLL-1043: a write confirms itself without taking focus or a draft.
+  toasts_js=$(sed -e "s|__TEAM__|KEYW|g" "$REPO_ROOT"/scripts/browser_toasts.js)
+  toasts=$(pw_step "browser: toasts (browser_toasts.js)" run-code "$toasts_js")
+  assert_contains "$toasts" 'toasts confirm writes and keep focus and drafts' "browser: toasts"
+
+  # LLL-1046: every page, and every row on it, starts at one of two gutters.
+  "$LIN" project create --team KEYW -n "Gutter project" >/dev/null
+  "$LIN" doc create --team KEYW -s gutter-doc -t "Gutter doc" -b "Keyed text" >/dev/null
+  gutter_key=$("$LIN" issue list --team KEYW | grep -o 'KEYW-[0-9]*' | head -1)
+  "$LIN" issue update "$gutter_key" -b "Keyed text" >/dev/null
+  gutters_js=$(sed -e "s|__TEAM__|KEYW|g; s|__WORD__|keyed|g; s|__KEY__|$gutter_key|g; s|__SLUG__|gutter-doc|g" "$REPO_ROOT"/scripts/browser_gutters.js)
+  gutters=$(pw_step "browser: gutters (browser_gutters.js)" run-code "$gutters_js")
+  assert_contains "$gutters" 'every page starts at its gutter' "browser: gutters"
+
   # LLL-1007: a write that cannot reach the server says so, then lands.
   stalled_write=$(pw_step "browser: stalled write (browser_stalled_write.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_stalled_write.js)")
   assert_contains "$stalled_write" 'stalled write passed' "browser: a write that cannot reach the server says so"

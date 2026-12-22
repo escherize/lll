@@ -269,6 +269,8 @@ fn design_vm() -> Result<DesignVM, pb.CliError> {
     groups: [
       DesignGroupVM { id: "messages", title: "Messages and errors", specimens: [
         specimen("Flash, notices and the error page", "ds-messages", "", "design-messages", DESIGN_TITLE)?,
+        specimen("Toast, naming a new issue", "ds-toast", "", "toast", ToastVM { id: "new", text: "Filed", key: "DESIGN-1" })?,
+        specimen("Toast, long", "ds-toast", "", "toast", ToastVM { id: "long", text: f"DESIGN-1: project set to {DESIGN_TITLE}", key: "" })?,
       ] },
       DesignGroupVM { id: "cards", title: "Board", specimens: [
         specimen("Columns and cards", "", "", "board", BoardVM { columns, .. })?,
