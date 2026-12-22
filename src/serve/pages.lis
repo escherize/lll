@@ -333,12 +333,17 @@ fn board_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
     },
   }
   let raw_mode = wants_raw(w, r)
-  let compose = match compose_vm(ctx, team_id, roster) {
-    Ok(c) => c,
-    Err(e) => {
-      http.Error(w, e.message, 500)
-      return
-    },
+  let read_only = team.archived || !viewer_writes_team(viewer, team.id)
+  let compose = if read_only {
+    ComposeVM { .. }
+  } else {
+    match compose_vm(ctx, team_id, roster) {
+      Ok(c) => c,
+      Err(e) => {
+        http.Error(w, e.message, 500)
+        return
+      },
+    }
   }
 
   let mut pairs: Slice<string> = []
@@ -377,6 +382,7 @@ fn board_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
     compose,
     team_key: team.key,
     team_archived: team.archived,
+    read_only,
     view_cookie_name,
     view_restored,
     order,
@@ -500,7 +506,9 @@ fn issue_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
     write_raw(w, issue_raw(page))
     return
   }
-  if let Ok(Some(_)) = fetch_favorite(ctx, issue.id) { page.favorited = true }
+  if let Viewer.Full = viewer {
+    if let Ok(Some(_)) = fetch_favorite(ctx, issue.id) { page.favorited = true }
+  }
   page.emojis = emoji_catalog()
   let rail = with_agent_text(rail_for(ctx, viewer, "board", me, team), r, own, canonical)
   let vm = PageVM { rail, page }

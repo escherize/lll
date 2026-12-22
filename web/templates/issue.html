@@ -20,12 +20,12 @@
       <div class="crumbs"><a href="{{.Rail.BoardBase}}">Board</a><span class="sep">›</span><span class="here">{{.Page.Key}}</span></div>
       <div class="spacer"></div>
       {{template "agent-copy" .Rail}}
-      <!-- The star sits in the topbar, OUTSIDE #issue-detail, so $fav is
+      {{if not .Rail.Scoped}}<!-- The star sits in the topbar, OUTSIDE #issue-detail, so $fav is
            never wiped by an issue morph. It posts the state it just moved to
            rather than "toggle", so the button and the server cannot disagree.
            The rail's group updates from the server over SSE; this one control
            flips locally so the click feels immediate. -->
-      <button type="button" id="fav-star" class="fav-star" aria-label="Favorite for the workspace" data-signals:fav="{{if .Page.Favorited}}true{{else}}false{{end}}" data-class:on="$fav" data-attr:aria-pressed="$fav ? 'true' : 'false'" data-attr:title="$fav ? 'Starred for the whole workspace; click to unstar' : 'Star for the whole workspace'" data-on:click="$fav = !$fav; @post('/favorite?key={{.Page.Key}}&on=' + $fav)"><svg width="14" height="14"><use href="#ic-star"/></svg></button>
+      <button type="button" id="fav-star" class="fav-star" aria-label="Favorite for the workspace" data-signals:fav="{{if .Page.Favorited}}true{{else}}false{{end}}" data-class:on="$fav" data-attr:aria-pressed="$fav ? 'true' : 'false'" data-attr:title="$fav ? 'Starred for the whole workspace; click to unstar' : 'Star for the whole workspace'" data-on:click="$fav = !$fav; @post('/favorite?key={{.Page.Key}}&on=' + $fav)"><svg width="14" height="14"><use href="#ic-star"/></svg></button>{{end}}
     </header>
     <div id="flash" class="flash" hidden role="alert" aria-atomic="true"></div>
     <!-- Title-edit state lives here, OUTSIDE #issue-detail (the SSE morph
