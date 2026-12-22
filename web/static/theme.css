@@ -2182,7 +2182,9 @@ input:focus, textarea:focus, select:focus {
   animation: toast-hold 6s linear forwards;
 }
 .toast:hover, .toast:focus-within { animation-play-state: paused; }
-.toast a, .toast button { pointer-events: auto; }
+/* In the create dialog the page underneath is the backdrop, and a click on it
+   closes the draft. There the whole toast takes the pointer. */
+.toast a, .toast button, #ni-dialog .toast { pointer-events: auto; }
 .toast-text { min-width: 0; overflow-wrap: anywhere; }
 .toast a { color: var(--accent); font-variant-numeric: tabular-nums; }
 .toast button { flex: none; display: flex; padding: 5px; background: none; border: 0; border-radius: 4px; color: var(--text-3); cursor: pointer; }
