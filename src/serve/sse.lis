@@ -674,7 +674,7 @@ fn issue_for_reader(hub: Hub, reader: Reader, key: string, client_id: int) -> Re
     // A reader that cannot write never gets a claim button (LLL-545).
     if !reader.access.map_or(reader.writes, |a| a.writes_team(issue.team)) { vm.claim_read_only = true }
   }
-  let html = render("issue-detail", vm)?
+  let html = render("issue-update", vm)?
   let _ = hub.broadcast.send(Broadcast {
     scope: f"issue:{key}", reader: reader.key, payload: patch_event(html),
     description: Some(description), client_id,

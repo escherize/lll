@@ -4,7 +4,7 @@
      view model. Fragments below are rendered from `.Page`'s type alone. */}}
 <head>
 <meta charset="utf-8">
-<title>lll - {{.Page.Key}}</title>
+{{template "issue-title" .Page}}
 <link rel="stylesheet" href="/static/theme.css">
 {{template "accent-head" .Rail}}
 <!-- Vendored rather than CDN (TASK-74); see board.html for why. -->
@@ -48,6 +48,9 @@
 </div>
 </body>
 </html>{{end}}
+
+{{define "issue-title"}}<title id="issue-title">lll - {{.Key}}{{if and (not .Deleted) .Title}} · {{.Title}}{{end}}</title>{{end}}
+{{define "issue-update"}}{{template "issue-title" .}}{{template "issue-detail" .}}{{end}}
 
 {{define "issue-detail"}}<article id="issue-detail" class="issue-detail">
 {{if .Deleted}}<p class="deleted">{{.Key}} was deleted.</p>

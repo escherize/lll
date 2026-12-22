@@ -1119,7 +1119,7 @@ $_out"
     for (const [path, title] of [
       ['/', 'lll - ENG board'],
       ['/?assignee=e2e', 'lll - ENG my issues'],
-      ['/issue/ENG-1', 'lll - ENG-1'],
+      ['/issue/ENG-1', 'lll - ENG-1 · Web board issue'],
       ['/issues', 'lll - ENG all issues'],
       ['/projects', 'lll - ENG projects'],
       ['/settings', 'lll - ENG settings'],
