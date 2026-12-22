@@ -1633,6 +1633,11 @@ $_out"
   assert_contains "$keyed_writes" 'keyed writes passed' "browser: a resent create is stored once"
   assert_not_contains "$keyed_writes" "### Error" "keyed writes browser errors"
 
+  # LLL-1043: a write confirms itself without taking focus or a draft.
+  toasts_js=$(sed -e "s|__TEAM__|KEYW|g" "$REPO_ROOT"/scripts/browser_toasts.js)
+  toasts=$(pw_step "browser: toasts (browser_toasts.js)" run-code "$toasts_js")
+  assert_contains "$toasts" 'toasts confirm writes and keep focus and drafts' "browser: toasts"
+
   # LLL-1007: a write that cannot reach the server says so, then lands.
   stalled_write=$(pw_step "browser: stalled write (browser_stalled_write.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_stalled_write.js)")
   assert_contains "$stalled_write" 'stalled write passed' "browser: a write that cannot reach the server says so"

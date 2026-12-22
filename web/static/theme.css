@@ -2133,3 +2133,36 @@ input:focus, textarea:focus, select:focus {
   opacity: 0.55;
   transition: opacity 120ms ease 150ms;
 }
+
+/* ── Toasts (LLL-1043) ───────────────────────────────────
+   One confirmation at a time, bottom right, above the page. The host lets
+   clicks through; only the toast takes them. The animation is the timer
+   (see toasts.html), so reduced motion keeps the time and drops the move. */
+.toasts { position: fixed; right: 16px; bottom: 16px; z-index: 50; max-width: min(360px, calc(100vw - 32px)); pointer-events: none; }
+.toast {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 6px 6px 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-left: 2px solid var(--st-done);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  font-size: 12.5px;
+  pointer-events: auto;
+  animation: toast-hold 6s linear forwards;
+}
+.toast:hover, .toast:focus-within { animation-play-state: paused; }
+.toast-text { min-width: 0; overflow-wrap: anywhere; }
+.toast a { color: var(--accent); font-variant-numeric: tabular-nums; }
+.toast button { flex: none; display: flex; padding: 5px; background: none; border: 0; border-radius: 4px; color: var(--text-3); cursor: pointer; }
+.toast button:hover { background: var(--bg-hover); color: var(--text); }
+@media (pointer: coarse) { .toast button { padding: 13px; } }
+@keyframes toast-hold { from, to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  .toast { animation-name: toast-rise; }
+  @keyframes toast-rise {
+    0% { opacity: 0; transform: translateY(6px); }
+    2.5%, 97% { opacity: 1; transform: none; }
+    100% { opacity: 0; }
+  }
+}

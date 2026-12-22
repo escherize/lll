@@ -1,0 +1,13 @@
+{{/* LLL-1043: a successful write confirms itself here. The server sends one
+     toast as the inner content of #toasts, so a new toast replaces the last.
+     The region is on the page before any toast, which is what lets a screen
+     reader announce one. The CSS animation is the timer: Datastar removes
+     the toast when it ends, and hover or focus pauses it. Holding back the
+     mousedown keeps focus in whatever the person was typing in.
+
+     The dot of "toasts" is the id of the create dialog, or "". An open modal
+     dialog makes the rest of the page inert, and a click on a toast behind
+     it would count as a click outside and close the draft. So the region
+     moves into the dialog while $ni_open holds, and back to <body> after. */}}
+{{define "toasts"}}<div id="toasts" class="toasts" role="status" aria-label="Notifications"{{if .}} data-effect="(home => el.parentElement === home || home.append(el))($ni_open ? document.getElementById('{{.}}') : document.body)"{{end}}></div>{{end}}
+{{define "toast"}}<div id="toast-{{.Id}}" class="toast" data-on:animationend="el.remove()"><span class="toast-text">{{.Text}}{{if .Key}} <a href="/issue/{{.Key}}">{{.Key}}</a>{{end}}</span><button type="button" aria-label="Dismiss" data-on:mousedown="evt.preventDefault()" data-on:click="document.getElementById('toast-{{.Id}}').remove()"><svg width="14" height="14" aria-hidden="true"><use href="#ic-close"/></svg></button></div>{{end}}

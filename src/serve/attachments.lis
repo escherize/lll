@@ -98,14 +98,14 @@ fn attachment_upload(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> R
   // Replace just the upload form to clear its file input after success.
   // It lives outside the issue morph boundary, preserving pending choices
   // and the separate comment draft during unrelated realtime updates.
-  Ok(replace_event("#attachment-upload", html))
+  Ok(replace_event("#attachment-upload", html) + issue_toast(issue, f"{header.Filename} attached"))
 }
 
 fn attachment_remove(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<string, pb.CliError> {
   let who = acting_as(v)?
   let issue = who.issue(r.FormValue("key"))?
   attachments.remove(who.reads, who.caller, issue, r.FormValue("file"))?
-  Ok("")
+  Ok(issue_toast(issue, "attachment removed"))
 }
 
 fn attachment_download(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>) {
