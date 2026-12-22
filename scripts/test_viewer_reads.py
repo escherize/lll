@@ -102,7 +102,8 @@ with tempfile.TemporaryDirectory(prefix='lll-658-') as directory:
             return call(board, path, headers={'Cookie': 'lll_board=' + tok})
 
         # --- a team link reads as its team's link viewer ---
-        for path in ['/t/ALPHA/', '/t/ALPHA/?raw', '/t/ALPHA/issues', '/t/ALPHA/issue/ALPHA-1',
+        for path in ['/t/ALPHA/', '/t/ALPHA/?raw', '/t/ALPHA/attention', '/t/ALPHA/attention?raw',
+                     '/t/ALPHA/issues', '/t/ALPHA/issue/ALPHA-1',
                      '/t/ALPHA/issue/ALPHA-1?raw', '/t/ALPHA/search?q=alpha&raw', '/t/ALPHA/docs?raw']:
             code, body, headers = page(path, link)
             assert code == 200 and ('alpha work' in body or path.endswith('docs?raw')), (path, code)
@@ -110,7 +111,8 @@ with tempfile.TemporaryDirectory(prefix='lll-658-') as directory:
                 assert marker not in body, f'link {path} leaked {marker!r}'
             # The link viewer's PocketBase token never reaches the browser.
             assert 'eyJ' not in body and 'eyJ' not in str(headers), f'link {path} carries a token'
-        for path in ['/t/BETA/', '/t/BETA', '/t/ALPHA/issue/BETA-1', '/issue/BETA-1', '/events?team=BETA',
+        for path in ['/t/BETA/', '/t/BETA', '/t/BETA/attention', '/t/ALPHA/issue/BETA-1', '/issue/BETA-1',
+                     '/events?team=BETA', '/events?page=attention&team=BETA', '/events?page=attention&team=beta',
                      '/events?page=issue&key=BETA-1', '/events?team=beta', '/t/BETA/search?q=zebra']:
             assert page(path, link)[0] == 404, path
         assert 'zebra' in page('/t/BETA/', BOARD_TOKEN)[1], 'control: the board token sees BETA'
@@ -138,6 +140,14 @@ with tempfile.TemporaryDirectory(prefix='lll-658-') as directory:
         streams.append(subprocess.Popen(['curl', '-sN', '-H', f'Cookie: lll_board={readonly_tok}',
                                          board + '/events?page=issue&key=ALPHA-1'],
                                         stdout=rout.open('w'), stderr=subprocess.DEVNULL, start_new_session=True))
+        gatt = root / 'guest-attention.sse'
+        streams.append(subprocess.Popen(['curl', '-sN', '-H', f'Cookie: lll_board={guest_tok}',
+                                         board + '/events?page=attention&team=ALPHA'],
+                                        stdout=gatt.open('w'), stderr=subprocess.DEVNULL, start_new_session=True))
+        ratt = root / 'readonly-attention.sse'
+        streams.append(subprocess.Popen(['curl', '-sN', '-H', f'Cookie: lll_board={readonly_tok}',
+                                         board + '/events?page=attention&team=ALPHA'],
+                                        stdout=ratt.open('w'), stderr=subprocess.DEVNULL, start_new_session=True))
 
         def wait_for(path, needle):
             deadline = time.monotonic() + 15
@@ -150,6 +160,8 @@ with tempfile.TemporaryDirectory(prefix='lll-658-') as directory:
             wait_for(capture, 'alpha work')
         wait_for(gout, 'alpha work')
         wait_for(rout, 'alpha work')
+        wait_for(gatt, 'alpha work')
+        wait_for(ratt, 'alpha work')
         call(api, f"/api/collections/issues/records/{ib['id']}", {'title': 'zebra moved'}, su, 'PATCH')
         call(api, f"/api/collections/issues/records/{ia['id']}", {'title': 'alpha moved'}, su, 'PATCH')
         wait_for(out, 'alpha moved')
@@ -157,9 +169,13 @@ with tempfile.TemporaryDirectory(prefix='lll-658-') as directory:
             wait_for(capture, 'alpha moved')
         wait_for(gout, 'alpha moved')
         wait_for(rout, 'alpha moved')
+        wait_for(gatt, 'alpha moved')
+        wait_for(ratt, 'alpha moved')
         time.sleep(.5)
-        for marker in HIDDEN:
-            assert marker not in out.read_text(), f'link stream leaked {marker!r}'
+        for capture in (out, gatt, ratt):
+            text = capture.read_text()
+            for marker in HIDDEN:
+                assert marker not in text, f'{capture.name} leaked {marker!r}'
         # Read as the guest, the live detail offers the guest's own claim.
         live_detail = gout.read_text().rsplit('id="issue-detail"', 1)[-1]
         assert 'alpha moved' in live_detail, 'latest detail did not contain the update'
@@ -174,14 +190,20 @@ with tempfile.TemporaryDirectory(prefix='lll-658-') as directory:
         # viewer who can write the team gets the form that answers it, on the
         # page and in a live update, and the read-only POST is refused.
         for who, tok in [('read-only member', readonly_tok), ('team link', link)]:
-            code, body, _ = page('/t/ALPHA/issue/ALPHA-1', tok)
-            assert code == 200 and 'who may answer this' in body, f'{who} does not see the ask'
-            assert 'answer-form-' not in body and 'name="answer"' not in body, f'{who} is shown the answer form'
-        code, body, _ = page('/t/ALPHA/issue/ALPHA-1', guest_tok)
-        assert 'who may answer this' in body and f'id="answer-form-{ask["id"]}"' in body, 'a writer has no answer form'
+            for path in ['/t/ALPHA/issue/ALPHA-1', '/t/ALPHA/attention']:
+                code, body, _ = page(path, tok)
+                assert code == 200 and 'who may answer this' in body, f'{who} does not see the ask on {path}'
+                assert 'answer-form-' not in body and 'name="answer"' not in body, f'{who} is shown the answer form on {path}'
+        for path in ['/t/ALPHA/issue/ALPHA-1', '/t/ALPHA/attention']:
+            code, body, _ = page(path, guest_tok)
+            assert 'who may answer this' in body and f'id="answer-form-{ask["id"]}"' in body, f'a writer has no answer form on {path}'
         assert 'who may answer this' in readonly_fragments, 'the read-only live update lost the ask'
         assert 'answer-form-' not in readonly_fragments, 'live update offered a read-only answer form'
         assert f'id="answer-form-{ask["id"]}"' in live_detail, 'live update lost the writer\'s answer form'
+        live_att_guest = gatt.read_text().rsplit('id="attention-content"', 1)[-1]
+        live_att_ro = ratt.read_text().rsplit('id="attention-content"', 1)[-1]
+        assert 'who may answer this' in live_att_ro and 'answer-form-' not in live_att_ro, 'attention stream offered read-only answer form'
+        assert f'id="answer-form-{ask["id"]}"' in live_att_guest, 'attention stream lost writer answer form'
         def answer_as(tok, text):
             post = urllib.request.Request(board + '/answer', data=f"key=ALPHA-1&ask={ask['id']}&answer={text}".encode(), method='POST',
                                           headers={'Cookie': 'lll_board=' + tok, 'Origin': board,

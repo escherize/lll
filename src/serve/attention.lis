@@ -59,6 +59,7 @@ pub struct AttentionVM {
   pub read_only: bool,
   pub has_identity: bool,
   pub waiting: Slice<AttentionItemVM>,
+  pub unaddressed: Slice<AttentionItemVM>,
   pub mine: Slice<AttentionItemVM>,
   pub bots: Slice<BotWorkVM>,
   pub active_claims: int,
@@ -163,6 +164,11 @@ fn build_attention_vm(
   }
   let waiting = waiting_issues.map(|i| attention_item_vm(team.key, i, claimed.find(|c| c.issue == i.id), me.map_or("", |id| waiting_reason(id, i)), read_only, now))
   let mine = mine_issues.map(|i| attention_item_vm(team.key, i, claimed.find(|c| c.issue == i.id), "", read_only, now))
+  let shown_ids = waiting_ids.append(mine_issues.map(|i| i.id)...)
+  let unaddressed_issues = sort_by_recent(issues.filter(|i| {
+    !shown_ids.contains(i.id) && i.open_asks().any(|a| a.for_member.is_empty())
+  }))
+  let unaddressed = unaddressed_issues.map(|i| attention_item_vm(team.key, i, claimed.find(|c| c.issue == i.id), "Needs a person", read_only, now))
 
   let mut bots: Slice<BotWorkVM> = []
   let mut active_claims = 0
@@ -188,10 +194,12 @@ fn build_attention_vm(
     })
   }
   let mut open_asks = 0
-  for issue in issues { open_asks += issue.open_asks().length() }
+  for item in waiting { open_asks += item.asks.length() }
+  for item in unaddressed { open_asks += item.asks.length() }
+  for item in mine { open_asks += item.asks.length() }
   AttentionVM {
     team_key: team.key, team_archived: team.archived, read_only, has_identity: me.is_some(),
-    waiting, mine, bots: sort_bots(bots), active_claims, stalled_claims, open_asks,
+    waiting, unaddressed, mine, bots: sort_bots(bots), active_claims, stalled_claims, open_asks,
   }
 }
 
@@ -241,6 +249,13 @@ fn attention_raw(vm: AttentionVM) -> string {
     let why = if item.reason != "" { f" [{item.reason}]" } else { "" }
     lines = lines.append(f"- [{item.key}]({item.href}) | {cell(item.title)} | {item.state}{why}")
     for ask in item.asks { lines = lines.append(f"  - Ask ({ask.id}) by {line_text(ask.asker)}: {line_text(ask.question)}") }
+  }
+  if !vm.unaddressed.is_empty() {
+    lines = lines.append(f"\n## Needs a person ({vm.unaddressed.length()})")
+    for item in vm.unaddressed {
+      lines = lines.append(f"- [{item.key}]({item.href}) | {cell(item.title)} | {item.state} [Needs a person]")
+      for ask in item.asks { lines = lines.append(f"  - Ask ({ask.id}) by {line_text(ask.asker)}: {line_text(ask.question)}") }
+    }
   }
   lines = lines.append(f"\n## Mine ({vm.mine.length()})")
   for item in vm.mine {

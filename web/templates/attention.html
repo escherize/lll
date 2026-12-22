@@ -31,7 +31,7 @@
   <span class="att-stat"><b>{{len .Waiting}}</b> waiting on you</span>
   <span class="att-stat"><b>{{len .Mine}}</b> mine</span>
   <span class="att-stat"><b>{{len .Bots}}</b> {{if eq (len .Bots) 1}}bot{{else}}bots{{end}} at work</span>
-  <span class="att-stat"><b>{{.ActiveClaims}}</b> active {{if eq .ActiveClaims 1}}claim{{else}}claims{{end}}{{if .StalledClaims}} · <span class="att-pill att-stalled">{{.StalledClaims}} stalled</span>{{end}}</span>
+  <span class="att-stat"><b>{{.ActiveClaims}}</b> active {{if eq .ActiveClaims 1}}claim{{else}}claims{{end}}{{if .StalledClaims}} · <span class="att-pill att-stalled" title="No claim renewal or issue activity for at least 2 hours">{{.StalledClaims}} stalled</span>{{end}}</span>
   {{if .OpenAsks}}<span class="att-stat"><b>{{.OpenAsks}}</b> open {{if eq .OpenAsks 1}}ask{{else}}asks{{end}}</span>{{end}}
 </div>
 <section id="att-waiting" class="att-section" aria-labelledby="att-waiting-h">
@@ -39,6 +39,10 @@
   {{if .Waiting}}<ul class="att-list">{{range .Waiting}}{{template "attention-item" .}}{{end}}</ul>
   {{else}}<p class="att-empty">{{if .HasIdentity}}Nothing is waiting on you right now.{{else}}Sign in as a member to see items waiting on you.{{end}}</p>{{end}}
 </section>
+{{if .Unaddressed}}<section id="att-unaddressed" class="att-section" aria-labelledby="att-unaddressed-h">
+  <h2 id="att-unaddressed-h">Needs a person <span class="count">{{len .Unaddressed}}</span></h2>
+  <ul class="att-list">{{range .Unaddressed}}{{template "attention-item" .}}{{end}}</ul>
+</section>{{end}}
 <section id="att-mine" class="att-section" aria-labelledby="att-mine-h">
   <h2 id="att-mine-h">Mine <span class="count">{{len .Mine}}</span></h2>
   {{if .Mine}}<ul class="att-list">{{range .Mine}}{{template "attention-item" .}}{{end}}</ul>
@@ -47,7 +51,7 @@
 <section id="att-bots" class="att-section" aria-labelledby="att-bots-h">
   <h2 id="att-bots-h">Bots at work <span class="count">{{len .Bots}}</span></h2>
   {{if .Bots}}<ul class="att-list">{{range .Bots}}<li class="att-row att-bot" id="att-b-{{.ClaimId}}">
-    <div class="att-row-head">{{template "avatar" .Avatar}}<span class="att-bot-name">{{.BotName}}{{if .Agent}} <span class="att-muted">via {{.Agent}}</span>{{end}}</span>{{if .OwnerName}}<span class="att-muted">owned by {{.OwnerName}}</span>{{end}}{{if .IsMine}}<span class="att-pill att-yours">yours</span>{{end}}{{if .Stalled}}<span class="att-pill att-stalled">stalled</span>{{end}}<span class="att-spacer"></span><span class="att-age">claimed {{template "age" .ClaimAge}}</span></div>
+    <div class="att-row-head">{{template "avatar" .Avatar}}<span class="att-bot-name">{{.BotName}}{{if .Agent}} <span class="att-muted">via {{.Agent}}</span>{{end}}</span>{{if .OwnerName}}<span class="att-muted">owned by {{.OwnerName}}</span>{{end}}{{if .IsMine}}<span class="att-pill att-yours">yours</span>{{end}}{{if .Stalled}}<span class="att-pill att-stalled" title="No claim renewal or issue activity for at least 2 hours">stalled</span>{{end}}<span class="att-spacer"></span><span class="att-age">claimed {{template "age" .ClaimAge}}</span></div>
     <div class="att-row-sub"><span class="att-state" title="{{.IssueStateLabel}}">{{template "state-icon" .IssueState}}</span><a class="att-key" href="{{.IssueHref}}">{{.IssueKey}}</a>{{if .IssueEmoji}}<span class="emoji">{{.IssueEmoji}}</span>{{end}}<a class="att-title" href="{{.IssueHref}}">{{.IssueTitle}}</a></div>
   </li>{{end}}</ul>
   {{else}}<p class="att-empty">No bots currently hold claims on this team.</p>{{end}}
@@ -56,7 +60,7 @@
 
 {{define "attention-item"}}<li class="att-row" id="att-item-{{.Id}}">
   <div class="att-row-head">
-    <span class="att-state" title="{{.StateLabel}}">{{template "state-icon" .State}}</span><a class="att-key" href="{{.Href}}">{{.Key}}</a>{{if ne .Prio "none"}}<span class="att-prio" title="{{.PrioLabel}}">{{template "priority-icon" .Prio}}</span>{{end}}{{if .Emoji}}<span class="emoji">{{.Emoji}}</span>{{end}}<a class="att-title" href="{{.Href}}">{{.Title}}</a>{{if .Reason}}<span class="att-pill att-reason">{{.Reason}}</span>{{end}}{{if .ClaimHolder}}<span class="att-claim">{{.ClaimHolder}}{{if .ClaimAgent}} ({{.ClaimAgent}}){{end}}{{if .ClaimStalled}} <span class="att-pill att-stalled">stalled</span>{{end}}</span>{{end}}<span class="att-spacer"></span>{{if .ActivityTime.Text}}<span class="att-age">{{template "age" .ActivityTime}}</span>{{end}}
+    <span class="att-state" title="{{.StateLabel}}">{{template "state-icon" .State}}</span><a class="att-key" href="{{.Href}}">{{.Key}}</a>{{if ne .Prio "none"}}<span class="att-prio" title="{{.PrioLabel}}">{{template "priority-icon" .Prio}}</span>{{end}}{{if .Emoji}}<span class="emoji">{{.Emoji}}</span>{{end}}<a class="att-title" href="{{.Href}}">{{.Title}}</a>{{if .Reason}}<span class="att-pill att-reason">{{.Reason}}</span>{{end}}{{if .ClaimHolder}}<span class="att-claim">{{.ClaimHolder}}{{if .ClaimAgent}} ({{.ClaimAgent}}){{end}}{{if .ClaimStalled}} <span class="att-pill att-stalled" title="No claim renewal or issue activity for at least 2 hours">stalled</span>{{end}}</span>{{end}}<span class="att-spacer"></span>{{if .ActivityTime.Text}}<span class="att-age">{{template "age" .ActivityTime}}</span>{{end}}
   </div>
   {{if .Asks}}<div class="att-asks">{{range .Asks}}<div class="ask" id="ask-{{.Id}}">
     <p class="meta"><b>{{.Asker}}</b> asked{{if .Target}} {{.Target}}{{end}} · {{template "age" .AgeTime}}</p>

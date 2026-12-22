@@ -82,3 +82,32 @@ fn anonymous_team_link_shows_bots_but_no_personal_sections() {
   let vm = build_attention_vm(team, None, [issue], claims, Roster { members }, true, now)
   assert !vm.has_identity && vm.waiting.is_empty() && vm.mine.is_empty() && vm.bots.length() == 1 && !vm.bots[0].is_mine
 }
+
+#[test]
+fn unaddressed_bot_ask_is_shown_and_other_members_ask_is_not_counted() {
+  let team = models.Team { id: "t1", key: "ENG", name: "Eng", .. }
+  let members = att_members()
+  let now = time.Date(2026, time.December, 22, 16, 0, 0, 0, time.UTC)
+  let mut bot_asked = att_issue("i8", 8, "Bot needs input", "in-progress", "2026-12-22 15:50:00.000Z")
+  bot_asked.expand.asks_via_issue = [models.IssueAsk {
+    id: "ask-any", issue: "i8", question: "Which migration?", asker: "b1", asker_name: "bot-alpha",
+    agent: "wt-2", for_member: "", status: "open", created: "2026-12-22 15:48:00.000Z",
+    expand: models.AskExpand { asker: members[2], .. }, ..
+  }]
+  let mut other_asked = att_issue("i9", 9, "For bob", "todo", "2026-12-22 15:40:00.000Z")
+  other_asked.expand.asks_via_issue = [models.IssueAsk {
+    id: "ask-bob", issue: "i9", question: "For bob only", asker: "b2", asker_name: "bot-beta",
+    for_member: "m2", status: "open", created: "2026-12-22 15:39:00.000Z",
+    expand: models.AskExpand { asker: members[3], for_member: members[1], .. }, ..
+  }]
+  let claims = [models.Claim { id: "c8", issue: "i8", member: "b1", created: "2026-12-22 15:45:00.000Z", updated: "2026-12-22 15:45:00.000Z", expand: models.ClaimExpand { member: members[2] }, .. }]
+  let vm = build_attention_vm(team, Some(members[0].id), [bot_asked, other_asked], claims, Roster { members }, false, now)
+  assert vm.waiting.is_empty() && vm.mine.is_empty() && vm.bots.length() == 1
+  assert vm.unaddressed.map(|x| x.key).equals(["ENG-8"])
+  assert vm.open_asks == 1
+  let assert Ok(html) = render("attention-content", vm)
+  assert html.contains("id=\"att-unaddressed\"") && html.contains("id=\"answer-form-ask-any\"") && html.contains("Which migration?")
+  assert !html.contains("For bob only")
+  let md = attention_raw(vm)
+  assert md.contains("## Needs a person (1)") && md.contains("Which migration?") && !md.contains("For bob only")
+}

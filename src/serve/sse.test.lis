@@ -1,3 +1,5 @@
+import "go:net/http"
+import "go:net/http/httptest"
 import "config"
 import "pb"
 import "models"
@@ -211,4 +213,27 @@ fn replace_event_names_its_selector_and_every_line() {
   let ev = replace_event("#comment-form", "<a>\n</a>")
   assert ev == "event: datastar-patch-elements\ndata: mode replace\ndata: selector #comment-form\ndata: elements <a>\ndata: elements </a>\n\n"
   assert patch_event("<a>") == "event: datastar-patch-elements\ndata: elements <a>\n\n"
+}
+
+#[test]
+fn attention_events_route_issue_claim_and_ask_refreshes() {
+  let mut issue = models.Issue { id: "i4", team: "t1", number: 4, .. }
+  issue.expand.team.key = "ENG"
+  let issue_ev = realtime.RecordEvent { topic: "issues", action: realtime.Action.Update, change: realtime.Change.Issue(issue), data: "" }
+  assert event_refreshes(issue_ev).map(refresh_key).equals(["board:ENG", "attention:ENG", "issue:ENG-4", "favorites"])
+
+  let claim_ev = realtime.RecordEvent { topic: "claims", action: realtime.Action.Create, change: realtime.Change.Claim(models.Claim { issue: "i4", .. }), data: "" }
+  let ask_ev = realtime.RecordEvent { topic: "asks", action: realtime.Action.Create, change: realtime.Change.Ask(models.IssueAsk { issue: "i4", .. }), data: "" }
+  assert event_refreshes(claim_ev).map(refresh_key).equals(["resolve:i4"])
+  assert event_refreshes(ask_ev).map(refresh_key).equals(["resolve:i4"])
+
+  let mut upstream = httptest.NewServer(Some(http.HandlerFunc(|w, _r| {
+    let _ = w.Write("{\"items\":[{\"id\":\"i4\",\"team\":\"t1\",\"number\":4,\"expand\":{\"team\":{\"key\":\"ENG\"}}}]}".bytes())
+  })))
+  defer upstream.Close()
+  let follow = Channel.buffered<Refresh>(4)
+  assert resolve_issue(test_client(upstream.URL, "tok", ""), ResolveRefresh { issue_id: "i4", board: true }, follow).is_ok()
+  let mut keys: Slice<string> = []
+  for _ in 0..3 { keys = keys.append(refresh_key(follow.receive().unwrap_or(Refresh.Views))) }
+  assert keys.equals(["issue:ENG-4", "attention:ENG", "board:ENG"])
 }
