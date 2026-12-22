@@ -1636,6 +1636,16 @@ $_out"
   assert_contains "$stalled_write" 'stalled write passed' "browser: a write that cannot reach the server says so"
   assert_not_contains "$stalled_write" "### Error" "stalled write browser errors"
 
+  # LLL-1022: delayed write buttons mark aria-busy, dim, keep focus, survive
+  # live morphs, block duplicate clicks and recover on refusal or failure.
+  BUSY_PROBE=$("$LIN" issue create --team KEYW -t "Busy button probe" --json)
+  BUSY_KEY=$(printf '%s' "$BUSY_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
+  env -u LLL_TOKEN LLL_CONFIG_HOME="$ASK_HOME" "$LIN" issue ask "$BUSY_KEY" "Should we ship busy buttons?" --agent wt-a >/dev/null
+  busy_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__KEY__|$BUSY_KEY|" "$REPO_ROOT"/scripts/browser_busy_buttons.js)
+  busy_browser=$(pw_step "browser: busy write buttons (browser_busy_buttons.js)" run-code "$busy_js")
+  assert_contains "$busy_browser" 'busy buttons browser passed' "browser: write buttons stay busy through slow requests and live morphs"
+  assert_not_contains "$busy_browser" "### Error" "busy buttons browser errors"
+
   # LLL-101: save/reorder one row while other rows have unsaved drafts.
   for suffix in A B; do
     "$LIN" label create -n "Draft label $suffix" >/dev/null
