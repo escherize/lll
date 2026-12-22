@@ -246,7 +246,7 @@ fn the_contract_reference_is_the_table() {
 /// the rest print one scalar, a script, raw bytes or markdown.
 #[test]
 fn every_structured_read_takes_json() {
-  let scalar = ["lll issue download", "lll issue url", "lll issue id", "lll issue title", "lll issue branch-name", "lll board", "lll config get", "lll config check", "lll skill get", "lll completions bash", "lll completions zsh", "lll completions fish", "lll version"]
+  let scalar = ["lll issue download", "lll issue url", "lll issue id", "lll issue title", "lll issue branch-name", "lll issue brief", "lll board", "lll config get", "lll config check", "lll skill get", "lll completions bash", "lll completions zsh", "lll completions fish", "lll version"]
   for n in nouns() {
     let rows = match n.shape {
       flags.Shape.Single(c) => [(f"lll {n.name}", c)],
