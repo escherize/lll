@@ -50,10 +50,8 @@ when supplied.
 
 Expiry announcements and claimed-issue edit notifications carry
 `author_kind: "system"` (LLL-654), with no member author. Other comments
-have `""`. No
-request may set the field or edit a system comment, and a member's comment
-is always authored by that member, so neither kind of record can be planted
-by hand. Comments written before this are not relabelled. Only a comment's
+have `""`. Requests cannot set the field or edit a system comment. A member's
+comment is always authored by that member. Comments written before this are not relabelled. Only a comment's
 author may edit or delete it (a superuser still moderates), and every comment
 the server writes, the forced-release record included, carries
 `server_record`: no request may edit it and no member may delete it. The forced-release
@@ -76,9 +74,9 @@ kept: `/close`, `/assignment` with a `fields.state`, and a native PATCH of
 the issue record. Opt out with `keep_claim: true` on the claim routes, or
 `?keep_claim=true` on the PATCH; a PATCH names its session label as
 `?agent=LABEL`. A move by anyone else, or by another agent label on the same
-token, leaves the claim alone, as before: a PATCH carries no force and writes
-no comment. The CLI spells it `lll issue update KEY --state done
-[--keep-claim]`.
+token, leaves the claim alone and writes a system edit notice. The PATCH
+carries no force or forced-release comment. The CLI spells it
+`lll issue update KEY --state done [--keep-claim]`.
 
 ### Transition implementation
 
@@ -220,8 +218,8 @@ assignment continue to use native PATCH. This transaction contract does not
 imply that arbitrary direct record edits preserve the assignment policy, with
 one exception (LLL-516): a native PATCH that moves a claimed issue's assignee
 to anyone but the holder is refused unless the holder's own member sends it.
-PATCH carries no force and writes no comment, so everyone else, a superuser
-included, clears through the assignment operation with force.
+PATCH carries no force or forced-release comment. Everyone else, including
+a superuser, clears through the assignment operation with force.
 
 ## Verification and decisions
 

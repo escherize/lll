@@ -378,10 +378,11 @@ and names a recovery command without copying the token to stderr.
 
 A member's `owner`, `created_by`, `scope`, `teams`, `mode` and `team_keys` are
 absent when empty. `created_by` is the member record id of the bot that
-created a bot, set by the server; such a bot's `owner` is that bot's owner. A comment's `author_kind` is `"system"` on a comment the server wrote on
-its own (claim-expiry and claimed-issue edit notices have no `author`),
-and absent otherwise. Read the body to distinguish the notices; an edit
-notice leaves the claim in place. A doc's `last_editor` is the member record id of the member who last
+created a bot, set by the server; such a bot's `owner` is that bot's owner.
+A comment's `author_kind` is `"system"` on a comment the server wrote on
+its own (claim-expiry and claimed-issue edit notices have no `author`) and
+absent otherwise. Read the body to distinguish the notices. An edit notice
+leaves the claim in place. A doc's `last_editor` is the member record id of the member who last
 changed its content (`slug`, `title`, `kind`, `body`, `area` or `paths`), set
 by the server: the author until another member edits it. Linking an issue,
 confirming or refuting a finding, and a write that changes no content leave it
@@ -397,7 +398,8 @@ In `issue view --json` and `issue next --json`, comment `author_name` is
 `"hidden member"` for an inaccessible author and `""` for an empty relation.
 `server_record` is always a boolean: true for server-written comments,
 including forced-release notes attributed to a member, plus expiry and
-claimed-issue edit notes with `author_kind: "system"`. These fields need no extra member lookup.
+claimed-issue edit notes with `author_kind: "system"`. These fields need no
+extra member lookup.
 
 `lll watch --json` prints one event per line. Its timestamps are RFC3339;
 the covered envelope has `topic`, `action`, `record`, `key`, `cursor`, `seq`,
