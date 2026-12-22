@@ -544,6 +544,43 @@ with tempfile.TemporaryDirectory(prefix='lll-545-') as directory:
         full_rail = page('/t/ALPHA/', full)[1]
         for present in ['id="rail-favorites"', 'id="rail-views"', '/t/ALPHA/settings']:
             assert present in full_rail, f'control: board-token rail lost {present}'
+
+        # --- LLL-1010: hide board and issue controls the current login cannot use ---
+        ro2_rec, ro2_tok = member('reader2', scope='teams', teams=[alpha['id']], mode='ro')
+        write_controls = ['id="new-issue"', 'id="ni-modal"', 'draggable="true"', 'data-on:dragstart', 'data-on:drop']
+        # Board owner on active team keeps every control.
+        full_filtered = page('/t/ALPHA/?state=todo', full)[1]
+        for present in write_controls + ['Save view', 'id="sv-form"']:
+            assert present in full_filtered, f'board owner lost {present}'
+        assert 'id="fav-star"' in page('/t/ALPHA/issue/ALPHA-1', full)[1], 'board owner lost fav-star'
+        # Scoped read-write member keeps create/drag, loses workspace-wide Save view and star.
+        rw_filtered = page('/t/ALPHA/?state=todo', rw_tok)[1]
+        for present in write_controls:
+            assert present in rw_filtered, f'scoped rw member lost {present}'
+        for absent in ['Save view', 'id="sv-form"']:
+            assert absent not in rw_filtered, f'scoped rw member sees {absent}'
+        assert 'id="fav-star"' not in page('/t/ALPHA/issue/ALPHA-1', rw_tok)[1], 'scoped rw member sees fav-star'
+        # Scoped read-only member and team link lose composer, create dialog, drag, Save view and star.
+        for label, tok in [('ro member', ro2_tok), ('team link', link)]:
+            ro_filtered = page('/t/ALPHA/?state=todo', tok)[1]
+            for absent in write_controls + ['Save view', 'id="sv-form"']:
+                assert absent not in ro_filtered, f'{label} sees {absent}'
+            assert 'draggable="false"' in ro_filtered, f'{label} card missing draggable="false"'
+            assert 'id="fav-star"' not in page('/t/ALPHA/issue/ALPHA-1', tok)[1], f'{label} sees fav-star'
+        # Archived team hides write controls even for the board owner and scoped rw members.
+        _, arch, _ = call(api, '/api/collections/teams/records', {'key': 'ARCH', 'name': 'Archived Team'}, su)
+        issue(arch, 'archived task')
+        code, _, _ = call(api, f"/api/collections/teams/records/{arch['id']}", {'archived': True}, su, 'PATCH')
+        assert code == 200
+        arch_rw_rec, arch_rw_tok = member('arch-writer', scope='teams', teams=[arch['id']], mode='rw')
+        for label, tok, sees_save in [('board owner on archived', full, True), ('scoped rw on archived', arch_rw_tok, False)]:
+            arch_page = page('/t/ARCH/?state=todo', tok)[1]
+            assert 'id="archived-banner"' in arch_page, f'{label} missing archived banner'
+            for absent in write_controls:
+                assert absent not in arch_page, f'{label} sees {absent}'
+            assert 'draggable="false"' in arch_page, f'{label} card missing draggable="false"'
+            assert ('Save view' in arch_page) == sees_save, f'{label} Save view mismatch'
+            assert ('id="fav-star"' in page('/t/ARCH/issue/ARCH-1', tok)[1]) == sees_save, f'{label} fav-star mismatch'
     finally:
         for proc in streams:
             proc.terminate()
