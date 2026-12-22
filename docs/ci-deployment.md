@@ -21,9 +21,11 @@ unstarted.
 
 A job named `gate` passes only when every part, the macOS job and the
 deployment context pass, with one exception: when GitHub assigns no hosted
-macOS runner, it cancels the macOS job after 15 minutes before any step runs.
-The `gate` job reads that job through the Actions API. If the job was
-cancelled with no runner and no steps, the gate passes and shows a warning.
+macOS runner, it cancels the macOS job before any step runs. On 2026-12-22 that
+took 15 to 41 minutes. The `needs` context reports such a job as `abandoned`
+and the Actions API reports it as `cancelled`. The `gate` job reads it through
+the API. If the job had no runner and no steps, the gate passes and shows a
+warning.
 A macOS job that started and then failed or was cancelled still fails the
 gate (LLL-932). Between 2026-12-06 and 2026-12-08, 11 of 100 macOS attempts
 ended this way, 5 of them on main.
