@@ -2003,3 +2003,27 @@ input:focus, textarea:focus, select:focus {
     to { opacity: 1; transform: none; }
   }
 }
+
+/* ── Touch devices (LLL-1011) ──────────────────────────── */
+/* iOS Safari zooms the page when a focused control has text below 16px.
+   Keep `.title-edit input` at 19px; raise every smaller field and outrank
+   permissions.css's later `font: inherit` rules. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select,
+  .desc-edit textarea,
+  .prop select,
+  .ni-props select,
+  .flt-search input,
+  .sv-form input[name="name"],
+  .itbl-bar select,
+  .dl-q,
+  .claim-reason,
+  .cmdk-bar input,
+  .perm-app .perm-page select,
+  .perm-app .perm-filter input,
+  .perm-app .perm-signin input {
+    font-size: 16px;
+  }
+}
