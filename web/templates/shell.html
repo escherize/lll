@@ -122,6 +122,11 @@
 {{/* The search half. Empty until something is typed, and replaced wholesale
      by the handler's patch - the id is the contract. */}}
 <div id="cmdk-results" class="cmdk-group"></div>
+{{if or .CanCreate .AgentText .TeamKey .Teams}}<div id="cmdk-actions" class="cmdk-group">
+<h3>Actions</h3>
+{{if .CanCreate}}<button type="button" data-cmdk-item data-cmdk-action="new-issue"><span class="cmdk-kind">action</span>New issue</button>
+{{end}}{{if or .AgentText .TeamKey .Teams}}<button type="button" data-cmdk-item data-cmdk-action="copy-agent"><span class="cmdk-kind">action</span>Copy agent instructions</button>
+{{end}}</div>{{end}}
 <div id="cmdk-goto" class="cmdk-group">
 <h3>Go to</h3>
 <a data-cmdk-item href="{{.BoardBase}}"><span class="cmdk-kind">board</span>{{if .TeamKey}}{{.TeamKey}} board{{else}}Board{{end}}</a>

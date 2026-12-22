@@ -147,4 +147,40 @@
   .rail.rail-folded #rail-teams a:has(.rt-emoji) .rt-key {
     display: none;
   }
+  .shell-composer {
+    position: fixed;
+    top: 14vh;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(520px, calc(100vw - 32px));
+    z-index: 40;
+    padding: 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+  }
 }
+
+/* LLL-1042: jump palette action rows share the link row grammar. */
+.cmdk-group button[data-cmdk-item] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.cmdk-group button[data-cmdk-item][hidden] { display: none; }
+.cmdk-group button[data-cmdk-item].cmdk-sel,
+.cmdk-group button[data-cmdk-item]:hover { background: var(--bg-hover); }
+.cmdk-group button[data-cmdk-item].cmdk-sel { color: var(--accent); }

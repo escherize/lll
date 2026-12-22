@@ -442,3 +442,18 @@ fn rail_fold_labels_and_shortcut_sheet_render() {
   let assert Ok(help) = render("kbd-help", RailVM { .. })
   assert help.contains("<span>Fold rail</span><kbd class=\"cmdk-esc\">[</kbd>")
 }
+
+// LLL-1042: jump palette lists New issue and Copy agent instructions without
+// close or revoke actions; read-only viewers omit New issue.
+#[test]
+fn cmdk_palette_lists_safe_actions_only() {
+  let assert Ok(rw) = render("cmdk", RailVM { team_key: "ENG", board_base: "/t/ENG/", can_create: true, agent_text: "# lll", .. })
+  assert rw.contains("id=\"cmdk-actions\"")
+  assert rw.contains("data-cmdk-action=\"new-issue\"")
+  assert rw.contains("data-cmdk-action=\"copy-agent\"")
+  assert !rw.contains("Close issue") && !rw.contains("Revoke")
+
+  let assert Ok(ro) = render("cmdk", RailVM { team_key: "ENG", board_base: "/t/ENG/", can_create: false, agent_text: "# lll", .. })
+  assert !ro.contains("data-cmdk-action=\"new-issue\"")
+  assert ro.contains("data-cmdk-action=\"copy-agent\"")
+}

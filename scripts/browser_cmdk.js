@@ -174,5 +174,33 @@ async page => {
   });
   if (stale.includes('stale old query')) throw new Error('old search response replaced the new query during debounce');
   await page.keyboard.press('Escape');
+
+  // LLL-1042: palette actions — New issue (opens composer) and Copy agent
+  // instructions (copies the board's agent text); no close/revoke actions.
+  await page.goto(base + '/');
+  const origin = await page.evaluate(() => location.origin);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {origin});
+  await open();
+  const actionLabels = await page.locator('#cmdk-actions [data-cmdk-action]').allTextContents();
+  if (actionLabels.length !== 2) throw new Error('expected exactly 2 palette actions, got: ' + JSON.stringify(actionLabels));
+  if (actionLabels.some(l => /close|revoke/i.test(l))) throw new Error('forbidden close/revoke action in palette: ' + JSON.stringify(actionLabels));
+  await page.locator('#cmdk-q').fill('New issue');
+  await page.waitForFunction(() => document.querySelector('#cmdk .cmdk-sel')?.dataset.cmdkAction === 'new-issue');
+  await page.keyboard.press('Enter');
+  await page.locator('#ni-dialog[open]').waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === 'ni-title');
+  await page.keyboard.press('Escape');
+  await page.locator('#ni-dialog').waitFor({state: 'hidden'});
+
+  const expectedAgent = await page.locator('#agent-text').textContent();
+  await open();
+  await page.locator('#cmdk-q').fill('Copy agent');
+  await page.waitForFunction(() => document.querySelector('#cmdk .cmdk-sel')?.dataset.cmdkAction === 'copy-agent');
+  await page.keyboard.press('Enter');
+  await page.locator('#cmdk').waitFor({state: 'hidden'});
+  await page.waitForFunction(() => document.getElementById('agent-copy')?.textContent === 'Copied');
+  const copiedText = await page.evaluate(() => navigator.clipboard.readText());
+  if (copiedText !== expectedAgent) throw new Error('palette copy agent instructions text mismatch');
+
   return 'cmdk palette browser passed';
 }
