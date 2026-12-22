@@ -1406,23 +1406,18 @@ input:focus, textarea:focus, select:focus {
   gap: 6px;
   padding: 10px var(--gutter-list) 0;
 }
-.itbl-bar label {
-  color: var(--text-3);
-  font-size: 11.5px;
-  font-weight: 500;
-  margin-left: 6px;
-}
-.itbl-bar label:first-of-type { margin-left: 0; }
+/* The space between groups trails each field. A leading margin would indent
+   whichever control starts a line when the bar wraps. */
+.itbl-bar label { color: var(--text-3); font-size: 11.5px; font-weight: 500; }
+.itbl-bar select, .itbl-bar input, .itbl-bar .btn { margin-right: 6px; }
 .itbl-bar select { min-width: 0; max-width: 100%; text-overflow: ellipsis; font-size: 12.5px; padding: 3px 6px; }
-.itbl-bar .btn { font-size: 12.5px; padding: 3px 10px; margin-left: 4px; }
-/* The bar wraps on a phone, and what starts a line starts at the gutter. */
-@media (max-width: 720px) { .itbl-bar label, .itbl-bar .btn { margin-left: 0; } }
+.itbl-bar .btn { font-size: 12.5px; padding: 3px 10px; }
 .itbl-clear {
   color: var(--text-3);
   font-size: 11.5px;
   font-weight: 500;
   text-decoration: none;
-  padding: 2px 6px;
+  padding: 2px 6px 2px 0;
 }
 .itbl-clear:hover { color: var(--text); }
 

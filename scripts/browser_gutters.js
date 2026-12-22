@@ -43,15 +43,13 @@ async page => {
         for (const el of main.querySelectorAll('svg, input, select, textarea, button, .btn, .column, .flash, .set-nav-mark')) add(el, el.getBoundingClientRect());
         const first = root => Math.min(...seen.filter(([, el]) => root.contains(el)).map(([x]) => x));
         const want = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--gutter-${kind}`));
-        // A wrapped bar starts a new line with whichever control came next.
+        // Where the bar wraps depends on its data, and any control can start a
+        // line. So give each its own line, and measure them all.
         const lines = bar => {
-          const starts = new Map();
-          for (const el of bar.children) {
-            const box = el.getBoundingClientRect();
-            const y = Math.round((box.top + box.height / 2) / 8);
-            if (box.width && !starts.has(y)) starts.set(y, Math.round(box.left - left));
-          }
-          return [...starts.values()];
+          bar.style.cssText = 'flex-direction: column; align-items: flex-start';
+          const starts = [...bar.children].filter(el => el.offsetWidth).map(el => Math.round(el.getBoundingClientRect().left - left));
+          bar.style.cssText = '';
+          return starts;
         };
         const rows = {};
         for (const row of selectors) {
