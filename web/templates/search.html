@@ -56,30 +56,32 @@
 {{else if not .Results}}<p class="search-note">Nothing in the team's issues, comments or docs matches <b>{{.Q}}</b>.</p>
 {{else}}<p class="search-note"><span class="count">{{len .Results}}</span> matching <b>{{.Q}}</b>, best match first</p>
 <ol class="results">
-{{range .Results}}<li>{{if .Doc.Slug}}{{template "search-doc-row" .Doc}}{{else}}{{template "search-row" .Card}}{{end}}{{if .Snippets}}<div class="sr-snips">{{range .Snippets}}<div class="sr-snip"><span class="sr-src">{{.Label}}</span>{{range .Lines}}<div class="sr-line">{{.}}</div>{{end}}</div>{{end}}</div>{{end}}</li>
+{{range .Results}}<li>{{if .Doc.Slug}}{{template "search-doc-row" .}}{{else}}{{template "search-row" .}}{{end}}{{if .SnippetParts}}<div class="sr-snips">{{range .SnippetParts}}<div class="sr-snip"><span class="sr-src">{{.Label}}</span>{{range .Lines}}<div class="sr-line">{{template "search-parts" .}}</div>{{end}}</div>{{end}}</div>{{end}}</li>
 {{end}}</ol>
 {{end}}</div>{{end}}
 
 {{/* A doc hit. Same one-line shape as an issue row so the list stays a list,
      with the kind where an issue shows its state, because "finding" and
      "decision" are what tell you whether to open it. */}}
-{{define "search-doc-row"}}<a class="sr sr-doc" id="result-doc-{{.Slug}}" href="{{.Url}}">
+{{define "search-doc-row"}}<a class="sr sr-doc" id="result-doc-{{.Doc.Slug}}" href="{{.Doc.Url}}">
 <span class="sr-key">doc</span>
-<span class="sr-kind">{{.Kind}}</span>
-<span class="sr-title">{{.Title}}</span>
-<span class="sr-slug">{{.Slug}}</span>
+<span class="sr-kind">{{.Doc.Kind}}</span>
+<span class="sr-title">{{template "search-parts" .TitleParts}}</span>
+<span class="sr-slug">{{.Doc.Slug}}</span>
 </a>{{end}}
 
 {{/* One result row: the card's data on one line, because a hit is scanned in
      a list and not dragged in a column. */}}
-{{define "search-row"}}<a class="sr" id="result-{{.Id}}" href="/issue/{{.Key}}">
-<span class="sr-key">{{.Key}}</span>
-{{template "state-icon" .State}}
-<span class="sr-title">{{.Title}}</span>{{if .Emoji}}<span class="emoji">{{.Emoji}}</span>{{end}}
-{{range .Labels}}<span class="chip"><span class="dot" style="background:{{if .Color}}{{.Color}}{{else}}var(--text-3){{end}}"></span>{{.Name}}</span>{{end}}
+{{define "search-row"}}<a class="sr" id="result-{{.Card.Id}}" href="/issue/{{.Card.Key}}">
+<span class="sr-key">{{.Card.Key}}</span>
+{{template "state-icon" .Card.State}}
+<span class="sr-title">{{template "search-parts" .TitleParts}}</span>{{if .Card.Emoji}}<span class="emoji">{{.Card.Emoji}}</span>{{end}}
+{{range .Card.Labels}}<span class="chip"><span class="dot" style="background:{{if .Color}}{{.Color}}{{else}}var(--text-3){{end}}"></span>{{.Name}}</span>{{end}}
 {{/* Priority, age and assignee sit in fixed-width slots that stay reserved
      when the issue has none, so the right edge of the list is a column and
-     not a ragged margin. */}}<span class="sr-prio">{{template "priority-icon" .Prio}}</span>
-<span class="sr-age">{{.Created}}</span>
-<span class="sr-who">{{template "avatar" .Avatar}}</span>
+     not a ragged margin. */}}<span class="sr-prio">{{template "priority-icon" .Card.Prio}}</span>
+<span class="sr-age">{{.Card.Created}}</span>
+<span class="sr-who">{{template "avatar" .Card.Avatar}}</span>
 </a>{{end}}
+
+{{define "search-parts"}}{{range .}}{{if .Matched}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}{{end}}

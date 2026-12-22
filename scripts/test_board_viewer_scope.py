@@ -65,7 +65,13 @@ def call(base, path, body=None, token='', method=None, headers=None, form=False)
     return resp.status, text, resp.headers
 
 
+def without_highlights(text):
+    # Search inserts mark tags within otherwise unchanged titles and text.
+    return text.replace('<mark>', '').replace('</mark>', '')
+
+
 def assert_clean(text, where):
+    text = without_highlights(text)
     for marker in HIDDEN:
         assert marker not in text, f'{where} leaked {marker!r}'
 
@@ -530,6 +536,7 @@ with tempfile.TemporaryDirectory(prefix='lll-545-') as directory:
                      '/t/ALPHA/search?q=ZREF&palette=1']
             for path in paths:
                 code, body, _ = page(path, tok)
+                body = without_highlights(body)
                 assert code == 200 and 'ZREF title' in body, (name, path, code)
                 for marker in zref:
                     assert marker not in body, f'{name} {path} leaked {marker}'
