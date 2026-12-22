@@ -577,21 +577,24 @@ not a reason to add a persistent stream or a new visual language to prose.
   the issue page shows one short line that names the issue and the change
   (`LLL-12: moved to Done`). A new issue's toast says `Filed KEY-N` and links
   to the issue. Settings keeps its green `.flash-ok` strip.
-- **Placement:** fixed, 16px from the bottom right corner, at most 360px wide,
-  over the page. While the create dialog is open the toast sits inside it, so
-  its link still works. It never displaces content.
+- **Placement:** fixed, over the page, 16px from the bottom left corner of the
+  main area and at most 360px wide. On a phone it leaves the right 108px free.
+  Submit buttons sit on the right, and a toast must never cover the button
+  that caused it. A click on its text reaches the page underneath. While the
+  create dialog is open the toast sits inside it, so its link still works. It
+  never displaces content.
 - **Anatomy:** bg-raised, strong hairline, a 2px left edge in the done green,
   the card-whisper shadow, 12.5px text, and a 14px close glyph in text-3.
 - **One at a time.** A new toast replaces the last. There is no stack.
-- **Duration:** 6 seconds. Hover or keyboard focus on the toast holds it. The
-  close button dismisses it.
+- **Duration:** 6 seconds. The pointer on its link or close button, or
+  keyboard focus in it, holds it. The close button dismisses it.
 - **Motion:** a 150ms rise of 6px on entry and a 180ms fade at the end. With
   `prefers-reduced-motion: reduce` it appears and disappears without movement
   or fade, after the same 6 seconds.
 - **Accessibility:** `#toasts` is a `role="status"` live region that is on the
   page before the first toast, so a screen reader announces each one politely.
-  A toast never takes focus, and neither showing nor dismissing one may move
-  focus or change a draft.
+  A toast never takes focus. Showing one, or dismissing one with a pointer,
+  never moves focus or changes a draft.
 
 ### Navigation
 
