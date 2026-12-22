@@ -98,7 +98,7 @@ pub fn member_name(id: models.MemberId, name: string, empty: string) -> string {
 }
 
 /// A comment's byline: "system" when the server wrote it on its own (LLL-654:
-/// the claim-expiry note, whose body names the holder), else the
+/// claim-expiry and claimed-issue edit notices), else the
 /// author as member_name reads it, with its session label.
 pub fn comment_byline(kind: string, id: models.MemberId, name: string, agent: string, empty: string) -> string {
   if kind == "system" { return "system" }
