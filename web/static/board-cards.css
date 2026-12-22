@@ -1,0 +1,29 @@
+/* Board card interactions and live-move feedback (LLL-1048). */
+
+@keyframes card-moved-wash {
+  0% {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent-dim), var(--shadow-card);
+  }
+  70% {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent-dim), var(--shadow-card);
+  }
+  100% {
+    background: var(--bg-raised);
+    border-color: var(--border);
+    box-shadow: var(--shadow-card);
+  }
+}
+
+.card.card-moved {
+  animation: card-moved-wash 1s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card.card-moved {
+    animation: none;
+  }
+}

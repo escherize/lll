@@ -1756,6 +1756,85 @@ $_out"
   assert_contains "$fav_deleted" '"title":""' "browser: deleted favorite leaves the open rail"
   assert_contains "$fav_deleted" '"rail":"favorite-rail-kept"' "browser: favorite deletion preserves outer rail"
 
+  # LLL-1048: live updates briefly highlight any card that moves column or position,
+  # and keep the highlight off when prefers-reduced-motion: reduce is active.
+  MOVE_A=$("$LIN" issue create -t "Card move probe A" --json)
+  MOVE_A_ID=$(printf '%s' "$MOVE_A" | jq -r '.id')
+  MOVE_A_KEY=$(printf '%s' "$MOVE_A" | jq -r '.expand.team.key + "-" + (.number | tostring)')
+  MOVE_B=$("$LIN" issue create -t "Card move probe B" --json)
+  MOVE_B_ID=$(printf '%s' "$MOVE_B" | jq -r '.id')
+  MOVE_B_KEY=$(printf '%s' "$MOVE_B" | jq -r '.expand.team.key + "-" + (.number | tostring)')
+  move_ready=$(pw_step "browser: card move highlight setup" run-code "async page => {
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    const ready = page.waitForResponse(r => r.url().startsWith('$WEB/events?page=board'));
+    await page.goto('$WEB/');
+    await ready;
+    await page.locator('#col-todo #issue-$MOVE_A_ID').waitFor();
+    await page.locator('#col-todo #issue-$MOVE_B_ID').waitFor();
+    await page.evaluate(() => {
+      window.__cardMoveLog = [];
+      const seen = new Map();
+      const record = () => {
+        for (const el of document.querySelectorAll('#board .card[id]')) {
+          const on = el.classList.contains('card-moved');
+          const prev = seen.get(el.id) || false;
+          if (on !== prev) {
+            seen.set(el.id, on);
+            window.__cardMoveLog.push({id: el.id, on, t: Date.now()});
+          }
+        }
+      };
+      record();
+      window.__cardMoveObs = new MutationObserver(record);
+      window.__cardMoveObs.observe(document.getElementById('board'), {
+        subtree: true, childList: true, attributes: true, attributeFilter: ['class']
+      });
+    });
+    return 'card move ready';
+  }")
+  assert_contains "$move_ready" 'card move ready' "browser: card move observer attached"
+  "$LIN" issue update "$MOVE_A_KEY" --state in-progress >/dev/null
+  move_col=$(pw_step "browser: card move cross-column highlight" run-code "async page => {
+    await page.locator('#col-in-progress #issue-$MOVE_A_ID').waitFor();
+    await page.waitForFunction((id) => {
+      const evs = window.__cardMoveLog.filter(e => e.id === id);
+      return evs.some(e => e.on) && evs.some(e => !e.on);
+    }, 'issue-$MOVE_A_ID', {timeout: 5000});
+    const result = await page.evaluate(([aId, bId]) => {
+      const aEvs = window.__cardMoveLog.filter(e => e.id === aId);
+      const bEvs = window.__cardMoveLog.filter(e => e.id === bId);
+      const onEv = aEvs.find(e => e.on);
+      const offEv = aEvs.find(e => !e.on && e.t >= onEv.t);
+      return {
+        applied: Boolean(onEv),
+        removed: Boolean(offEv),
+        stillOn: document.getElementById(aId)?.classList.contains('card-moved') || false,
+        durationMs: offEv ? offEv.t - onEv.t : -1,
+        siblingHighlighted: bEvs.some(e => e.on),
+      };
+    }, ['issue-$MOVE_A_ID', 'issue-$MOVE_B_ID']);
+    if (!result.applied || !result.removed || result.stillOn) throw new Error('cross-column highlight failed: ' + JSON.stringify(result));
+    if (result.durationMs < 700 || result.durationMs > 2500) throw new Error('highlight duration out of ~1s range: ' + JSON.stringify(result));
+    if (result.siblingHighlighted) throw new Error('stationary sibling highlighted on column move: ' + JSON.stringify(result));
+    await page.evaluate(() => { window.__cardMoveLog = []; });
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    return 'cross-column highlight passed';
+  }")
+  assert_contains "$move_col" 'cross-column highlight passed' "browser: card move highlights ~1s and clears"
+  "$LIN" issue update "$MOVE_A_KEY" --state in-review >/dev/null
+  move_reduced=$(pw_step "browser: card move reduced motion" run-code "async page => {
+    await page.locator('#col-in-review #issue-$MOVE_A_ID').waitFor();
+    await page.waitForTimeout(250);
+    const anyHighlight = await page.evaluate(() => window.__cardMoveLog.some(e => e.on));
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    await page.evaluate(() => { window.__cardMoveObs?.disconnect(); });
+    if (anyHighlight) throw new Error('card highlighted despite prefers-reduced-motion: reduce');
+    return 'reduced motion passed';
+  }")
+  assert_contains "$move_reduced" 'reduced motion passed' "browser: card move highlight stays off for reduced motion"
+  "$LIN" issue delete "$MOVE_A_KEY" --yes >/dev/null
+  "$LIN" issue delete "$MOVE_B_KEY" --yes >/dev/null
+
   playwright-cli -s="$BROWSER_SESSION" close >/dev/null 2>&1 || true
   echo "e2e_web: browser-level realtime check passed"
   echo "e2e_web: browser-level /search live-typing check passed"

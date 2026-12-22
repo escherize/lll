@@ -26,6 +26,7 @@ provenance.
 <meta charset="utf-8">
 <title>{{template "team-title-prefix" .Rail}}{{if eq .Rail.Active "mine"}}my issues{{else}}board{{end}}</title>
 <link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/board-cards.css">
 {{template "accent-head" .Rail}}
 <!-- Vendored, not CDN (TASK-74): the board is local-first and has to work with
      no network, the way mermaid already does since TASK-42. The file in
@@ -33,6 +34,7 @@ provenance.
      integrity hash this tag used to carry - and web/embed.go pulls all of
      web/static into the binary, so no integrity attribute is needed here. -->
 <script type="module" src="/static/datastar.js"></script>
+<script src="/static/board-cards.js" defer></script>
 </head>
 <!-- data-init lives on <body>, which is never patched, so the SSE
      connection is opened exactly once per page load. retry: 'always'
