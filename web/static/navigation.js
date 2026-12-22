@@ -286,3 +286,69 @@ document.addEventListener('click', async event => {
   clearTimeout(state.restore);
   state.restore = setTimeout(() => { button.textContent = state.label; }, 1600);
 });
+
+// LLL-1022: mark in-flight Datastar write buttons as aria-busy without
+// disabling them, so keyboard focus stays on the button and duplicate clicks
+// send nothing while the request runs.
+const busySubmitters = new WeakMap();
+const busyCounts = new WeakMap();
+const activeBusyTargets = new WeakMap();
+const busyButtonFor = (el) => {
+  if (!(el instanceof Element)) return null;
+  if (el.matches('button, input[type="submit"]')) return el;
+  if (el.matches('form')) {
+    const remembered = busySubmitters.get(el);
+    if (remembered && el.contains(remembered)) return remembered;
+    return el.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+  }
+  return null;
+};
+document.addEventListener('click', (event) => {
+  const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+  const button = target?.closest?.('button[aria-busy="true"], input[type="submit"][aria-busy="true"]');
+  if (!button) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, true);
+document.addEventListener('submit', (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement)) return;
+  const submitter = event.submitter || form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+  if (submitter?.getAttribute('aria-busy') === 'true') {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
+  if (submitter) busySubmitters.set(form, submitter);
+}, true);
+document.addEventListener('datastar-fetch', (event) => {
+  const detail = event.detail;
+  if (!detail) return;
+  const {type, el} = detail;
+  if (type === 'started') {
+    const button = busyButtonFor(el);
+    if (!button) return;
+    const form = button.form || (el instanceof HTMLFormElement ? el : null);
+    if (form && !form.noValidate && !form.checkValidity()) return;
+    const targets = activeBusyTargets.get(el) || [];
+    targets.push(button);
+    activeBusyTargets.set(el, targets);
+    busyCounts.set(button, (busyCounts.get(button) || 0) + 1);
+    button.setAttribute('aria-busy', 'true');
+  } else if (type === 'retrying') {
+    const targets = activeBusyTargets.get(el);
+    const button = targets?.[targets.length - 1] || busyButtonFor(el);
+    if (button) button.removeAttribute('aria-busy');
+  } else if (type === 'finished') {
+    const targets = activeBusyTargets.get(el);
+    const button = targets?.length ? targets.shift() : busyButtonFor(el);
+    if (!button) return;
+    const next = Math.max(0, (busyCounts.get(button) || 0) - 1);
+    if (next === 0) {
+      busyCounts.delete(button);
+      button.removeAttribute('aria-busy');
+    } else {
+      busyCounts.set(button, next);
+    }
+  }
+});
