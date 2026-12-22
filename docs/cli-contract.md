@@ -77,6 +77,7 @@ lll --json-errors issue release ENG-12 2>diagnostic.json
 | `http_status` | Underlying HTTP status, or `0` for a local decision |
 | `server_code` | A recognized server code, or `""` when absent or unknown |
 | `output_failed` | A stdout write failed; committed work may already exist |
+| `next` | Optional array of argument arrays for a single certain fix, in the same authentication context |
 | `recovery` | `"one_time_output_lost"` when one-time credential/invite output was lost, otherwise `""` |
 
 Reasons are `usage`, `not_found`, `not_authenticated`, `nothing_to_do`,
@@ -89,6 +90,10 @@ guessed. `server_code` is empty for local decisions, including an unclaimed
 issue caught before a request.
 
 The diagnostic excludes raw messages, server bodies, URLs and input values.
+The optional `next` field may include a resolved issue key. For example,
+renewing an unclaimed issue yields `[ ["lll", "issue", "claim", "ENG-12"] ]`
+when no explicit agent, bot or team override needs to be preserved. Ambiguous refusals such
+as claim-held and missing-team omit `next`, as do output failures.
 Renderer notices, login-renewal notes and version-skew warnings are suppressed
 in this mode. On success it emits no diagnostic. Streaming commands and child
 processes may write their own stderr first; the final diagnostic is the last
