@@ -2885,6 +2885,7 @@ cur=$(curl -s -X PATCH -H "$AUTH_HDR" -H "Content-Type: application/json" \
   -H "If-Unmodified-Since: $now" \
   -d '{"description":"server-side precondition verified"}' "$URL/api/collections/issues/records/$iid")
 assert_contains "$(env $E "$LIN" issue view "$CKEY" --raw)" "server-side precondition verified" "the current stamp writes"
+env $E "$LIN" issue view "$CKEY" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["claim"]["holder"] == "bryan"; note=d["comments"][-1]; assert note["author_kind"] == "system" and note["server_record"]; assert "edited this claimed issue (description)" in note["body"]'
 
 # --assignee on a claimed issue is refused and names the holder (LLL-184);
 # assigning the holder to themselves is a no-op.
@@ -2944,7 +2945,7 @@ set -e
 [ "$rc" -ne 0 ] || fail "releasing an unclaimed issue: expected nonzero exit"
 assert_contains "$out" "$CKEY is not claimed" "double release names the state"
 # The newer claim protection refuses reassignment until release (covered above).
-env $E "$LIN" issue view "$CKEY" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["claim"] is None; assert len(d["comments"]) == 3'
+env $E "$LIN" issue view "$CKEY" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["claim"] is None; notes=d["comments"]; assert len([c for c in notes if c.get("author_kind") != "system"]) == 3; assert all(c["server_record"] for c in notes if c.get("author_kind") == "system")'
 
 # Full issue JSON must not silently stop at the first 200 comments.
 env $E python3 - "$LLL_ABS" "$CKEY" <<'PY'
@@ -2953,6 +2954,7 @@ binary, key = sys.argv[1:]
 def view():
     return json.loads(subprocess.check_output([binary, 'issue', 'view', key, '--json']))
 issue = view()
+before = {c["id"] for c in issue["comments"]}
 for i in range(199):
     payload = json.dumps({'issue': issue['id'], 'body': f'pagination {i}'}).encode()
     request = urllib.request.Request(os.environ['LLL_URL'] + '/api/collections/comments/records', data=payload,
@@ -2960,8 +2962,9 @@ for i in range(199):
     with urllib.request.urlopen(request) as response:
         assert response.status == 200
 comments = view()['comments']
-assert len(comments) == 202
-assert len({c['id'] for c in comments}) == 202
+assert len(comments) == len(before) + 199 and len(comments) > 200
+assert len({c['id'] for c in comments}) == len(comments)
+assert before <= {c['id'] for c in comments}
 assert [(c['created'], c['id']) for c in comments] == sorted((c['created'], c['id']) for c in comments)
 assert {c['body'] for c in comments} >= {f'pagination {i}' for i in range(199)}
 PY
