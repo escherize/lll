@@ -141,9 +141,10 @@ fn board_raw(vm: BoardVM) -> string {
 /// equal, so the drift fails a test instead of a parser.
 fn issue_row_cells(r: CardVM) -> Slice<string> {
   let labels = strings.Join(r.labels.map(|l| l.name), ", ")
+  let marker = if r.ask != "" { " · Needs human" } else { "" }
   [
     f"[{r.key}](/issue/{r.key})",
-    cell(r.title),
+    cell(r.title) + marker,
     r.state,
     r.prio_label,
     cell(labels),

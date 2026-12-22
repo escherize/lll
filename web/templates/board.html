@@ -54,7 +54,7 @@ provenance.
        team's cookie name) are seeded here, outside the #board morph,
        because the hide/unhide buttons are re-rendered by broadcasts that
        know nothing of this request's view. -->
-  <div class="main{{range .Page.Hidden}} hc-{{.}}{{end}}" data-signals:vhide="'{{.Page.HideCsv}}'" data-signals:vck="'{{.Page.ViewCookieName}}'" data-init="{{if and (eq .Page.QueryStr "") (not .Page.ViewRestored)}}const v = localStorage.getItem('lllView'); if (v) { const h = new URLSearchParams(v).get('hide') || ''; if (h) location.replace(location.pathname + '?hide=' + encodeURIComponent(h)); else localStorage.removeItem('lllView'); } {{end}}{{.Page.HideSeed}}" data-class="{ {{range $i, $c := .Page.Columns}}{{if $i}}, {{end}}'hc-{{$c.State}}': $hide_{{$c.Sig}}{{end}} }">
+  <div class="main{{range .Page.Hidden}} hc-{{.}}{{end}}" data-signals:ro="{{if .Page.ReadOnly}}true{{else}}false{{end}}" data-signals:vhide="'{{.Page.HideCsv}}'" data-signals:vck="'{{.Page.ViewCookieName}}'" data-init="{{if and (eq .Page.QueryStr "") (not .Page.ViewRestored)}}const v = localStorage.getItem('lllView'); if (v) { const h = new URLSearchParams(v).get('hide') || ''; if (h) location.replace(location.pathname + '?hide=' + encodeURIComponent(h)); else localStorage.removeItem('lllView'); } {{end}}{{.Page.HideSeed}}" data-class="{ {{range $i, $c := .Page.Columns}}{{if $i}}, {{end}}'hc-{{$c.State}}': $hide_{{$c.Sig}}{{end}} }">
     <header class="topbar">
       <div class="crumbs{{if .Page.Layout.Project}} project-crumbs{{end}}">{{if .Page.Layout.Project}}<a href="{{.Rail.BoardBase}}projects">Projects</a><span class="sep">›</span><span class="here" title="{{.Page.Layout.Project}}">{{.Page.Layout.Project}}</span>{{else}}<span class="here">{{if eq .Rail.Active "mine"}}My issues{{else}}Board{{end}}</span>{{end}}</div>
       <div class="spacer"></div>
@@ -64,7 +64,7 @@ provenance.
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><use href="#ic-search"/></svg>
         <input id="board-search-input" type="text" placeholder="Search" autocomplete="off" aria-label="Search board" data-bind:search data-on:keydown="evt.key === 'Escape' && ($search = '')">
       </div>
-      <!-- idempotency_key names one issue, so a send the network repeats
+      {{if not .Page.ReadOnly}}<!-- idempotency_key names one issue, so a send the network repeats
            files it once (LLL-1006; see comment-composer in issue.html). A
            successful create empties the title, so the next one is typed and
            gets a new key. -->
@@ -80,7 +80,7 @@ provenance.
         {{range .Page.States}}<option value="{{.Value}}"{{if eq .Value "todo"}} selected{{end}}>{{.Label}}</option>
         {{end}}</select>
         <button type="button" class="btn primary" data-on:click="document.getElementById('new-title').value.trim() ? @post('/create', {contentType: 'form'}) : document.getElementById('new-title').focus()"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5 V10.5 M1.5 6 H10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg> New issue</button>
-      </form>
+      </form>{{end}}
     </header>
     {{template "stream-status"}}
     <div id="flash" class="flash"{{if not .Page.Error}} hidden{{end}} role="alert" aria-atomic="true">{{if .Page.Error}}{{.Page.Error}}{{end}}</div>
@@ -89,8 +89,8 @@ provenance.
          the banner says both halves and names the way back. Outside every
          morph boundary, like the rail: no broadcast re-renders it. */}}
     {{if .Page.TeamArchived}}<div id="archived-banner" class="archived-banner">This team is archived, so the board is read-only. <code>lll team unarchive {{.Page.TeamKey}}</code> brings it back.</div>
-    {{end}}{{template "filterbar" .Page}}
-    {{template "new-issue-dialog" .Page}}
+    {{end}}{{template "filterbar" .}}
+    {{if not .Page.ReadOnly}}{{template "new-issue-dialog" .Page}}{{end}}
     {{template "board" .Page}}
   </div>
 </div>
@@ -103,7 +103,7 @@ provenance.
 {{define "stream-status"}}<div id="stream-status" class="stream-status" role="status" hidden><span></span><button type="button" class="btn" hidden>Reload</button></div>{{end}}
 
 {{define "board"}}<main id="board" class="board">
-{{range .Columns}}{{template "column" .}}
+{{$ro := .ReadOnly}}{{range .Columns}}{{if $ro}}{{template "column-ro" .}}{{else}}{{template "column" .}}{{end}}
 {{end}}{{/* LLL-383: each entry rewrites lllView BEFORE navigating, the way the
      Clear button already does. Unhiding the last hidden column leaves no
      query string, so it also clears the saved-view cookie (LLL-375), the
@@ -128,13 +128,27 @@ provenance.
      appending per manual order), and the dragover feedback is the whole
      column (.drop-append), never an indicator line, so the difference is
      visible mid-drag. */}}
-{{define "column"}}<section class="column" id="col-{{.State}}"{{if .Manual}} data-on:dragover="evt.preventDefault(); const t = [...el.querySelectorAll('.card')].find(c => c.offsetParent && evt.clientY < c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2); el.querySelectorAll('.card.drop-before').forEach(c => c !== t && c.classList.remove('drop-before')); t && t.classList.add('drop-before'); el.classList.toggle('drop-end', !t)" data-on:dragleave="!el.contains(evt.relatedTarget) && (el.classList.remove('drop-end'), el.querySelectorAll('.card.drop-before').forEach(c => c.classList.remove('drop-before')))" data-on:drop="evt.preventDefault(); const t = el.querySelector('.card.drop-before'); el.classList.remove('drop-end'); t && t.classList.remove('drop-before'); @post('/state?key=' + evt.dataTransfer.getData('text/plain') + '&state={{.State}}' + (t ? '&before=' + t.id.slice(6) : ''))"{{else}} data-on:dragover="evt.preventDefault(); el.classList.add('drop-append')" data-on:dragleave="!el.contains(evt.relatedTarget) && el.classList.remove('drop-append')" data-on:drop="evt.preventDefault(); el.classList.remove('drop-append'); @post('/state?key=' + evt.dataTransfer.getData('text/plain') + '&state={{.State}}')"{{end}}>
-<h2>{{template "state-icon" .State}} {{.Label}} <span class="count" data-class:dim="$search != '' || $flt.length > 0">{{.Total}}</span><span class="hspace"></span><button type="button" class="col-hide" title="Hide column" aria-label="Hide {{.Label}} column" data-on:click="const u = new URL(location.href); const cur = (u.searchParams.get('hide') ?? $vhide).split(',').filter(s => s); if (!cur.includes('{{.State}}')) cur.push('{{.State}}'); u.searchParams.set('hide', cur.join(',')); location.assign(u)"><svg width="14" height="14"><use href="#ic-eye-off"/></svg></button></h2>
+{{define "column"}}<section class="column" id="col-{{.State}}"{{if .Manual}} data-on:dragover="if ($ro) return; evt.preventDefault(); const t = [...el.querySelectorAll('.card')].find(c => c.offsetParent && evt.clientY < c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2); el.querySelectorAll('.card.drop-before').forEach(c => c !== t && c.classList.remove('drop-before')); t && t.classList.add('drop-before'); el.classList.toggle('drop-end', !t)" data-on:dragleave="if ($ro) return; !el.contains(evt.relatedTarget) && (el.classList.remove('drop-end'), el.querySelectorAll('.card.drop-before').forEach(c => c.classList.remove('drop-before')))" data-on:drop="if ($ro) return; evt.preventDefault(); const t = el.querySelector('.card.drop-before'); el.classList.remove('drop-end'); t && t.classList.remove('drop-before'); @post('/state?key=' + evt.dataTransfer.getData('text/plain') + '&state={{.State}}' + (t ? '&before=' + t.id.slice(6) : ''))"{{else}} data-on:dragover="if ($ro) return; evt.preventDefault(); el.classList.add('drop-append')" data-on:dragleave="if ($ro) return; !el.contains(evt.relatedTarget) && el.classList.remove('drop-append')" data-on:drop="if ($ro) return; evt.preventDefault(); el.classList.remove('drop-append'); @post('/state?key=' + evt.dataTransfer.getData('text/plain') + '&state={{.State}}')"{{end}}>
+{{template "column-head" .}}
 {{range .Cards}}{{template "card" .}}
 {{end}}</section>{{end}}
 
-{{define "card"}}<a class="card" id="issue-{{.Id}}" href="/issue/{{.Key}}" draggable="true" data-search="{{.Key}} {{.Title}}{{range .Labels}} {{.Name}}{{end}}{{if .Assignee}} {{.Assignee}}{{end}}" data-fkeys="|state:{{.State}}|prio:{{.Prio}}{{if .Assignee}}|assignee:{{.Assignee}}{{end}}{{range .Labels}}|label:{{.Name}}{{end}}{{if .ProjectId}}|project:{{.ProjectId}}{{end}}|" data-show="(!$search || el.dataset.search.toLowerCase().includes($search.toLowerCase())) && $flt.every(f => el.dataset.fkeys.includes('|' + f + '|'))" data-on:dragstart="evt.dataTransfer.setData('text/plain', '{{.Key}}'); evt.dataTransfer.effectAllowed = 'move'" data-on:dragend="document.querySelectorAll('.card.drop-before').forEach(c => c.classList.remove('drop-before')); document.querySelectorAll('.column.drop-end').forEach(c => c.classList.remove('drop-end')); document.querySelectorAll('.column.drop-append').forEach(c => c.classList.remove('drop-append'))">
-<span class="row1">{{.Key}}{{if .Emoji}}<span class="emoji">{{.Emoji}}</span>{{end}}<span class="flex"></span>{{template "priority-icon" .Prio}}</span>
+{{define "column-ro"}}<section class="column" id="col-{{.State}}">
+{{template "column-head" .}}
+{{range .Cards}}{{template "card-ro" .}}
+{{end}}</section>{{end}}
+
+{{define "column-head"}}<h2>{{template "state-icon" .State}} {{.Label}} <span class="count" data-class:dim="$search != '' || $flt.length > 0">{{.Total}}</span><span class="hspace"></span><button type="button" class="col-hide" title="Hide column" aria-label="Hide {{.Label}} column" data-on:click="const u = new URL(location.href); const cur = (u.searchParams.get('hide') ?? $vhide).split(',').filter(s => s); if (!cur.includes('{{.State}}')) cur.push('{{.State}}'); u.searchParams.set('hide', cur.join(',')); location.assign(u)"><svg width="14" height="14"><use href="#ic-eye-off"/></svg></button></h2>{{end}}
+
+{{define "card"}}<a class="card" id="issue-{{.Id}}" href="/issue/{{.Key}}" draggable="true" data-attr:draggable="$ro ? 'false' : 'true'" data-search="{{.Key}} {{.Title}}{{range .Labels}} {{.Name}}{{end}}{{if .Assignee}} {{.Assignee}}{{end}}" data-fkeys="|state:{{.State}}|prio:{{.Prio}}{{if .Assignee}}|assignee:{{.Assignee}}{{end}}{{range .Labels}}|label:{{.Name}}{{end}}{{if .ProjectId}}|project:{{.ProjectId}}{{end}}|" data-show="(!$search || el.dataset.search.toLowerCase().includes($search.toLowerCase())) && $flt.every(f => el.dataset.fkeys.includes('|' + f + '|'))" data-on:dragstart="if ($ro) { evt.preventDefault(); return } evt.dataTransfer.setData('text/plain', '{{.Key}}'); evt.dataTransfer.effectAllowed = 'move'" data-on:dragend="document.querySelectorAll('.card.drop-before').forEach(c => c.classList.remove('drop-before')); document.querySelectorAll('.column.drop-end').forEach(c => c.classList.remove('drop-end')); document.querySelectorAll('.column.drop-append').forEach(c => c.classList.remove('drop-append'))">
+{{template "card-body" .}}
+</a>{{end}}
+
+{{define "card-ro"}}<a class="card" id="issue-{{.Id}}" href="/issue/{{.Key}}" draggable="false" data-search="{{.Key}} {{.Title}}{{range .Labels}} {{.Name}}{{end}}{{if .Assignee}} {{.Assignee}}{{end}}" data-fkeys="|state:{{.State}}|prio:{{.Prio}}{{if .Assignee}}|assignee:{{.Assignee}}{{end}}{{range .Labels}}|label:{{.Name}}{{end}}{{if .ProjectId}}|project:{{.ProjectId}}{{end}}|" data-show="(!$search || el.dataset.search.toLowerCase().includes($search.toLowerCase())) && $flt.every(f => el.dataset.fkeys.includes('|' + f + '|'))">
+{{template "card-body" .}}
+</a>{{end}}
+
+{{define "card-body"}}<span class="row1">{{.Key}}{{if .Emoji}}<span class="emoji">{{.Emoji}}</span>{{end}}<span class="flex"></span>{{template "priority-icon" .Prio}}</span>
 <span class="title">{{.Title}}</span>
 {{if or .Parent.Key .ChildrenProgress}}<span class="card-tree">{{if .Parent.Key}}<span title="Parent: {{.Parent.Title}}">Parent {{.Parent.Key}}</span>{{end}}{{if .ChildrenProgress}}<span>Children {{.ChildrenProgress}}</span>{{end}}</span>{{end}}
 {{if .Labels}}<span class="row3">{{range .Labels}}<span class="chip" title="{{.Name}}"><span class="dot" style="background:{{if .Color}}{{.Color}}{{else}}var(--text-3){{end}}"></span><span class="nm">{{.Name}}</span></span>{{end}}</span>{{end}}
@@ -149,8 +163,7 @@ provenance.
 <span class="cp-meta">{{template "state-icon" .State}} {{.StateLabel}}<span class="cp-sep">·</span>{{.PrioLabel}}{{if .Assignee}}<span class="cp-sep">·</span>{{.Assignee}}{{end}}</span>
 {{/* The work-site branch (TASK-205), from the issue's own fields. */}}{{if .WorkBranch}}<span class="cp-work{{if .WorkStale}} work-stale{{end}}">{{.WorkBranch}}{{if .WorkStale}} <span class="work-seen">(last seen)</span>{{end}}</span>{{end}}
 {{if .Snippet}}<span class="cp-desc">{{.Snippet}}</span>{{end}}
-</span>
-</a>{{end}}
+</span>{{end}}
 
 {{/* Filter bar: the URL is the API. Chips and menu entries are NAVIGATIONS:
      each is the current URL with one value toggled, server-rendered from
@@ -175,7 +188,7 @@ provenance.
      computed once here rather than per option. Every assignment to $fltmenu
      clears $fltq, because a query that outlived its menu comes back next time
      hiding every option, which reads as an empty menu, not a stale filter. */}}
-{{define "filterbar"}}<div class="filterbar" data-signals:flt="{{.FltSeed}}" data-signals:fltmenu="''" data-signals:fltq="''" data-computed:fltq_lc="$fltq.trim().toLowerCase()" data-signals:sv="false" data-effect="localStorage.setItem('lllView', location.search)">
+{{define "filterbar"}}{{$scoped := .Rail.Scoped}}{{with .Page}}<div class="filterbar" data-signals:flt="{{.FltSeed}}" data-signals:fltmenu="''" data-signals:fltq="''" data-computed:fltq_lc="$fltq.trim().toLowerCase()"{{if not $scoped}} data-signals:sv="false"{{end}} data-effect="localStorage.setItem('lllView', location.search)">
 <div class="flt-add" data-on:click__outside="$fltmenu = ''; $fltq = ''" data-on:keydown="evt.key === 'Escape' && ($fltmenu = '', $fltq = '', setTimeout(() => el.querySelector('.flt-plus').focus(), 0))">
   <button type="button" class="flt-plus" data-on:click="$fltmenu = $fltmenu ? '' : 'root'; $fltq = ''"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.2 V8.8 M1.2 5 H8.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg> Filter</button>
   <div class="flt-menu" style="display:none" data-show="$fltmenu === 'root'">
@@ -194,13 +207,13 @@ provenance.
   {{end}}</div>
 {{range $g := .FilterGroups}}{{range $g.Opts}}{{if .Active}}<a class="flt-chip" href="{{.Href}}" data-on:click="localStorage.removeItem('lllView')"><span class="dim">{{$g.Label}}</span> {{.Label}} <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1.5 1.5 L6.5 6.5 M6.5 1.5 L1.5 6.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></a>
 {{end}}{{end}}{{end}}{{if .NoMatch}}<span class="flt-none">No issues match these filters.</span>{{end}}
-{{if .QueryStr}}<button type="button" class="flt-clear" data-on:click="localStorage.removeItem('lllView'); document.cookie = $vck + '=; Max-Age=0; Path=/'; location.assign(location.pathname)">Clear</button><button type="button" class="flt-save" data-on:click="$sv = !$sv" data-attr:aria-expanded="$sv ? 'true' : 'false'">Save view</button>
+{{if .QueryStr}}<button type="button" class="flt-clear" data-on:click="localStorage.removeItem('lllView'); document.cookie = $vck + '=; Max-Age=0; Path=/'; location.assign(location.pathname)">Clear</button>{{if not $scoped}}<button type="button" class="flt-save" data-on:click="$sv = !$sv" data-attr:aria-expanded="$sv ? 'true' : 'false'">Save view</button>
 <form id="sv-form" class="sv-form" style="display:none" data-show="$sv" data-on:submit__prevent="@post('/views/save', {contentType: 'form'})">
   <input type="hidden" name="query" value="{{.QueryStr}}">
   <input type="hidden" name="team" value="{{.TeamKey}}">
   <input name="name" placeholder="Name this view" aria-label="Name this view" autocomplete="off" maxlength="80" data-effect="$sv && setTimeout(() => el.focus(), 0)">
   <button type="submit" title="Pin this view into the rail for the whole workspace">Save</button>
-</form>{{end}}
+</form>{{end}}{{end}}
 {{/* Ordering picker (TASK-209): per-column card order, right-docked in the
      same bar. Options are NAVIGATIONS like the chips: each href is the
      current URL with ?order= swapped, so an ordering is shareable, rides
@@ -209,7 +222,7 @@ provenance.
 <nav class="order-picker" aria-label="Card ordering"><span class="op-label">Order</span>
 {{range .Orders}}<a class="op-opt{{if .Active}} on{{end}}" href="{{.Href}}"{{if .Active}} aria-current="true"{{end}} data-on:click="localStorage.removeItem('lllView')">{{.Label}}</a>
 {{end}}</nav>
-</div>{{end}}
+</div>{{end}}{{end}}
 
 {{/* The full create form: a modal over the board, not a page, so nothing is
      lost behind it. It posts to the SAME POST /create as the topbar's

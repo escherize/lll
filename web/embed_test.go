@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"html"
 	"html/template"
+	"io/fs"
 	"strings"
 	"sync"
 	"testing"
@@ -98,6 +99,33 @@ func TestProjectLayoutNavigation(t *testing.T) {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s navigation is missing %s", active, want)
 			}
+		}
+	}
+}
+
+func TestBotResultUsesSharedCopyFallbackAndTemplatesAvoidDirectClipboard(t *testing.T) {
+	got, err := Render("bot-result", struct{ Name, Team, Prompt string }{
+		"bot-myrepo", "ENG", "export LLL_TOKEN=tok",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`id="bot-prompt"`, `data-copy-from="bot-prompt"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("bot-result missing %s: %s", want, got)
+		}
+	}
+	files, err := fs.Glob(Assets(), "templates/*.html")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("templates glob: %v (%d files)", err, len(files))
+	}
+	for _, name := range files {
+		raw, err := fs.ReadFile(Assets(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), "navigator.clipboard") {
+			t.Errorf("%s calls navigator.clipboard directly; use data-copy-from", name)
 		}
 	}
 }
