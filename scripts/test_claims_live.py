@@ -96,6 +96,11 @@ for actor, p in results:
         assert p.returncode != 0 and 'already claimed by' in p.stderr, p.stderr
         assert 'lll issue release ' + key + ' --force' in p.stderr, p.stderr
 actor = next(a for a in actors if a['id'] == holder)
+other = next(a for a in actors if a['id'] != holder)
+p = cli('--json-errors', 'issue', 'claim', key, actor=other)
+assert p.returncode == 4, p.stderr
+error = json.loads(p.stderr.splitlines()[-1])['error']
+assert error['reason'] == 'claim_held' and 'next' not in error, error
 assert cli('issue', 'claim', key, actor=actor).returncode == 0
 assert state()['claim']['id'] == held['claim']['id']
 assert state()['claim']['claimed'] == held['claim']['claimed']
@@ -441,10 +446,28 @@ assert note['author'] == beta['id'] and note.get('author_kind', '') == '', note
 assert state()['claim'] is None and state()['state'] == 'done'
 print('Close: the holder releases and keeps the assignee; a non-holder is refused without force, cannot keep the claim, and a forced close comments with the reason')
 
+# A claimed issue's edit notification is system-authored and preserves the hold.
+set_state('todo')
+assert cli('issue', 'claim', key, actor=alpha).returncode == 0
+held_before = state()['claim']
+comments_before = len(state()['comments'])
+assert cli('issue', 'update', key, '--title', 'Holder edit', actor=alpha).returncode == 0
+assert len(state()['comments']) == comments_before
+assert cli('issue', 'update', key, '--title', 'Other edit', '--description', 'New instructions', actor=beta).returncode == 0
+updated = state()
+assert updated['claim'] == held_before, updated['claim']
+assert len(updated['comments']) == comments_before + 1
+edit_note = updated['comments'][-1]
+assert edit_note['author_kind'] == 'system' and edit_note['server_record'] and not edit_note['author'], edit_note
+assert 'claim-beta edited this claimed issue (title, description)' in edit_note['body'], edit_note
+assert cli('issue', 'release', key, actor=alpha).returncode == 0
+print('Claimed edit: holder edit silent, other edit announced, claim unchanged')
+
 # LLL-654: author_kind is the server's word. No request sets it, so neither a
 # member nor a superuser can make a comment, or a server-shaped sentence,
 # read as the server's. The forced-release comment carries the releaser's
 # reason, so it is the releaser's (checked above) and reads under its name.
+system_ids = {c['id'] for c in state()['comments'] if c.get('author_kind') == 'system'}
 for who in [alpha['token'], su]:
     for body in ['forged', "claim-beta force-released claim-alpha's claim."]:
         status, refused = request('/api/collections/comments/records',
@@ -455,7 +478,7 @@ assert plain['author_kind'] == '', plain
 for who in [alpha['token'], su]:
     status, refused = request('/api/collections/comments/records/' + plain['id'], {'author_kind': 'system'}, 'PATCH', auth=who)
     assert status == 400, (status, refused)
-assert all(c.get('author_kind', '') == '' for c in state()['comments']), state()['comments']
+assert {c['id'] for c in state()['comments'] if c.get('author_kind') == 'system'} == system_ids
 # A member's comment is that member's: it cannot be posted authorless or in
 # another member's name, so neither an expiry-shaped note nor a forced-release
 # record can be planted, and the author cannot be moved afterwards.
@@ -509,7 +532,8 @@ for who in [beta['token'], su]:
     assert status == 400, (status, refused)
 assert note['body'] in [c['body'] for c in state()['comments']]
 p = cli('issue', 'view', key, '--raw')
-assert p.returncode == 0 and "- **claim-beta** (" in p.stdout and '**system**' not in p.stdout, p.stdout
+assert p.returncode == 0 and "- **claim-beta** (" in p.stdout, p.stdout
+assert '**system**' in p.stdout, p.stdout
 print('System comments: author_kind refused from any request, server-shaped member text stays the member\'s, forced releases read as the releaser')
 
 # LLL-662 (b): 'issue next' reads the claims, not only the assignee. The

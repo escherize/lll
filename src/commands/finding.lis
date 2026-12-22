@@ -189,7 +189,7 @@ fn finding_list(input: flags.CommandInput) -> Result<output.Output, pb.CliError>
   // Issue list's --limit validation, run before any server call; the slice
   // itself happens after the filters below (LLL-313).
   let limit = limit_flag(p)?
-  let mut findings = records.fetch_findings(ctx, current_team(ctx)?.id)?
+  let mut findings = records.fetch_findings(ctx, list_team(input, "finding")?.id)?
   if area != "" {
     findings = findings.filter(|d| strings.TrimSpace(d.area) == area)
   }

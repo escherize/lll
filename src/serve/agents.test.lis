@@ -69,6 +69,7 @@ fn llms_txt_is_gated_plain_text_naming_the_teams() {
     records.Actor { .. },
     false,
     None,
+    false,
   ) else {
     panic("router failed")
   }

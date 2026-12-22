@@ -201,6 +201,18 @@ async page => {
   await open(fixture.alice);
   const raw=await page.request.get(board+'/permissions?member='+fixture.alice+'&raw');
   must(raw.ok() && (await raw.text()).includes('"editor"'),'agent-readable permissions missing');
+  await page.setViewportSize({width:390,height:844});
+  await open(fixture.disableBot);
+  await page.getByRole('button',{name:'Review disable',exact:true}).click();
+  const review = page.locator('.perm-review').filter({has:page.locator('#bot-disable-heading')});
+  await review.waitFor();
+  for (const key of fixture.disableClaims) must((await review.innerText()).includes(key),'disable review missed '+key);
+  must((await review.innerText()).includes('expire 24 hours'),'review does not explain held claims');
+  await review.scrollIntoViewIfNeeded();
+  await shot('mobile-bot-disable-review');
+  await review.getByRole('button',{name:'Disable bot',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'was disabled'}).waitFor();
+  await shot('mobile-bot-disabled');
   await page.setViewportSize({width:1440,height:1200});
   must(!errors.length,'JavaScript errors: '+errors.join(';'));
   return 'permissions mobile, preview/apply, conversion, bot explanation and per-team controls passed';

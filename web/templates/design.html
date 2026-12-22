@@ -1,0 +1,60 @@
+{{/* GET /_design (LLL-1047), on `lll up --scratch` boards only: real
+     templates with stress data, for checking a visual change. The data is in
+     serve/design.lis. The page loads no Datastar on purpose, so its controls
+     write nothing. The ds-* rules are this page's own and stay out of
+     theme.css, which every user downloads. */}}
+{{define "design-page"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>lll - design specimens</title>
+<link rel="stylesheet" href="/static/theme.css">
+{{template "accent-head" .Rail}}
+<style>
+.ds-page { flex: 1; overflow-y: auto; padding: 16px; }
+.ds-page > h2 { font-size: 19px; margin: 32px 0 8px; }
+.ds-page h3.ds-name { font-size: 12px; font-weight: 500; color: var(--text-3); margin: 16px 0 6px; }
+.ds-frame { display: flex; flex-direction: column; border: 1px dashed var(--border-strong); min-width: 0; }
+.ds-dialog dialog { position: static; margin: 16px; max-width: calc(100% - 32px); max-height: none; }
+.ds-frame.ds-rail { display: flex; position: static; width: 220px; }
+.ds-props { width: 280px; }
+.ds-messages { padding-bottom: 10px; }
+.ds-messages iframe { height: 200px; margin: 10px 16px 0; border: 1px solid var(--border); }
+</style>
+</head>
+<body>
+{{template "icons"}}
+<div class="app">
+  {{template "rail" .Rail}}
+  <div id="main-content" class="main">
+    <header class="topbar"><div class="crumbs"><span class="here">Design specimens</span></div></header>
+    <div class="ds-page">
+    <p>Real templates with stress data, on scratch boards only. Controls here write nothing.</p>
+    {{range .Page.Groups}}<h2 id="ds-{{.Id}}">{{.Title}}</h2>
+    {{range .Specimens}}<h3 class="ds-name">{{.Name}}</h3>
+    <div class="ds-frame {{.Frame}}">{{.Html}}</div>
+    {{end}}{{end}}
+    </div>
+  </div>
+</div>
+</body>
+</html>{{end}}
+
+{{/* The strips are written inline on each page rather than defined once, so
+     these repeat their markup. The iframe is the real error page. */}}
+{{define "design-messages"}}<div class="flash" role="alert">{{.}}</div>
+<div class="flash flash-ok" role="status">{{.}}</div>
+<div class="archived-banner">This team is archived, so the board is read-only. <code>lll team unarchive DESIGN</code> brings it back.</div>
+<div class="stream-status" role="status"><span>Live updates stopped.</span><button type="button" class="btn">Reload</button></div>
+<iframe src="/t/NOSUCHTEAM/" title="The error page"></iframe>{{end}}
+
+{{/* The fragments of issue-page, in its layout. */}}
+{{define "design-issue"}}<div class="issue-wrap"><div class="issue-scroll">
+{{template "issue-detail" .}}
+{{template "issue-description" .Description}}
+{{template "description-editor" .}}
+{{if not .ClaimReadOnly}}{{template "attachment-upload" .Key}}{{end}}
+{{template "related-findings" .}}
+{{template "comments" .}}
+{{if not .ClaimReadOnly}}{{template "comment-composer" .Key}}{{end}}
+</div></div>{{end}}

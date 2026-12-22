@@ -71,6 +71,8 @@ pub struct PermissionsVM {
   // The overview: every member against every team. Shown when no member is
   // chosen, so "who is Admin" and "who can edit PAY" are one look.
   pub overview: bool,
+  pub invites: Slice<writes.OutstandingInvite>,
+  pub invites_error: string,
   pub columns: Slice<PermissionColumnVM>,
   pub rows: Slice<PermissionRowVM>,
   pub query: string,
@@ -90,6 +92,8 @@ pub struct PermissionsVM {
   pub viewer_name: string,
   pub success: string,
   pub review: bool,
+  pub disable_review: bool,
+  pub disable_plan: writes.BotDisablePlan,
   pub changed: bool,
   pub changes: Slice<PermissionDiffVM>,
   // A role change on an all-team grant: the review lists every resulting
@@ -293,7 +297,12 @@ fn permissions_page(w: http.ResponseWriter, r: Ref<http.Request>, view: Viewing)
   }
   let wanted = query_param(r, "member")
   if wanted == "" && !wants_raw(w, r) {
-    permission_page_render(w, view, permissions_overview(index, query_param(r, "q")), 200)
+    let mut vm = permissions_overview(index, query_param(r, "q"))
+    match writes.outstanding_invites(view.reads) {
+      Ok(invites) => vm.invites = invites,
+      Err(error) => vm.invites_error = error.message,
+    }
+    permission_page_render(w, view, vm, 200)
     return
   }
   let mut vm = match permissions_vm(index, wanted) {
@@ -483,5 +492,57 @@ fn permissions_change(
   vm.workspace_before = permission_label(reply.before.workspace_role)
   vm.workspace_after = permission_label(reply.after.workspace_role)
   vm.request = requested
+  permission_page_render(w, view, vm, 200)
+}
+
+fn permissions_cancel_invite(w: http.ResponseWriter, r: Ref<http.Request>, view: Viewing) {
+  let mut form = r.Clone(r.Context())
+  if let Some(body) = form.Body { form.Body = Some(http.MaxBytesReader(Some(w), body, 4096)) }
+  match writes.cancel_invite(view.reads, form.PostFormValue("id")) {
+    Ok(_) => http.Redirect(w, r, "/permissions", 303),
+    Err(error) => permission_page_error(w, view, error),
+  }
+}
+
+fn permissions_disable_bot(w: http.ResponseWriter, r: Ref<http.Request>, view: Viewing) {
+  let mut form = r.Clone(r.Context())
+  if let Some(body) = form.Body { form.Body = Some(http.MaxBytesReader(Some(w), body, 4096)) }
+  let member = form.PostFormValue("member")
+  let action = form.PostFormValue("action")
+  if action != "preview" && action != "apply" {
+    http.Error(w, "Review the bot before disabling it.", 400)
+    return
+  }
+  let preview = action == "preview"
+  let result = writes.permission_disable_bot(view.reads, member, preview, form.PostFormValue("revision"))
+  let index = match writes.permission_members(view.reads) {
+    Ok(index) => index,
+    Err(error) => {
+      permission_page_error(w, view, error)
+      return
+    },
+  }
+  let mut vm = match permissions_vm(index, member) {
+    Ok(vm) => vm,
+    Err(error) => {
+      permission_member_missing(w, view, index, error)
+      return
+    },
+  }
+  let plan = match result {
+    Ok(plan) => plan,
+    Err(error) => {
+      vm.error = error.message
+      let status = if error.status > 0 { error.status } else { 503 }
+      permission_page_render(w, view, vm, status)
+      return
+    },
+  }
+  if preview {
+    vm.disable_review = true
+    vm.disable_plan = plan
+  } else {
+    vm.success = f"{plan.name} was disabled. Its previous tokens no longer work."
+  }
   permission_page_render(w, view, vm, 200)
 }

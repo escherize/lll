@@ -195,8 +195,8 @@ func updateAssignment(app core.App, issueID, expectedClaimID string, fields assi
 
 // registerClaimedAssigneeGuard closes the native PATCH side of LLL-516. A
 // PATCH that changes a claimed issue's assignee does not release the hold,
-// but it takes the issue from its holder all the same, and PATCH carries no
-// force and writes no comment. So a PATCH that moves a claimed issue's
+// but it takes the issue from its holder all the same. PATCH carries no
+// force or forced-release comment. So a PATCH that moves a claimed issue's
 // assignee away from the holder is refused unless the holder's own member
 // sends it. Anyone else, a superuser included, goes through /assignment or
 // /release with force. Assigning the holder is always allowed, as on

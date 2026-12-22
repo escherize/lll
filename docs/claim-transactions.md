@@ -48,16 +48,15 @@ response's `forced` field is true when a comment was written. The CLI spelling
 is `lll issue release KEY --force [--reason -]`, with the reason on stdin
 when supplied.
 
-The expiry announcement, the one comment the server writes on its own,
-carries `author_kind: "system"` (LLL-654); every other comment has `""`. No
-request may set the field or edit a system comment, and a member's comment
-is always authored by that member, so neither kind of record can be planted
-by hand. Comments written before this are not relabelled. Only a comment's
+Expiry announcements and claimed-issue edit notifications carry
+`author_kind: "system"` (LLL-654), with no member author. Other comments
+have `""`. Requests cannot set the field or edit a system comment. A member's
+comment is always authored by that member. Comments written before this are not relabelled. Only a comment's
 author may edit or delete it (a superuser still moderates), and every comment
 the server writes, the forced-release record included, carries
 `server_record`: no request may edit it and no member may delete it. The forced-release
 comment is not system: it embeds the releaser's reason, so it stays the
-releaser's, attributed and labelled like any comment. Both bodies name a
+releaser's, attributed and labelled like any comment. Server-written notices name a
 member only when everyone who sees the issue's team may see that member;
 otherwise they say "a member outside this team" (LLL-633).
 
@@ -75,9 +74,9 @@ kept: `/close`, `/assignment` with a `fields.state`, and a native PATCH of
 the issue record. Opt out with `keep_claim: true` on the claim routes, or
 `?keep_claim=true` on the PATCH; a PATCH names its session label as
 `?agent=LABEL`. A move by anyone else, or by another agent label on the same
-token, leaves the claim alone, as before: a PATCH carries no force and writes
-no comment. The CLI spells it `lll issue update KEY --state done
-[--keep-claim]`.
+token, leaves the claim alone and writes a system edit notice. The PATCH
+carries no force or forced-release comment. The CLI spells it
+`lll issue update KEY --state done [--keep-claim]`.
 
 ### Transition implementation
 
@@ -103,6 +102,19 @@ refused while a claim exists, for every caller, because the claim relation
 cascades and the hold would vanish with no record. `lll issue delete KEY
 --force` releases the claim first, under the release rule, then deletes. A
 team deletion still cascades through its issues and claims.
+
+## Editing a claimed issue
+
+An edit by someone other than the holder adds a system comment if it changes
+`title`, `description`, `state`, `priority` or `parent`. The comment names the
+editor and every changed field. It asks the holder to re-read the issue.
+The holder's own edits are silent. A different non-empty agent label on the
+same member counts as another session.
+
+The claim ID, holder and renewal clock stay intact. The comment and edit
+commit together, so a failure to write the comment also fails the edit.
+Expiry announcements commit after the release. Internal cascades without
+an editor skip the edit notification.
 
 ## Expiry and renewal
 
@@ -206,8 +218,8 @@ assignment continue to use native PATCH. This transaction contract does not
 imply that arbitrary direct record edits preserve the assignment policy, with
 one exception (LLL-516): a native PATCH that moves a claimed issue's assignee
 to anyone but the holder is refused unless the holder's own member sends it.
-PATCH carries no force and writes no comment, so everyone else, a superuser
-included, clears through the assignment operation with force.
+PATCH carries no force or forced-release comment. Everyone else, including
+a superuser, clears through the assignment operation with force.
 
 ## Verification and decisions
 

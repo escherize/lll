@@ -359,6 +359,9 @@ pub struct RailVM {
   // The agent instructions the topbar's copy button copies (LLL-719), scoped
   // to this page's team and issue. "" on pages without the button.
   pub agent_text: string,
+  // Whether this viewer may create issues in this page's team (LLL-1037):
+  // active team plus write access, false for read-only, archived or teamless pages.
+  pub can_create: bool,
 }
 
 /// One starred issue in the rail's FAVORITES group.
@@ -529,7 +532,7 @@ pub struct IssueColVM {
 /// View model for the /issues table.
 ///
 /// Everything the page can be is in the URL, so this is a pure projection of
-/// four query params. `shown` and `total` are kept apart on purpose: PB is
+/// query params. `shown` and `total` are kept apart on purpose: PB is
 /// asked for 200 rows and reports how many matched, so the page can say
 /// "showing 200 of 340" instead of silently ending at 200.
 pub struct IssuesVM {
@@ -547,6 +550,8 @@ pub struct IssuesVM {
   pub limit: int,
   // Filter chooser contents and the values currently selected.
   pub states: Slice<StateOpt>,
+  pub prios: Slice<StateOpt>,
+  pub prio: string,
   pub members: Slice<string>,
   pub label_names: Slice<string>,
   pub project_names: Slice<string>,

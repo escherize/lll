@@ -68,6 +68,7 @@ fn page_error(w: http.ResponseWriter, r: Ref<http.Request>, message: string, sta
   let mut rail = get_rail()
   // Error pages do not load Datastar, so do not offer its bot-mint action.
   rail.bot_owner = ""
+  rail.can_create = false
   if rail.team_key == "" {
     rail.board_base = rail.teams.get(0).map_or("/", |t| t.href)
   }

@@ -552,7 +552,7 @@ fn admit_scoped(w: http.ResponseWriter, r: Ref<http.Request>, v: ScopedViewer) -
   // back and a way to sign in as someone else (LLL-811). Its data read is
   // refused by the server for the same viewer. Changes never get that far.
   if is_read_method(r.Method) && u.Path == "/permissions" { return true }
-  if r.Method == "POST" && u.Path == "/permissions/change" {
+  if r.Method == "POST" && ["/permissions/change", "/permissions/invites/cancel", "/permissions/bots/disable"].contains(u.Path) {
     if admin { return true }
     refuse(w, r, "Workspace Admin is required to manage permissions. Team access does not confer that responsibility.", 403)
     return false

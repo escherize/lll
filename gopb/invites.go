@@ -47,12 +47,13 @@ const (
 // The refusals a redeemer can get. Each names the fix, because the person
 // reading it has no other way to learn what to do.
 var (
-	errInviteUnknown = errors.New("this invite link is not valid. Check that you opened the whole link; if it still fails, ask whoever invited you for a new link")
-	errInviteUsed    = errors.New("this invite link has already been used: each link lets one person join. Ask whoever invited you for a new link")
-	errInviteExpired = errors.New("this invite link has expired: links last 7 days. Ask whoever invited you for a new link")
-	errInviteVoid    = errors.New("this invite link no longer grants anything: its teams are gone, or whoever made it no longer has the access it grants. Ask them for a new link")
-	errNameInvalid   = errors.New("pick a name of up to 40 letters and digits, with single spaces, dots, dashes or underscores between them")
-	errNameBot       = errors.New("names starting with 'bot-' are reserved for bot members: pick another name")
+	errInviteUnknown   = errors.New("this invite link is not valid. Check that you opened the whole link; if it still fails, ask whoever invited you for a new link")
+	errInviteCancelled = errors.New("this invite link has been cancelled. Ask whoever invited you for a new link")
+	errInviteUsed      = errors.New("this invite link has already been used: each link lets one person join. Ask whoever invited you for a new link")
+	errInviteExpired   = errors.New("this invite link has expired: links last 7 days. Ask whoever invited you for a new link")
+	errInviteVoid      = errors.New("this invite link no longer grants anything: its teams are gone, or whoever made it no longer has the access it grants. Ask them for a new link")
+	errNameInvalid     = errors.New("pick a name of up to 40 letters and digits, with single spaces, dots, dashes or underscores between them")
+	errNameBot         = errors.New("names starting with 'bot-' are reserved for bot members: pick another name")
 )
 
 // joinName is the only thing a redeemer chooses. ASCII only, and one
@@ -197,6 +198,9 @@ func redeemInviteFor(app core.App, code, name, memberID string, now time.Time, e
 		}
 		if err != nil {
 			return err
+		}
+		if !invite.GetDateTime("cancelled").IsZero() {
+			return errInviteCancelled
 		}
 		if !invite.GetDateTime("redeemed").IsZero() {
 			return errInviteUsed
@@ -383,6 +387,7 @@ func inviteTeamIDs(app core.App, acc access, ids []string) ([]string, error) {
 }
 
 func registerInviteRoutes(routes *router.Router[*core.RequestEvent]) {
+	registerInviteManagementRoutes(routes)
 	routes.POST("/api/lll/invites", func(re *core.RequestEvent) error {
 		var body struct {
 			Teams []string `json:"teams"`
@@ -432,7 +437,7 @@ func registerInviteRoutes(routes *router.Router[*core.RequestEvent]) {
 		case err == nil:
 		case errors.Is(err, errInviteUnknown):
 			return re.NotFoundError(err.Error(), nil)
-		case errors.Is(err, errInviteUsed), errors.Is(err, errInviteExpired), errors.Is(err, errInviteVoid):
+		case errors.Is(err, errInviteCancelled), errors.Is(err, errInviteUsed), errors.Is(err, errInviteExpired), errors.Is(err, errInviteVoid):
 			return re.Error(http.StatusGone, err.Error(), nil)
 		case errors.Is(err, errInviteIdentity):
 			return re.ForbiddenError(err.Error(), nil)
