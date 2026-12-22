@@ -1,4 +1,4 @@
-// LLL-531/532: '?' sheet, '/' to board search, and g-chords to rail rows.
+// LLL-531/532, LLL-1026: '?' sheet, '/' to search or jump palette, and g-chords to rail rows.
 // Every negative here is a keypress that must NOT act: a shortcut that eats
 // a letter meant for a field is worse than no shortcut at all.
 //
@@ -12,18 +12,29 @@ async page => {
   // The board may redirect to its team (/t/ENG/); every 'stayed put' check
   // compares against where it actually landed.
   const home = await path();
+  const issueHref = await page.locator('#board a.card').first().getAttribute('href');
   await page.keyboard.press('?');
   await page.locator('#kbd-help[open]').waitFor();
+  const slashSection = await page.evaluate(() => {
+    let heading = '';
+    for (const el of document.querySelectorAll('#kbd-help .kbd-help > *')) {
+      if (el.tagName === 'H3') heading = el.textContent.trim();
+      else if (el.querySelector('kbd')?.textContent.trim() === '/') return heading;
+    }
+    return '';
+  });
+  if (slashSection !== 'Anywhere') throw new Error('shortcut sheet lists / under ' + slashSection + ' instead of Anywhere');
   await page.keyboard.press('Escape');
   await page.locator('#kbd-help').waitFor({state: 'hidden'});
 
   await page.keyboard.press('/');
   await page.waitForFunction(() => document.activeElement?.id === 'board-search-input');
-  // Inside a field a chord is text: it stays in the field and goes nowhere.
-  await page.keyboard.type('gi', {delay: 40});
+  // Inside a field a chord or '/' is text: it stays in the field and goes nowhere.
+  await page.keyboard.type('gi/', {delay: 40});
   await page.waitForTimeout(300);
   if (await path() !== home) throw new Error('a chord typed into search navigated to ' + await path());
-  if (await page.inputValue('#board-search-input') !== 'gi') throw new Error('search field lost the typed chord');
+  if (await page.inputValue('#board-search-input') !== 'gi/') throw new Error('search field lost the typed chord or slash');
+  if (await page.locator('#cmdk[open]').count() !== 0) throw new Error('/ inside a field opened the palette');
   await page.keyboard.press('Escape');
   await page.evaluate(() => document.activeElement.blur());
 
@@ -42,13 +53,45 @@ async page => {
   await page.keyboard.press('g');
   await page.keyboard.press('i');
   await page.waitForURL(/\/issues$/);
-  // /issues loads no Datastar: the sheet and chords are navigation.js alone.
+  // /issues loads no Datastar: the sheet, '/' palette trigger and chords are navigation.js alone.
   await page.keyboard.press('?');
   await page.locator('#kbd-help[open]').waitFor();
   await page.keyboard.press('Escape');
+  await page.keyboard.press('/');
+  await page.locator('#cmdk[open]').waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === 'cmdk-q');
+  if (await page.inputValue('#cmdk-q') !== '') throw new Error('/ inserted a slash when opening the palette');
+  await page.keyboard.type('/');
+  if (await page.inputValue('#cmdk-q') !== '/') throw new Error('/ inside the palette field did not type a slash');
+  await page.keyboard.press('Escape');
+  await page.locator('#cmdk').waitFor({state: 'hidden'});
+
+  // On the search page, '/' focuses the search page's own box instead of opening the palette.
+  await page.keyboard.press('g');
+  await page.keyboard.press('s');
+  await page.waitForURL(/\/search$/);
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('/');
+  await page.waitForFunction(() => document.activeElement === document.querySelector('form.search-bar input[name="q"]'));
+  if (await page.locator('#cmdk[open]').count() !== 0) throw new Error('/ on the search page opened the palette');
+  await page.keyboard.type('a/b');
+  if (await page.inputValue('form.search-bar input[name="q"]') !== 'a/b') throw new Error('/ inside the search box did not type a slash');
+  await page.evaluate(() => document.activeElement?.blur());
+
   await page.keyboard.press('g');
   await page.keyboard.press('p');
   await page.waitForURL(/\/projects$/);
+
+  // On an issue page, '/' opens the jump palette with its field focused.
+  if (!issueHref) throw new Error('board had no card to test / on an issue page');
+  await page.goto(base + issueHref);
+  await page.keyboard.press('/');
+  await page.locator('#cmdk[open]').waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === 'cmdk-q');
+  if (await page.inputValue('#cmdk-q') !== '') throw new Error('/ on an issue page inserted a slash');
+  await page.keyboard.press('Escape');
+  await page.locator('#cmdk').waitFor({state: 'hidden'});
+
   await page.keyboard.press('g');
   await page.keyboard.press('b');
   await page.waitForFunction(h => location.pathname === h, home);
