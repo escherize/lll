@@ -1,6 +1,8 @@
 import "records"
+import "claims"
 import "go:net/http"
 import "go:net/url"
+import "go:strings"
 
 import "display"
 import "models"
@@ -22,8 +24,9 @@ fn issues_base(team_key: string) -> string {
 /// are in query.sort_fields()). First click on a column sorts it descending;
 /// clicking the column that is already sorting flips it.
 fn issue_col(label: string, field: string, cls: string, q: ViewQuery, base: string) -> IssueColVM {
+  let key = strings.ToLower(label)
   if field == "" {
-    return IssueColVM { label, cls, .. }
+    return IssueColVM { key, label, cls, .. }
   }
   let mut dir = ""
   let mut next = f"-{field}"
@@ -36,12 +39,12 @@ fn issue_col(label: string, field: string, cls: string, q: ViewQuery, base: stri
   }
   let mut nq = q
   nq.sort = next
-  IssueColVM { label, cls, dir, href: view_query_href(base, nq) }
+  IssueColVM { key, label, cls, dir, href: view_query_href(base, nq) }
 }
 
 
-/// The eight columns, in the order issues.html writes the row cells.
-fn issue_cols(q: ViewQuery, base: string) -> Slice<IssueColVM> {
+/// Column catalogue in display order. Title remains the issue link.
+fn all_issue_cols(q: ViewQuery, base: string) -> Slice<IssueColVM> {
   [
     issue_col("ID", "number", "c-id", q, base),
     issue_col("Title", "title", "c-title", q, base),
@@ -51,9 +54,62 @@ fn issue_cols(q: ViewQuery, base: string) -> Slice<IssueColVM> {
     issue_col("Priority", "priority", "c-prio", q, base),
     issue_col("Labels", "", "c-labels", q, base),
     issue_col("Assignee", "", "c-assignee", q, base),
-    issue_col("Created", "created", "c-age", q, base),
-    issue_col("Updated", "updated", "c-age", q, base),
+    issue_col("Created", "created", "c-age c-created", q, base),
+    issue_col("Updated", "updated", "c-age c-updated", q, base),
+    issue_col("Claim", "", "c-claim", q, base),
   ]
+}
+
+fn issue_cols(q: ViewQuery, base: string) -> Slice<IssueColVM> {
+  let cols = all_issue_cols(q, base)
+  if q.cols == "" { return cols.filter(|col| col.key != "claim") }
+  let selected = csv(q.cols)
+  cols.filter(|col| col.key == "title" || selected.contains(col.key))
+}
+
+fn issue_column_opts(q: ViewQuery, base: string) -> Slice<FilterOptVM> {
+  let selected = issue_cols(q, base).map(|c| c.key)
+  all_issue_cols(q, base).filter(|c| c.key != "title").map(|c| {
+    let next = ViewQuery { cols: toggle_csv(join_csv(selected), c.key), ..q }
+    FilterOptVM { value: c.key, label: c.label, active: selected.contains(c.key), href: view_query_href(base, next), .. }
+  })
+}
+
+fn issue_group_opts() -> Slice<StateOpt> {
+  [StateOpt { value: "", label: "None" }, StateOpt { value: "holder", label: "Holder" },
+    StateOpt { value: "parent", label: "Parent" }, StateOpt { value: "state", label: "State" },
+    StateOpt { value: "project", label: "Project" }]
+}
+
+/// Groups follow the order of the first matching row in the sorted page.
+fn issue_groups(items: Slice<models.Issue>, held: Slice<models.Claim>, tree: records.IssueTree, group: string) -> Slice<IssueGroupVM> {
+  if items.is_empty() { return [] }
+  if group == "" { return [IssueGroupVM { name: "", rows: items.map(|i| board_card(i, held)) }] }
+  let mut names: Slice<string> = []
+  let mut groups = Map.new<string, IssueGroupVM>()
+  for issue in items {
+    let card = board_card(issue, held)
+    let name = match group {
+      "holder" => if card.claim_holder == "" { "Unclaimed" } else { card.claim_holder },
+      "parent" => {
+        if issue.parent.is_empty() { "No parent" }
+        else if let Some(parent) = tree.nodes.get(issue.parent) { f"{issue.expand.team.key}-{parent.number} · {parent.title}" }
+        else { "Unavailable parent" }
+      },
+      "state" => card.state_label,
+      "project" => if issue.expand.project.name == "" { "No project" } else { issue.expand.project.name },
+      _ => "",
+    }
+    let key = match group {
+      "holder" => f"holder:{card.claim_holder}",
+      "project" => f"project:{issue.expand.project.id.string()}",
+      _ => name,
+    }
+    if groups.get(key).is_none() { names = names.append(key) }
+    let current = groups.get(key).unwrap_or(IssueGroupVM { name, rows: [] })
+    groups[key] = IssueGroupVM { rows: current.rows.append(card), ..current }
+  }
+  names.map(|key| groups.get(key).unwrap_or(IssueGroupVM { .. }))
 }
 
 /// Rows per request. The same 200 the board and `lll issue list` use; the
@@ -70,7 +126,7 @@ fn fetch_issue_rows(
   sort: string,
   priority: Option<models.Priority>,
 ) -> Result<models.IssueList, pb.CliError> {
-  let mut path = f"/api/collections/issues/records?perPage={table_page_size()}&expand=team,assignee,labels,{records.asks_expand()}&sort={url.QueryEscape(sort)}"
+  let mut path = f"/api/collections/issues/records?perPage={table_page_size()}&expand=team,assignee,labels,project,{records.asks_expand()}&sort={url.QueryEscape(sort)}"
   let mut filter = query.filter(rows)
   if let Some(p) = priority { filter = f"{filter} && priority={p.wire()}" }
   if filter != "" { path = f"{path}&filter={url.QueryEscape(filter)}" }
@@ -181,7 +237,13 @@ fn issues_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, tea
   let priority = models.Priority.named(raw.prio)
   if raw.prio != "" && priority.is_none() { err = f"unknown priority '{raw.prio}'" }
   let prio = priority.map_or("", |p| p.name())
-  let q = ViewQuery { state: display.state_name(state), assignee, label, project, prio, sort, .. }
+  let group_opts = issue_group_opts()
+  let mut group = raw.group
+  if !group_opts.any(|option| option.value == group) {
+    err = f"unknown grouping '{group}'"
+    group = ""
+  }
+  let q = ViewQuery { state: display.state_name(state), assignee, label, project, prio, sort, cols: raw.cols, group, .. }
   let team = shell_team(ctx, team_id)
   let base = issues_base(team.key)
   let list = match fetch_issue_rows(ctx, rows, sort, priority) {
@@ -198,15 +260,34 @@ fn issues_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, tea
   let label_names = fetch_label_names(ctx, team_id).unwrap_or([])
   let project_names = fetch_project_names(ctx, team_id).unwrap_or([])
 
-  let rows = list.items.map(card_vm)
+  let cols = issue_cols(q, base)
+  let mut held: Slice<models.Claim> = []
+  if group == "holder" || cols.any(|col| col.key == "claim") {
+    match claims.for_team(ctx, query.TeamScope.Only(team_id)) {
+      Ok(found) => { held = found.map(|c| roster.claim(c)) },
+      Err(e) => { page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team)); return },
+    }
+  }
+  let mut tree = records.index_issue_tree([])
+  if group == "parent" {
+    match records.fetch_issue_tree(ctx, query.TeamScope.Only(team_id)) {
+      Ok(found) => { tree = records.index_issue_tree(found) },
+      Err(e) => { page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team)); return },
+    }
+  }
+  let shown = list.items.length()
   let vm = IssuesVM {
     layout: project_layout(team.key, q, "list"),
     base,
-    cols: issue_cols(q, base),
-    rows,
-    shown: rows.length(),
+    cols,
+    groups: issue_groups(list.items, held, tree, group),
+    column_opts: issue_column_opts(q, base),
+    column_selection: q.cols,
+    group,
+    group_opts,
+    shown,
     total: list.total_items,
-    truncated: rows.length() < list.total_items,
+    truncated: shown < list.total_items,
     limit: table_page_size(),
     states: state_opts(),
     prios: prio_opts(),
@@ -219,7 +300,7 @@ fn issues_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, tea
     label,
     project,
     sort,
-    clear_href: view_query_href(base, ViewQuery { sort, .. }),
+    clear_href: view_query_href(base, ViewQuery { sort, cols: q.cols, group, .. }),
     error: err,
   }
   // ?raw: the same table, as markdown. The choosers and sort links are

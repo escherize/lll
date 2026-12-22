@@ -343,7 +343,7 @@ fn ages_render_time_tags_with_utc_titles_and_keep_raw_unchanged() {
   let assert Ok(card_html) = render("card", card)
   assert card_html.contains(age_html)
 
-  let assert Ok(table_html) = render("issues-table", IssuesVM { cols: issue_cols(ViewQuery { .. }, "/t/ENG/issues"), rows: [card], .. })
+  let assert Ok(table_html) = render("issues-table", IssuesVM { cols: issue_cols(ViewQuery { .. }, "/t/ENG/issues"), groups: [IssueGroupVM { rows: [card], .. }], .. })
   assert strings.Count(table_html, age_html) == 2
 
   let cmt = comment_vm(decoded_comment(f"{{\"id\":\"c1\",\"created\":\"{ts}\",\"body\":\"hi\",\"expand\":{{\"author\":{{\"name\":\"alice\"}}}}}}"))

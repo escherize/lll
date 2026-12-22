@@ -1528,6 +1528,33 @@ input:focus, textarea:focus, select:focus {
   .itbl tbody .itbl-empty td { grid-column: 1 / -1; }
 }
 
+/* LLL-1050: list columns and grouping controls. */
+.itbl-columns { position: relative; color: var(--text-2); font-size: 12.5px; }
+.itbl-columns summary { cursor: pointer; padding: 3px 6px; }
+.itbl-column-options {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  right: 0;
+  min-width: 120px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+}
+.itbl-column-options a { display: block; padding: 5px 8px; color: var(--text); text-decoration: none; }
+.itbl-column-options a:hover, .itbl-column-options a:focus-visible { background: var(--bg-hover); }
+.itbl .itbl-group th { position: static; background: var(--bg-panel); color: var(--text); white-space: normal; }
+.itbl-group th span { color: var(--text-3); font-weight: 400; }
+.itbl .c-claim { white-space: nowrap; }
+.itbl .c-claim .none { color: var(--text-3); }
+@media (max-width: 720px) {
+  .itbl-columns { position: static; }
+  .itbl-column-options { position: static; }
+  .itbl tbody .c-claim { display: none; }
+  .itbl .itbl-group th { grid-column: 1 / -1; }
+}
+
 /* ── Search page (/search) ─────────────────────────────── */
 /* Server-side search, so its state is the URL: the field is a plain GET form
    whose typing patches the results fragment and rewrites the address bar to
