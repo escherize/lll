@@ -20,7 +20,19 @@
      a template, so it never carries this line. */}}
 {{define "rail"}}<a class="skip-link" href="#main-content">Skip to content</a>
 <p class="agent-hint" aria-hidden="true">{{.AgentHint}}</p>
-<button id="nav-toggle" class="nav-toggle" type="button" aria-controls="rail" aria-expanded="false">Navigation</button>
+<div id="mobile-bar" class="mobile-bar">
+<button id="nav-toggle" class="nav-toggle" type="button" aria-controls="rail" aria-expanded="false" aria-label="Navigation" title="Navigation"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 3.5 H12 M2 7 H12 M2 10.5 H12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>{{if .TeamKey}}{{.TeamKey}}{{else}}lll{{end}}</span></button>
+<div class="mobile-bar-spacer"></div>
+<button id="mobile-search" class="mobile-bar-btn" type="button" aria-label="Search" title="Jump to an issue, doc or team"><svg width="14" height="14" aria-hidden="true"><use href="#ic-search"/></svg><span>Search</span></button>
+{{if .CanCreate}}<button id="mobile-compose" class="mobile-bar-btn mobile-compose-btn" type="button" aria-label="New issue" title="New issue" aria-expanded="false" aria-controls="shell-composer"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5 V10.5 M1.5 6 H10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>{{end}}
+</div>
+{{if .CanCreate}}<form id="shell-composer" class="shell-composer" hidden>
+<input type="hidden" name="team" value="{{.TeamKey}}">
+<input id="shell-composer-title" name="title" placeholder="Issue title" autocomplete="off" aria-label="Issue title">
+<button type="submit" class="btn primary">Create</button>
+<button type="button" class="btn shell-composer-close" aria-label="Close composer">Cancel</button>
+<p id="shell-composer-status" class="shell-composer-status" role="status" aria-live="polite" hidden></p>
+</form>{{end}}
 <nav id="rail" class="rail" aria-label="Workspace">
 <div class="workspace"><span class="mark">L</span> lll</div>
 {{if or .TeamKey .Teams}}<a data-g="b" href="{{.BoardBase}}"{{if eq .Active "board"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-board"/></svg> Board</a>
@@ -176,7 +188,7 @@
      the open page. An empty AccentCss means nobody chose one: the <style>
      stays empty and theme.css's canonical orange is left byte-identical. */}}
 {{define "team-title-prefix"}}lll - {{if .TeamKey}}{{.TeamKey}} {{end}}{{end}}
-{{define "accent-head"}}<meta name="viewport" content="width=device-width, initial-scale=1"><script src="/static/navigation.js" defer></script><script src="/static/skip-link.js" defer></script><style id="accent">{{.AccentCss}}</style><link id="favicon" rel="icon" href="{{.Favicon}}">{{end}}
+{{define "accent-head"}}<meta name="viewport" content="width=device-width, initial-scale=1"><link id="shell-nav-css" rel="stylesheet" href="/static/shell-nav.css"><script src="/static/navigation.js" defer></script><script src="/static/skip-link.js" defer></script><style id="accent">{{.AccentCss}}</style><link id="favicon" rel="icon" href="{{.Favicon}}">{{end}}
 
 {{/* The team switcher (TASK-198): every team on the server, this page's own
      marked. One server hosts every team now, so the rail is where a browser
