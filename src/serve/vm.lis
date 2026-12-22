@@ -444,6 +444,7 @@ pub struct IssueVM {
   pub deleted: bool,
   pub id: string,
   pub key: string,
+  pub team_key: string,
   pub title: string,
   pub state: string,
   pub prio: string,

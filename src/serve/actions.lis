@@ -216,7 +216,18 @@ fn create_write(ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<
     "" => None,
     raw => Some(picked_member(read_roster(who.reads)?, raw)?.id),
   }
+  let parent = match strings.TrimSpace(r.PostFormValue("parent")) {
+    "" => None,
+    raw => {
+      let p = who.issue(raw)?
+      if p.team != team {
+        return Err(pb.failed("parent issue must belong to the same team"))
+      }
+      Some(p.id)
+    },
+  }
   let new_issue = models.NewIssue {
+    parent,
     creator: who.member_id(ctx)?,
     origin: models.IssueOrigin { tool: "web", .. },
     team,
@@ -236,7 +247,7 @@ fn create_write(ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<
   // dialog exists for. Clearing new_title matters because the dialog opens
   // carrying the topbar's text: leaving it behind would arm a duplicate the
   // next time someone pressed Enter up there.
-  Ok(signals_event("{\"ni_open\": false, \"new_title\": \"\"}"))
+  Ok(signals_event("{\"ni_open\": false, \"new_title\": \"\", \"child_title\": \"\"}"))
 }
 
 fn state_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<string, pb.CliError> {

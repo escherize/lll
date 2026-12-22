@@ -33,7 +33,7 @@
     <!-- Title-edit state lives here, OUTSIDE #issue-detail (the SSE morph
          target): $edit_title / $title_draft survive every wholesale morph,
          and data-bind repopulates the re-created input from $title_draft. -->
-    <div class="issue-wrap" data-signals:edit_title="false" data-signals:title_draft="''" data-signals:edit_desc="false" data-signals:desc_draft="''" data-signals:desc_base="''" data-signals:emo_open="false" data-signals:emo_q="''" data-signals:lab_open="false" data-signals:lab_q="''" data-computed:lab_lc="$lab_q.trim().toLowerCase()">
+    <div class="issue-wrap" data-signals:edit_title="false" data-signals:title_draft="''" data-signals:edit_desc="false" data-signals:desc_draft="''" data-signals:desc_base="''" data-signals:child_title="''" data-signals:emo_open="false" data-signals:emo_q="''" data-signals:lab_open="false" data-signals:lab_q="''" data-computed:lab_lc="$lab_q.trim().toLowerCase()">
       <div class="issue-scroll">
         {{template "issue-detail" .Page}}
         {{template "issue-description" .Page.Description}}
@@ -60,6 +60,7 @@
 {{end}}
 {{template "issue-asks" .}}{{template "issue-blockers" .}}
 {{template "issue-children" .}}
+{{template "add-child-form" .}}
 </div>
 {{template "issue-attachments" .}}
 {{template "issue-properties" .}}
@@ -89,6 +90,15 @@
 <h2 id="children-heading">Children <span>{{.ChildrenProgress}}</span></h2>
 <ul>{{range .Children}}<li><a href="{{.Href}}"><span class="child-state" role="img" aria-label="{{.StateLabel}}" title="{{.StateLabel}}">{{template "state-icon" .State}}</span><span class="child-key">{{.Key}}</span><span class="child-title">{{.Title}}</span></a></li>{{end}}</ul>
 </section>{{end}}{{end}}
+
+{{/* LLL-1053: one-line "Add child" field (no progress bar). Draft lives in
+     $child_title on .issue-wrap so SSE morphs preserve unfinished text. */}}
+{{define "add-child-form"}}{{if not .ClaimReadOnly}}<form id="add-child-form" class="add-child-form" data-on:input="el.elements.idempotency_key.value = crypto.getRandomValues(new Uint32Array(4)).join('-')" data-on:submit="evt.preventDefault(); $child_title.trim() && @post('/create', {contentType: 'form'})">
+<input type="hidden" name="idempotency_key" data-init="el.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
+<input type="hidden" name="team" value="{{.TeamKey}}">
+<input type="hidden" name="parent" value="{{.Key}}">
+<input id="add-child-title" type="text" name="title" placeholder="Add child…" autocomplete="off" aria-label="Add child" data-bind:child_title>
+</form>{{end}}{{end}}
 
 {{define "issue-description"}}<div id="issue-description" class="issue-desc md"{{if not .}} hidden{{end}}>{{.}}</div>{{end}}
 
