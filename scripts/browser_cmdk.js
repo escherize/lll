@@ -22,10 +22,66 @@ async page => {
 
   await open();
   // With nothing typed every destination is offered, and the first is
-  // selected so Enter always has an answer.
+  // selected so Enter always has an answer. Combobox ARIA attributes point at
+  // the selected option while keeping focus in #cmdk-q (LLL-1028).
   const gotoCount = await page.locator('#cmdk-goto a:visible').count();
   if (gotoCount < 6) throw new Error('palette offers no destinations: ' + gotoCount);
   if (await page.locator('#cmdk .cmdk-sel').count() !== 1) throw new Error('palette opened with no selection');
+  const a11yOpen = await page.evaluate(() => {
+    const q = document.getElementById('cmdk-q');
+    const list = document.getElementById('cmdk-list');
+    const gotoGroup = document.getElementById('cmdk-goto');
+    const first = document.querySelector('#cmdk .cmdk-sel');
+    return {
+      role: q?.getAttribute('role'),
+      expanded: q?.getAttribute('aria-expanded'),
+      controls: q?.getAttribute('aria-controls'),
+      activeDesc: q?.getAttribute('aria-activedescendant'),
+      focusedId: document.activeElement?.id,
+      listRole: list?.getAttribute('role'),
+      groupRole: gotoGroup?.getAttribute('role'),
+      groupLabel: gotoGroup?.getAttribute('aria-label'),
+      firstId: first?.id,
+      firstRole: first?.getAttribute('role'),
+    };
+  });
+  if (a11yOpen.role !== 'combobox' || a11yOpen.expanded !== 'true' || a11yOpen.controls !== 'cmdk-list') {
+    throw new Error('palette input missing combobox ARIA attributes: ' + JSON.stringify(a11yOpen));
+  }
+  if (a11yOpen.listRole !== 'listbox' || a11yOpen.groupRole !== 'group' || !a11yOpen.groupLabel) {
+    throw new Error('palette list/group missing listbox ARIA roles: ' + JSON.stringify(a11yOpen));
+  }
+  if (!a11yOpen.firstId || a11yOpen.firstRole !== 'option' || a11yOpen.activeDesc !== a11yOpen.firstId) {
+    throw new Error('aria-activedescendant does not match first Go to option: ' + JSON.stringify(a11yOpen));
+  }
+  if (a11yOpen.focusedId !== 'cmdk-q') throw new Error('focus left #cmdk-q on open: ' + a11yOpen.focusedId);
+
+  // Arrow keys update aria-activedescendant while keeping focus in the field.
+  await page.keyboard.press('ArrowDown');
+  const afterDown = await page.evaluate(() => ({
+    activeDesc: document.getElementById('cmdk-q')?.getAttribute('aria-activedescendant'),
+    selId: document.querySelector('#cmdk .cmdk-sel')?.id,
+    focusedId: document.activeElement?.id,
+  }));
+  if (!afterDown.selId || afterDown.selId === a11yOpen.firstId || afterDown.activeDesc !== afterDown.selId) {
+    throw new Error('ArrowDown did not update aria-activedescendant: ' + JSON.stringify(afterDown));
+  }
+  if (afterDown.focusedId !== 'cmdk-q') throw new Error('focus left #cmdk-q on ArrowDown: ' + afterDown.focusedId);
+  await page.keyboard.press('ArrowUp');
+  const afterUp = await page.evaluate(() => document.getElementById('cmdk-q')?.getAttribute('aria-activedescendant'));
+  if (afterUp !== a11yOpen.firstId) throw new Error('ArrowUp did not restore aria-activedescendant: ' + afterUp);
+
+  // Rows remain real links, so Cmd/Ctrl+click still opens a new tab.
+  const [newTab] = await Promise.all([
+    page.context().waitForEvent('page'),
+    page.locator('#cmdk-goto-issues').click({modifiers: ['ControlOrMeta']}),
+  ]);
+  await newTab.waitForLoadState('domcontentloaded');
+  if (!/\/issues$/.test(new URL(newTab.url()).pathname)) {
+    throw new Error('Cmd/Ctrl+click on palette row opened unexpected URL: ' + newTab.url());
+  }
+  await newTab.close();
+  await page.locator('#cmdk-q').focus();
 
   // Typing filters those destinations in the browser: they are this page's
   // own links, so narrowing them needs no round trip.
@@ -51,11 +107,21 @@ async page => {
   await page.screenshot({path: '/tmp/lll-447-cmdk.png'});
   // The arriving answer takes the selection even though a destination was
   // selected while it was in flight: Enter follows the best match, not
-  // whatever was highlighted a moment ago.
+  // whatever was highlighted a moment ago, and aria-activedescendant tracks it.
   await page.waitForFunction(
     k => document.querySelector('#cmdk .cmdk-sel')?.getAttribute('href') === '/issue/' + k,
     key,
   );
+  const searchA11y = await page.evaluate(() => ({
+    activeDesc: document.getElementById('cmdk-q')?.getAttribute('aria-activedescendant'),
+    selId: document.querySelector('#cmdk .cmdk-sel')?.id,
+    selRole: document.querySelector('#cmdk .cmdk-sel')?.getAttribute('role'),
+    resultsRole: document.getElementById('cmdk-results')?.getAttribute('role'),
+    focusedId: document.activeElement?.id,
+  }));
+  if (searchA11y.selId !== 'cmdk-opt-issue-' + key || searchA11y.activeDesc !== searchA11y.selId || searchA11y.selRole !== 'option' || searchA11y.resultsRole !== 'group' || searchA11y.focusedId !== 'cmdk-q') {
+    throw new Error('search result combobox ARIA mismatch: ' + JSON.stringify(searchA11y));
+  }
   await page.keyboard.press('Enter');
   await page.waitForURL(new RegExp('/issue/' + key + '$'));
 

@@ -150,7 +150,12 @@ if (palette && typeof palette.showModal === 'function') {
       other.classList.toggle('cmdk-sel', other === el);
       other.setAttribute('aria-selected', String(other === el));
     }
-    if (el) el.scrollIntoView({block: 'nearest'});
+    if (el && el.id) {
+      field.setAttribute('aria-activedescendant', el.id);
+      el.scrollIntoView({block: 'nearest'});
+    } else {
+      field.removeAttribute('aria-activedescendant');
+    }
   };
   const move = (step) => {
     const items = shown();
@@ -173,6 +178,7 @@ if (palette && typeof palette.showModal === 'function') {
   const open = () => {
     if (palette.open) return;
     palette.showModal();
+    field.setAttribute('aria-expanded', 'true');
     field.focus();
     field.select();
     filter();
@@ -241,6 +247,8 @@ if (palette && typeof palette.showModal === 'function') {
   });
   palette.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !event.isComposing) {
+      field.setAttribute('aria-expanded', 'false');
+      field.removeAttribute('aria-activedescendant');
       if (palette.contains(document.activeElement)) document.activeElement.blur();
     } else if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) {
       event.preventDefault();
@@ -271,6 +279,9 @@ if (palette && typeof palette.showModal === 'function') {
   // Closing the dialog can leave focus on the hidden #cmdk-q input, which
   // would swallow subsequent single-key shortcuts like '/' and g-chords.
   palette.addEventListener('close', () => {
+    if (palette.open) return;
+    field.setAttribute('aria-expanded', 'false');
+    field.removeAttribute('aria-activedescendant');
     if (palette.contains(document.activeElement)) document.activeElement.blur();
   });
 }
