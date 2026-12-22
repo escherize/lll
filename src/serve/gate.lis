@@ -208,20 +208,14 @@ fn confirm_login(w: http.ResponseWriter, r: Ref<http.Request>, tok: string, who:
   w.Header().Set("X-Frame-Options", "DENY")
   let token = html.EscapeString(tok)
   let next = html.EscapeString(without_board_token(r))
-  let page = f"<!doctype html>
-<html lang='en'>
-<head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>lll board: sign in</title></head>
-<body style='font-family: ui-sans-serif, system-ui, sans-serif; max-width: 42rem; margin: 4rem auto; padding: 0 1rem; color: #1c1c1e; line-height: 1.5;'>
-<h1 style='font-size: 1.4rem;'>Sign in to this board?</h1>
+  let body = f"<h1>Sign in to this board?</h1>
 <p>This link signs this browser in to the lll board as <strong>{html.EscapeString(who)}</strong>. Continue only if you opened it yourself and that is you.</p>
 <form method='post' action='/login'>
 <input type='hidden' name='board_token' value='{token}'>
 <input type='hidden' name='next' value='{next}'>
-<button type='submit' style='padding: .55rem 1rem; font: inherit; border: 1px solid #1c1c1e; border-radius: .35rem; background: #1c1c1e; color: #fff; cursor: pointer;'>Sign in</button>
-</form>
-</body>
-</html>
-"
+<button type='submit'>Sign in</button>
+</form>"
+  let page = gate_page("lll board: sign in", body, false)
   let _ = w.Write(page.bytes())
 }
 
@@ -728,6 +722,63 @@ fn without_board_token(r: Ref<http.Request>) -> string {
   f"{u.Path}?{qs}"
 }
 
+/// The gate pages cannot load /static/theme.css before sign-in. Keep a
+/// small copy of the board's tokens here and check it against the stylesheet.
+const GATE_STYLE = "<style>
+:root {
+  --bg: #0e0f11;
+  --bg-panel: #141619;
+  --bg-raised: #191c20;
+  --border-strong: rgba(255, 255, 255, 0.12);
+  --text: #e8eaed;
+  --text-2: #9299a2;
+  --accent: #f0883e;
+  --accent-hover: #f79b57;
+  --accent-ink: #1a0f06;
+  --accent-dim: rgba(240, 136, 62, 0.16);
+  --radius: 6px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 42rem; margin: 4rem auto; padding: 0 1rem 2rem; overflow-wrap: anywhere; }
+h1 { font-size: 1.4rem; line-height: 1.3; }
+h2 { font-size: 1.1rem; margin-top: 2rem; }
+form { margin: 1.5rem 0; }
+.gate-fields { display: flex; gap: .6rem; flex-wrap: wrap; align-items: flex-end; }
+.gate-fields label { flex: 1 1 20rem; min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
+input { width: 100%; min-height: 42px; padding: .5rem .6rem; font: inherit; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border-strong); border-radius: var(--radius); }
+button { min-height: 42px; padding: .55rem 1rem; font: inherit; font-weight: 600; border: 1px solid transparent; border-radius: var(--radius); background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+button:hover { background: var(--accent-hover); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+::selection { background: var(--accent-dim); color: var(--text); }
+a { color: var(--accent); }
+.muted { color: var(--text-2); }
+pre { padding: .6rem .8rem; background: var(--bg-raised); border-radius: var(--radius); white-space: pre-wrap; word-break: break-all; }
+.flash { margin: 1.5rem 0 0; padding: .6rem .8rem; border-radius: var(--radius); border: 1px solid rgba(229, 83, 75, 0.4); background: rgba(229, 83, 75, 0.12); color: #f0827b; }
+@media (max-width: 720px) { main { margin: 2rem auto; } }
+</style>"
+
+/// `body` is markup assembled by the caller with dynamic text escaped.
+/// Join and /me retain their referrer meta in addition to the HTTP header.
+fn gate_page(title: string, body: string, referrer: bool) -> string {
+  let referrer_meta = if referrer { "<meta name='referrer' content='same-origin'>" } else { "" }
+  f"<!doctype html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+{referrer_meta}
+<title>{html.EscapeString(title)}</title>
+{GATE_STYLE}
+</head>
+<body><main>
+{body}
+</main></body>
+</html>
+"
+}
+
 /// The 401 page. Self-contained (inline styles, no /static — the gate refuses
 /// that too), and it says how to get in: the rule-as-filter spirit — an
 /// anonymous viewer is told the fix, not just refused. HTML attributes are
@@ -749,27 +800,18 @@ fn refused(w: http.ResponseWriter, r: Ref<http.Request>) {
   // Reaching here with a token in the query means that token did not match.
   // Saying so is what separates a wrong paste from a dead button.
   let wrong = if query_param(r, "board_token") == "" { "" } else {
-    "<p style='margin: 1.5rem 0 0; padding: .6rem .8rem; border-left: 3px solid #b3261e; background: #fdeded; color: #7f1d1b;'>That token was not accepted. Check for a missing character or a trailing space, then paste it again.</p>"
+    "<p class='flash' role='alert'>That token was not accepted. Check for a missing character or a trailing space, then paste it again.</p>"
   }
-  let page = f"<!doctype html>
-<html lang='en'>
-<head>
-<meta charset='utf-8'>
-<meta name='viewport' content='width=device-width, initial-scale=1'>
-<title>lll board: 401</title>
-</head>
-<body style='font-family: ui-sans-serif, system-ui, sans-serif; max-width: 42rem; margin: 4rem auto; padding: 0 1rem; color: #1c1c1e; line-height: 1.5;'>
-<h1 style='font-size: 1.4rem;'>401: this board is gated</h1>
+  let body = f"<h1>401: this board is gated</h1>
 <p>The lll board only answers requests that carry its board token.</p>
 {wrong}
-<form method='get' style='margin: 1.5rem 0; display: flex; gap: .6rem; flex-wrap: wrap; align-items: flex-end;'>
-<label for='board_token' style='flex: 1 1 20rem; display: flex; flex-direction: column; gap: .3rem;'>
+<form method='get' class='gate-fields'>
+<label for='board_token'>
 <span>Paste your board token</span>
 <input id='board_token' name='board_token' type='text' required autofocus
-autocomplete='off' autocapitalize='off' autocorrect='off' spellcheck='false'
-style='padding: .5rem .6rem; font: inherit; color: inherit; border: 1px solid #bbb; border-radius: .35rem;'>
+autocomplete='off' autocapitalize='off' autocorrect='off' spellcheck='false'>
 </label>
-<button type='submit' style='padding: .55rem 1rem; font: inherit; border: 1px solid #1c1c1e; border-radius: .35rem; background: #1c1c1e; color: #fff; cursor: pointer;'>Open the board</button>
+<button type='submit'>Open the board</button>
 </form>
 <p>Where to find it: on the machine running <code>lll up</code>, run
 <code>lll board</code>, or copy the <code>board  login</code> line from the
@@ -777,10 +819,8 @@ banner. Both print a link carrying <code>?board_token=&hellip;</code>, and
 opening it hands your browser a cookie instead. The token comes from
 <code>LLL_BOARD_TOKEN</code>, or <code>lll up</code> generates one each boot.
 Invited? Open the invite or board link you were sent.</p>
-<p style='color: #666;'>From a terminal:
-<code>curl -H 'Cookie: lll_board=&lt;token&gt;' &lt;board-url&gt;</code></p>
-</body>
-</html>
-"
+<p class='muted'>From a terminal:
+<code>curl -H 'Cookie: lll_board=&lt;token&gt;' &lt;board-url&gt;</code></p>"
+  let page = gate_page("lll board: 401", body, false)
   let _ = w.Write(page.bytes())
 }
