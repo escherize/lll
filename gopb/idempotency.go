@@ -3,11 +3,15 @@ package gopb
 import (
 	"crypto/sha256"
 	"database/sql"
+	"encoding/base32"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"mime"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/pocketbase/dbx"
@@ -35,6 +39,7 @@ func registerIdempotencyRoutes(routes *router.Router[*core.RequestEvent]) {
 func registerIdempotency(app core.App) {
 	registerKeyedCreate(app, "issues", "team", "creator")
 	registerKeyedCreate(app, "comments", "issue", "author")
+	registerKeyedUpload(app)
 }
 
 // registerKeyedCreate makes a create on collection idempotent under an
@@ -123,5 +128,67 @@ func registerKeyedCreate(app core.App, collection, scope, owner string) {
 		result := reused.PublicExport()
 		result["reused"] = true
 		return e.JSON(http.StatusOK, result)
+	})
+}
+
+// storedFileToken matches the ten random characters PocketBase puts before a
+// stored file name's extension. Only the extension can contain a dot.
+var storedFileToken = regexp.MustCompile(`_([a-z0-9]{10})(\..*)?$`)
+
+// registerKeyedUpload makes attaching a file to an issue idempotent under an
+// Idempotency-Key header (LLL-1035). An upload adds to the issue's file list
+// and creates no record that could hold the key, so the stored file name
+// does: its ten random characters are derived from the member, the key, the
+// file's name and its bytes. A repeat derives characters the issue already
+// has and is answered with the issue as it is, nothing else it carried
+// applied. serializeRecordUpdates holds the issue's lock, so two copies
+// cannot both miss. Removing the attachment frees the key.
+func registerKeyedUpload(app core.App) {
+	app.OnRecordUpdateRequest("issues").BindFunc(func(e *core.RecordRequestEvent) error {
+		key := strings.TrimSpace(e.Request.Header.Get("Idempotency-Key"))
+		files := e.Record.GetUnsavedFiles("attachments")
+		if key == "" || len(files) == 0 {
+			return e.Next()
+		}
+		if len(files) > 1 {
+			return e.BadRequestError("Idempotency-Key takes one attachment per request", nil)
+		}
+		file := files[0]
+		at := storedFileToken.FindStringSubmatchIndex(file.Name)
+		if at == nil {
+			return e.InternalServerError("cannot key the attachment's stored name", nil)
+		}
+		member := ""
+		if e.Auth != nil {
+			member = e.Auth.Id
+		}
+		content, err := file.Reader.Open()
+		if err != nil {
+			return err
+		}
+		defer content.Close()
+		digest := sha256.New()
+		fmt.Fprintf(digest, "%q %q %q ", member, key, file.OriginalName)
+		if _, err := io.Copy(digest, content); err != nil {
+			return err
+		}
+		token := strings.ToLower(base32.StdEncoding.EncodeToString(digest.Sum(nil))[:10])
+		for _, name := range e.Record.Original().GetStringSlice("attachments") {
+			if stored := storedFileToken.FindStringSubmatch(name); stored == nil || stored[1] != token {
+				continue
+			}
+			current, err := e.App.FindRecordById("issues", e.Record.Id)
+			if err != nil {
+				return err
+			}
+			if err := apis.EnrichRecord(e.RequestEvent, current); err != nil {
+				return err
+			}
+			result := current.PublicExport()
+			result["reused"] = true
+			return e.JSON(http.StatusOK, result)
+		}
+		file.Name = file.Name[:at[2]] + token + file.Name[at[3]:]
+		return e.Next()
 	})
 }

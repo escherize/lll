@@ -84,6 +84,21 @@ comments, so the issue endpoint does not answer for comments.
 `lll issue comment --idempotency-key KEY` checks this before writing and
 reports `Reused the comment` for matching retries.
 
+## Retried attachment uploads
+
+`PATCH /api/collections/issues/records/ID` with one file in a multipart
+`attachments+` field accepts the same `Idempotency-Key: <stable-key>` header.
+A retry by the same member with the same key, file name and bytes adds
+nothing and returns the current issue with `reused: true`; other fields in the
+retry are not applied. A different file under the same key is a different
+upload and is stored: there is no `409`. Removing the attachment frees its
+key. The key is not stored; the ten characters before the stored name's
+extension are derived from it. More than one file in a keyed request is
+refused.
+
+There is no support endpoint for this header: an older server ignores it and
+stores the file again.
+
 ## Asks
 
 An ask is a question on an issue that a person has to answer. The `asks`

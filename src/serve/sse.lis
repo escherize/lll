@@ -297,7 +297,8 @@ fn events_stream(
   // Every payload was read as this viewer already; this check is what closes
   // the stream, not what keeps data out of it. A stream also closes when its
   // read credential expires or the member's mode or reach changed since it
-  // opened: the browser reconnects and reads with what is current.
+  // opened: the page's @get has retry: 'always' (LLL-1004), so the browser
+  // reconnects and reads with what is current.
   let opened_access = viewer_access_signature(v.viewer)
   let opened_scoped = viewer_is_scoped(v.viewer)
   let still_allowed = || {

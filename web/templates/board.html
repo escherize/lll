@@ -35,8 +35,11 @@ provenance.
 <script type="module" src="/static/datastar.js"></script>
 </head>
 <!-- data-init lives on <body>, which is never patched, so the SSE
-     connection is opened exactly once per page load. -->
-<body data-init="@get('/events?page=board&team={{.Page.TeamKey}}&order={{.Page.Order}}')" data-on:pageshow__window="evt.persisted && window.location.reload()">
+     connection is opened exactly once per page load. retry: 'always'
+     (LLL-1004): Datastar's default stops for good when the server ends the
+     stream cleanly or a retry gets a non-200. The wait is capped at 30 s, so
+     1000 tries is about eight hours of outage. -->
+<body data-init="@get('/events?page=board&team={{.Page.TeamKey}}&order={{.Page.Order}}', {retry: 'always', retryMaxCount: 1000})" data-on:pageshow__window="evt.persisted && window.location.reload()">
 {{template "icons"}}
 <div class="app">
   {{template "rail" .Rail}}
@@ -61,7 +64,12 @@ provenance.
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><use href="#ic-search"/></svg>
         <input id="board-search-input" type="text" placeholder="Search" autocomplete="off" aria-label="Search board" data-bind:search data-on:keydown="evt.key === 'Escape' && ($search = '')">
       </div>
-      <form id="new-issue" class="new-issue">
+      <!-- idempotency_key names one issue, so a send the network repeats
+           files it once (LLL-1006; see comment-composer in issue.html). A
+           successful create empties the title, so the next one is typed and
+           gets a new key. -->
+      <form id="new-issue" class="new-issue" data-on:input="el.elements.idempotency_key.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
+        <input type="hidden" name="idempotency_key" data-init="el.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
         <input type="hidden" name="team" value="{{.Page.TeamKey}}">
         <input id="new-title" name="title" placeholder="Issue title" autocomplete="off" data-bind:new_title data-on:keydown="evt.key === 'Enter' && (evt.preventDefault(), evt.target.value.trim() && @post('/create', {contentType: 'form'}))">
         <!-- The one-line composer is the fast path and stays exactly as it
@@ -74,7 +82,8 @@ provenance.
         <button type="button" class="btn primary" data-on:click="document.getElementById('new-title').value.trim() ? @post('/create', {contentType: 'form'}) : document.getElementById('new-title').focus()"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5 V10.5 M1.5 6 H10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg> New issue</button>
       </form>
     </header>
-    <div id="flash" class="flash"{{if not .Page.Error}} hidden{{end}}>{{if .Page.Error}}{{.Page.Error}}{{end}}</div>
+    {{template "stream-status"}}
+    <div id="flash" class="flash"{{if not .Page.Error}} hidden{{end}} role="alert" aria-atomic="true">{{if .Page.Error}}{{.Page.Error}}{{end}}</div>
     {{/* The archive banner (TASK-210): an archived team's board still renders
          (reads are preserved, data untouched) but every write refuses, so
          the banner says both halves and names the way back. Outside every
@@ -87,6 +96,11 @@ provenance.
 </div>
 </body>
 </html>{{end}}
+
+{{/* LLL-1005: says when live updates have paused or stopped. navigation.js
+     fills and shows it. Outside every morph target, so no broadcast clears
+     it, and not #flash, which every successful write clears. */}}
+{{define "stream-status"}}<div id="stream-status" class="stream-status" role="status" hidden><span></span><button type="button" class="btn" hidden>Reload</button></div>{{end}}
 
 {{define "board"}}<main id="board" class="board">
 {{range .Columns}}{{template "column" .}}
@@ -221,23 +235,27 @@ provenance.
      #board morph and outside el.reset(), so the preference survives both
      dialog opens and board repaints.
 
+     Each open, the reopen after a create included, makes a new
+     idempotency_key, and so does every edit (LLL-1006).
+
      Class names are ni-* on purpose. Template define names AND CSS class
      names are global here (TASK-106), so a new surface namespaces both.
 
      TASK-72's emoji picker slots in beside the title input when it lands. */}}
 {{define "new-issue-dialog"}}<div id="ni-modal" data-signals:ni_from_button="false" data-signals:ni_dismiss="false" data-effect="$ni_dismiss &amp;&amp; !$ni_open &amp;&amp; ($ni_dismiss = false, $ni_from_button &amp;&amp; setTimeout(() => document.getElementById('ni-expand').focus(), 0))" data-signals:ni_open="false" data-signals:ni_more="false" data-signals:ni_reopen="false">
 <div class="ni-shade" style="display:none" data-show="$ni_open" data-on:click="evt.target === el && ($ni_open = false)" data-on:keydown__window="evt.key === 'Escape' ? ($ni_open &amp;&amp; ($ni_dismiss = true, $ni_open = false)) : (evt.key === 'c' && !evt.metaKey && !evt.ctrlKey && !evt.altKey && evt.target === document.body && (evt.preventDefault(), $ni_from_button = false, $ni_open = true))">
-<form id="ni-form" role="dialog" class="ni-dialog" aria-label="New issue" aria-describedby="ni-flash" data-effect="$ni_open && setTimeout(() => { const t = document.getElementById('ni-title'); const error = document.getElementById('ni-flash'); error.hidden = true; error.textContent = ''; if ($ni_reopen) { $ni_reopen = false; t.value = ''; document.getElementById('ni-desc').value = ''; t.focus() } else { el.reset(); document.getElementById('ni-more').checked = $ni_more; t.value = document.getElementById('new-title').value; t.focus(); t.select() } }, 0)">
+<form id="ni-form" role="dialog" class="ni-dialog" aria-label="New issue" aria-describedby="ni-flash" data-on:input="el.elements.idempotency_key.value = crypto.getRandomValues(new Uint32Array(4)).join('-')" data-effect="$ni_open && setTimeout(() => { el.elements.idempotency_key.value = crypto.getRandomValues(new Uint32Array(4)).join('-'); const t = document.getElementById('ni-title'); const error = document.getElementById('ni-flash'); error.hidden = true; error.textContent = ''; if ($ni_reopen) { $ni_reopen = false; t.value = ''; document.getElementById('ni-desc').value = ''; t.focus() } else { el.reset(); document.getElementById('ni-more').checked = $ni_more; t.value = document.getElementById('new-title').value; t.focus(); t.select() } }, 0)">
 <div class="ni-head">New issue<span class="ni-flex"></span><button type="button" class="ni-x" aria-label="Close" data-on:click="$ni_dismiss = true; $ni_open = false"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2 L8 8 M8 2 L2 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div>
 <div id="ni-flash" class="flash" role="alert" aria-atomic="true" hidden></div>
 <input type="hidden" name="flash_target" value="ni-flash">
+<input type="hidden" name="idempotency_key">
 <input type="hidden" name="team" value="{{.TeamKey}}">
 <input id="ni-title" name="title" placeholder="Issue title" autocomplete="off" aria-label="Issue title" data-on:keydown="evt.key === 'Enter' && (evt.preventDefault(), el.value.trim() && document.getElementById('ni-create').click())">
 <textarea id="ni-desc" class="ni-desc" name="description" aria-label="Description" placeholder="Description: markdown, code fences and mermaid all render"></textarea>
 <div class="ni-props">
   <select name="state" aria-label="State">{{range .States}}<option value="{{.Value}}"{{if eq .Value "todo"}} selected{{end}}>{{.Label}}</option>{{end}}</select>
   <select name="priority" aria-label="Priority">{{range .Compose.Prios}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
-  <select name="assignee" aria-label="Assignee"><option value="">Unassigned</option>{{range .Compose.Members}}<option value="{{.Id}}">{{.Name}}{{if .Bot}} 🤖{{end}}</option>{{end}}</select>
+  <select name="assignee" aria-label="Assignee"><option value="">Unassigned</option>{{range .Compose.Members}}<option value="{{.Id}}">{{.Name}}{{if .Bot}} (bot){{end}}</option>{{end}}</select>
   <select name="project" aria-label="Project"><option value="">No project</option>{{range .Compose.Projects}}<option value="{{.Id}}">{{.Name}}</option>{{end}}</select>
 </div>
 {{if .Compose.Labels}}<div class="ni-labels"><span class="ni-key">Labels</span>{{range .Compose.Labels}}<label class="ni-lab"><input type="checkbox" name="labels" value="{{.Id}}"><span class="chip"><span class="dot" style="background:{{if .Color}}{{.Color}}{{else}}var(--text-3){{end}}"></span>{{.Name}}</span></label>{{end}}</div>

@@ -22,7 +22,10 @@ pub fn read_upload(reader: io.Reader) -> Result<Slice<byte>, pb.CliError> {
   Ok(data)
 }
 
-pub fn upload(ctx: pb.Client, caller: pb.Caller, issue: models.Issue, name: string, data: Slice<byte>) -> Result<string, pb.CliError> {
+/// Attach a file; the answer is the name it is stored under. `key` makes a
+/// repeat of the same upload add nothing, "" for a plain one. A repeat's
+/// answer names the issue's last file, which may not be this one.
+pub fn upload(ctx: pb.Client, caller: pb.Caller, issue: models.Issue, name: string, data: Slice<byte>, key: string) -> Result<string, pb.CliError> {
   if issue.expand.team.archived { return Err(pb.failed(f"team {issue.expand.team.key} is archived; run 'lll team unarchive {issue.expand.team.key}' first")) }
   let filename = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
   if filename == "" || filename == "." || filename == "/" { return Err(pb.failed("attachment needs a filename")) }
@@ -34,7 +37,7 @@ pub fn upload(ctx: pb.Client, caller: pb.Caller, issue: models.Issue, name: stri
   }
   let Partial.Ok(_) = part.Write(data) else { return Err(pb.failed("encoding attachment bytes failed")) }
   if let Err(e) = writer.Close() { return Err(pb.failed(f"encoding attachment: {e}")) }
-  let response = writes.upload_attachments(ctx, caller, issue.id, buffer.String(), writer.FormDataContentType())?
+  let response = writes.upload_attachments(ctx, caller, issue.id, buffer.String(), writer.FormDataContentType(), key)?
   let mut saved = models.Issue { .. }
   if let Err(e) = json.Unmarshal(response.bytes(), &saved) { return Err(pb.failed(f"decoding uploaded issue: {e}")) }
   // Native append keeps the uploaded file last. Comparing every filename
@@ -42,7 +45,8 @@ pub fn upload(ctx: pb.Client, caller: pb.Caller, issue: models.Issue, name: stri
   let Some(stored) = saved.attachments.get(saved.attachments.length() - 1) else {
     return Err(pb.failed("server did not save the attachment; update the server to a version with issue attachments"))
   }
-  if issue.attachments.contains(stored) { return Err(pb.failed("server did not append an attachment")) }
+  // A repeated keyed upload rightly appends nothing.
+  if key == "" && issue.attachments.contains(stored) { return Err(pb.failed("server did not append an attachment")) }
   Ok(stored)
 }
 

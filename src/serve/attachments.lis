@@ -36,7 +36,7 @@ fn attachment_upload(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> R
   }
   defer file.Close()
   let data = attachments.read_upload(file)?
-  let _ = attachments.upload(who.reads, who.caller, issue, header.Filename, data)?
+  let _ = attachments.upload(who.reads, who.caller, issue, header.Filename, data, form_key(r))?
   let html = render("attachment-upload", f"{issue.expand.team.key}-{issue.number}")?
   // Replace just the upload form to clear its file input after success.
   // It lives outside the issue morph boundary, preserving pending choices

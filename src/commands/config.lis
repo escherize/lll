@@ -351,7 +351,7 @@ fn config_check(input: flags.CommandInput) -> Result<output.Output, pb.CliError>
 fn committed_token_warning(ctx: pb.Client, source: Option<config.Source>) -> Option<string> {
   let path = match source {
     Some(config.Source.RepoFile(path)) => path,
-    Some(config.Source.HomeFile(_)) | Some(config.Source.Env(_)) | Some(config.Source.Flag(_)) |
+    Some(config.Source.HomeFile(_)) | Some(config.Source.Env(_)) | Some(config.Source.Flag(_)) | Some(config.Source.Bot(_)) |
       Some(config.Source.Default) | None => return None,
   }
   let Ok(home) = ctx.settings.home_path() else {

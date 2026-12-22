@@ -54,3 +54,27 @@ fn a_keyed_comment_carries_its_key_to_the_comments_collection() {
   assert seen.receive() == Some("GET /api/lll/comments/idempotency key=")
   assert seen.receive() == Some("POST /api/collections/comments/records key=k1")
 }
+
+/// LLL-1006: a board form's create carries the page's key on the viewer's
+/// own token, and asks the server nothing first.
+#[test]
+fn a_form_create_carries_its_key_as_the_viewer() {
+  let seen = Channel.buffered<string>(8)
+  let mut server = httptest.NewServer(Some(http.HandlerFunc(|w, r| {
+    if let Some(u) = r.URL {
+      let (key, auth) = r.Header.map_or(("", ""), |h| (h.Get("Idempotency-Key"), h.Get("Authorization")))
+      let _ = seen.send(f"{r.Method} {u.Path} key={key} {auth}")
+    }
+    w.Header().Set("Content-Type", "application/json")
+    let _ = w.Write("{\"id\":\"x\"}".bytes())
+  })))
+  defer server.Close()
+  let ctx = keyed_client(server.URL)
+  let viewer = pb.Caller.Member("viewer-token")
+  let assert Ok(_) = create_comment_from_form(ctx, viewer, keyed_comment(), "k1")
+  let assert Ok(_) = create_issue_from_form(ctx, viewer, models.NewIssue { .. }, "k2")
+  let assert Ok(_) = create_comment_from_form(ctx, pb.Caller.Process, keyed_comment(), "")
+  assert seen.receive() == Some("POST /api/collections/comments/records key=k1 Bearer viewer-token")
+  assert seen.receive() == Some("POST /api/collections/issues/records key=k2 Bearer viewer-token")
+  assert seen.receive() == Some("POST /api/collections/comments/records key= Bearer t")
+}

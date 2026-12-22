@@ -1,10 +1,14 @@
 package gopb
 
 import (
+	"bytes"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/pocketbase/dbx"
@@ -242,5 +246,105 @@ func TestCommentIdempotencyMetadataIsServerOwned(t *testing.T) {
 	if code, _ := f.send(t, http.MethodPost, "/api/collections/comments/records", f.alphaToken, " ",
 		`{"issue":"`+f.first+`","body":"blank"}`); code != 400 {
 		t.Fatalf("blank key: %d, want 400", code)
+	}
+}
+
+// LLL-1035: an upload sent again under one key attaches the file once.
+func TestKeyedUploadAttachesOnce(t *testing.T) {
+	f := newCommentKeyFixture(t)
+	open := ""
+	issues, err := f.app.FindCollectionByNameOrId("issues")
+	if err != nil {
+		t.Fatal(err)
+	}
+	issues.Fields.Add(&core.FileField{Name: "attachments", MaxSelect: 20, MaxSize: 1 << 20})
+	issues.UpdateRule, issues.ViewRule = &open, &open
+	if err := f.app.Save(issues); err != nil {
+		t.Fatal(err)
+	}
+	router, err := apis.NewRouter(f.app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var locks issueWriteLocks
+	router.BindFunc(serializeRecordUpdates(&locks))
+	serve, err := router.BuildMux()
+	if err != nil {
+		t.Fatal(err)
+	}
+	upload := func(token, key, content string, names ...string) (int, bool) {
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		for _, name := range names {
+			part, _ := form.CreateFormFile("attachments+", name)
+			_, _ = part.Write([]byte(content))
+		}
+		form.Close()
+		req := httptest.NewRequest(http.MethodPatch, "/api/collections/issues/records/"+f.first, &body)
+		req.Header.Set("Content-Type", form.FormDataContentType())
+		req.Header.Set("Authorization", token)
+		if key != "" {
+			req.Header.Set("Idempotency-Key", key)
+		}
+		rec := httptest.NewRecorder()
+		serve.ServeHTTP(rec, req)
+		out := map[string]any{}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out["reused"] == true
+	}
+	stored := func() []string {
+		issue, err := f.app.FindRecordById("issues", f.first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return issue.GetStringSlice("attachments")
+	}
+	// "a.txt" gets a random stem too, and "raw" no extension from its name.
+	want := 0
+	for _, step := range []struct {
+		token, key, content, name string
+		adds                      int
+	}{
+		{f.alphaToken, "k1", "one", "report.tar.gz", 1},
+		{f.alphaToken, "k1", "one", "report.tar.gz", 0},
+		{f.alphaToken, "k1", "one", "a.txt", 1},
+		{f.alphaToken, "k1", "one", "a.txt", 0},
+		{f.alphaToken, "k1", "\x00\x01", "raw", 1},
+		{f.alphaToken, "k1", "\x00\x01", "raw", 0},
+		{f.alphaToken, "k1", "one", "odd.x_y", 1},
+		{f.alphaToken, "k1", "one", "odd.x_y", 0},
+		{f.alphaToken, "k1", "two", "report.tar.gz", 1}, // other bytes
+		{f.alphaToken, "k2", "one", "report.tar.gz", 1}, // meant twice
+		{f.betaToken, "k1", "one", "report.tar.gz", 1},  // another member
+		{f.alphaToken, "", "one", "report.tar.gz", 1},
+		{f.alphaToken, "", "one", "report.tar.gz", 1},
+	} {
+		code, reused := upload(step.token, step.key, step.content, step.name)
+		want += step.adds
+		if code != 200 || reused != (step.adds == 0) || len(stored()) != want {
+			t.Fatalf("%+v: status %d reused %v, stored %v, want %d files", step, code, reused, stored(), want)
+		}
+	}
+	if code, _ := upload(f.alphaToken, "k3", "one", "x.txt", "y.txt"); code != 400 || len(stored()) != want {
+		t.Fatalf("two files under one key: status %d, stored %v", code, stored())
+	}
+	// Copies that overlap: one waits for the other and finds its file.
+	var wg sync.WaitGroup
+	for range 6 {
+		wg.Go(func() { upload(f.alphaToken, "race", "raced", "race.txt") })
+	}
+	wg.Wait()
+	names := stored()
+	if len(names) != want+1 {
+		t.Fatalf("overlapping copies stored %v, want one more than %d", names, want)
+	}
+	// Removing the file frees its key.
+	code, _ := f.send(t, http.MethodPatch, "/api/collections/issues/records/"+f.first, f.alphaToken, "",
+		`{"attachments-":["`+names[len(names)-1]+`"]}`)
+	if code != 200 || slices.Contains(stored(), names[len(names)-1]) {
+		t.Fatalf("remove: status %d, stored %v", code, stored())
+	}
+	if code, reused := upload(f.alphaToken, "race", "raced", "race.txt"); code != 200 || reused || len(stored()) != want+1 {
+		t.Fatalf("after removal: status %d reused %v, stored %v", code, reused, stored())
 	}
 }

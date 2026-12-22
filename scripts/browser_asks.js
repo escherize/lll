@@ -49,12 +49,22 @@ async page => {
     const trackEmpty = req => { if (req.url().endsWith('/answer')) sentEmpty = true; };
     page.on('request', trackEmpty);
     await answer.fill('');
+    await answer.evaluate(el => {
+      window.__askInvalidEvents = 0;
+      el.addEventListener('invalid', () => { window.__askInvalidEvents++; });
+    });
     await answer.focus();
     await answer.press('Control+Enter');
     await answer.press('Meta+Enter');
-    const invalidEmpty = await answer.evaluate(el => !el.validity.valid && el.validationMessage.length > 0);
+    const invalidCheck = await answer.evaluate(el => ({
+      valid: el.validity.valid,
+      msg: el.validationMessage,
+      events: window.__askInvalidEvents,
+    }));
     page.off('request', trackEmpty);
-    if (!invalidEmpty) throw new Error('empty answer did not trigger required validation');
+    if (invalidCheck.valid || !invalidCheck.msg || invalidCheck.events < 2) {
+      throw new Error('empty answer did not trigger required validation: ' + JSON.stringify(invalidCheck));
+    }
     if (sentEmpty) throw new Error('empty answer sent a request on Cmd/Ctrl+Enter');
 
     await answer.fill('Line one');
