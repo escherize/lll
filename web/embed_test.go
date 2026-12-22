@@ -445,3 +445,20 @@ func TestStylesheetCustomPropertiesAreDeclared(t *testing.T) {
 		})
 	}
 }
+
+// LLL-1045: the tailed l is one inherited rule, not a per-component setting.
+func TestThemeSetsTailedLOnce(t *testing.T) {
+	data, err := fs.ReadFile(Assets(), "static/theme.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(data)
+	_, rest, _ := strings.Cut(css, "html, body {")
+	rule, _, _ := strings.Cut(rest, "}")
+	if !strings.Contains(rule, `font-feature-settings: "cv05";`) {
+		t.Error("html, body does not set cv05")
+	}
+	if n := strings.Count(css, "font-feature-settings:"); n != 1 {
+		t.Errorf("%d font-feature-settings rules, want 1", n)
+	}
+}
