@@ -70,7 +70,7 @@
 {{define "bot-result"}}<div id="bot-result" class="bot-result" role="dialog" aria-label="Agent prompt for {{.Name}}">
 <p class="set-note">Paste this into the agent for <strong>{{.Name}}</strong> (team {{.Team}}). The token is shown only now; reloading the page clears it.</p>
 <pre id="bot-prompt" class="access-token-value">{{.Prompt}}</pre>
-<button type="button" class="btn" data-on:click="navigator.clipboard.writeText(document.getElementById('bot-prompt').textContent)">Copy</button>
+<button type="button" class="btn" data-copy-from="bot-prompt">Copy</button>
 <button type="button" class="btn" data-on:click="document.getElementById('bot-result').replaceChildren()">Done</button>
 </div>{{end}}
 

@@ -1665,13 +1665,15 @@ $_out"
   assert_contains "$cmdk_browser" 'cmdk palette browser passed' "browser: the cmd+K palette opens, filters, searches and lands"
   "$LIN" issue delete "$CMDK_KEY" --yes >/dev/null
 
-  # LLL-718/719: the hidden agent line, and the copy button on board and issue.
+  # LLL-718/719, LLL-1008: the hidden agent line, the copy button on board and issue,
+  # and the bot prompt copy fallback when navigator.clipboard is absent.
   COPY_PROBE=$("$LIN" issue create -t "Agent copy probe" --json)
   COPY_KEY=$(printf '%s' "$COPY_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
   copy_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__TEAM__|$LLL_TEAM|" -e "s|__KEY__|$COPY_KEY|" \
-    "$REPO_ROOT"/scripts/browser_agent_copy.js)
+    -e "s|__MEMBER_TOKEN__|$WEB_TOKEN|" "$REPO_ROOT"/scripts/browser_agent_copy.js)
   copy_browser=$(pw_step "browser: Copy agent instructions" run-code "$copy_js")
   assert_contains "$copy_browser" 'agent copy browser passed' "browser: Copy agent instructions copies the scoped text"
+  "$LIN" bot remove --confirm-admin bot-copy-http-probe --yes >/dev/null
   "$LIN" issue delete "$COPY_KEY" --yes >/dev/null
 
   # LLL-531/532: '?' sheet, '/' search and g-chords, including the keys that must not act.
