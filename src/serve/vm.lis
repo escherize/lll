@@ -12,6 +12,13 @@ pub struct LabelVM {
   pub color: string,
 }
 
+/// One relative age with its exact UTC timestamps for `<time>` (LLL-1021).
+pub struct AgeVM {
+  pub text: string,
+  pub iso: string,
+  pub utc: string,
+}
+
 /// One relation option in the create dialog: the record id the form posts,
 /// and the name a human picks by. `bot` marks bot-kind members, so the
 /// picker reads automation as automation (LLL-407).
@@ -73,6 +80,7 @@ pub struct CardVM {
   pub claim_holder: string,
   pub claim_agent: string,
   pub claim_age: string,
+  pub claim_age_time: AgeVM,
   pub attachment_count: int,
   pub id: string,
   pub key: string,
@@ -90,9 +98,11 @@ pub struct CardVM {
   pub emoji: string,
   // Relative created age ("3h ago") for the card's bottom row.
   pub created: string,
+  pub created_time: AgeVM,
   // Relative updated age. Board cards do not show it; the /issues table
   // sorts on it by default, so the column has to exist somewhere.
   pub updated: string,
+  pub updated_time: AgeVM,
   // First ~2 lines of the description, truncated, for the hover preview.
   pub snippet: string,
   // The work-site slot's branch (TASK-205), for the hover preview. Empty
@@ -118,6 +128,7 @@ pub struct AskVM {
   pub asker: string,
   pub target: string,
   pub age: string,
+  pub age_time: AgeVM,
 }
 
 /// One selectable filter value in the board's chooser and chip row. `href`
@@ -383,6 +394,7 @@ pub struct CommentVM {
   // cannot read. The avatar's bot glyph already says "bot".
   pub via: string,
   pub age: string,
+  pub age_time: AgeVM,
   pub body: template.HTML,
   // The comment's markdown source for ?raw — same bargain as IssueVM's
   // description_md.
@@ -421,6 +433,7 @@ pub struct IssueVM {
   pub claim_id: string,
   pub claim_holder: string,
   pub claim_age: string,
+  pub claim_age_time: AgeVM,
   pub claim_actor: string,
   pub claim_actor_id: string,
   pub claim_error: string,
@@ -456,7 +469,9 @@ pub struct IssueVM {
   // come off the same record in issue_vm, so the two forms cannot disagree.
   pub description_md: string,
   pub created: string,
+  pub created_time: AgeVM,
   pub updated: string,
+  pub updated_time: AgeVM,
   pub states: Slice<StateOpt>,
   pub prios: Slice<StateOpt>,
   // The Properties panel's editors. states/prios above ride every
