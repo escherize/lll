@@ -208,6 +208,7 @@ Commands are grouped by noun, such as 'lll issue list' and 'lll doc view'.
 
 Usage:
   lll issue <command>     work with issues (see 'lll issue --help')
+  lll take --run -- CMD   claim work, renew while CMD runs, release on exit
   lll comment list        current comments across issues; --project filters,
                           --since continues a page (see 'lll comment list --help')
   lll claim list          current claims across issues (see 'lll claim list --help')

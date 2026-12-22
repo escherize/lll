@@ -1,0 +1,104 @@
+import "go:crypto/rand"
+import "go:fmt"
+import "go:os"
+import "go:os/exec"
+import "go:os/signal"
+import "go:syscall"
+import "go:time"
+
+import "flags"
+import "models"
+import "output"
+import "pb"
+import "records"
+import "writes"
+
+fn take_command() -> flags.Command {
+  flags.Command {
+    name: "take",
+    access: flags.Access.Write,
+    summary: "claim a ready issue, run a command with LLL_ISSUE set, renew the claim while it runs, and release when it exits",
+    spec: flags.with_team([
+      flags.Flag { name: "--run", required: true, help: "run the command after -- with the claim held", .. },
+      flags.Flag { name: "--agent", value: true, hint: "NAME", help: "session label (defaults to LLL_AGENT or a fresh label)", .. },
+    ]),
+    positional: "COMMAND...",
+    run: take_run,
+    ..,
+  }
+}
+
+fn take_run(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
+  let ctx = input.ctx
+  let label = agent_label(ctx, input.parsed)?
+  let agent = if label == "" { f"take-{rand.Text()}" } else { label }
+  let mut argv: Slice<string> = []
+  for i in 0..input.parsed.positional_count() { argv = argv.append(input.parsed.nth(i)) }
+  let scope = flags.parse(issue_next_spec(), [], 0, false, "lll take --run -- COMMAND")?
+  let (issue, _) = next_candidate(ctx, scope, agent)?
+  let key = f"{issue.expand.team.key}-{issue.number}"
+  let Some(member) = records.find_actor(ctx)? else {
+    return Err(pb.failed("taking work requires a member token"))
+  }
+  let url = ctx.url()?
+  let mut env = os.Environ().append(f"LLL_ISSUE={key}", f"LLL_AGENT={agent}", f"LLL_TEAM={issue.expand.team.key}", f"LLL_URL={url}")
+  if ctx.settings.overrides.bot.is_some() { env = env.append(f"LLL_TOKEN={ctx.token()}") }
+  let acquired = writes.acquire_claim(ctx, pb.Caller.Process, issue.id, member.id, agent)?
+  if acquired.already_owned {
+    return Err(pb.fail(pb.ErrorKind.Refused, f"{key} was already claimed; another session may be running"))
+  }
+  let claim = models.ClaimId(acquired.claim_id)
+  let renew = || writes.renew_claim(ctx, issue.id, claim, agent).map(|_| ())
+  let _ = fmt.Fprintln(os.Stderr, f"Claimed {key} for {acquired.member_name} (agent {agent})")
+  let ran = match renew() {
+    Ok(_) => run_take_child(argv, env, 30 * time.Minute, renew),
+    Err(e) => Err(e),
+  }
+  let released = writes.release_claim(ctx, issue.id, claim, writes.ClaimAs { caller: pb.Caller.Process, agent, .. })
+  if let Err(e) = released {
+    if !e.has_code(pb.ServerCode.NotClaimed) { return Err(e) }
+  }
+  ran.map(|_| output.none())
+}
+
+/// Keep the child attached to its terminal. Reap it before the caller releases
+/// the claim, including when a heartbeat fails or the wrapper is interrupted.
+fn run_take_child(argv: Slice<string>, env: Slice<string>, interval: time.Duration, renew: fn() -> Result<(), pb.CliError>) -> Result<(), pb.CliError> {
+  let mut cmd = exec.Command(argv[0], argv[1..]...)
+  cmd.Env = env.clone()
+  cmd.Stdin = Some(os.Stdin)
+  cmd.Stdout = Some(os.Stdout)
+  cmd.Stderr = Some(os.Stderr)
+  let signals = Channel.buffered<os.Signal>(2)
+  let (tx, rx) = signals.split()
+  signal.Notify(tx, os.Interrupt, syscall.SIGTERM)
+  defer signal.Stop(tx)
+  cmd.Start().map_err(|e| pb.failed(f"starting command: {e}"))?
+  let Some(process) = cmd.Process else { return Err(pb.failed("command did not start")) }
+  let done = Channel.buffered<Result<(), error>>(1)
+  task { let _ = done.send(cmd.Wait()) }
+  let ticker = time.NewTicker(interval)
+  defer ticker.Stop()
+  loop {
+    select {
+      match done.receive() {
+        Some(result) => return result.map_err(|e| pb.failed(f"command failed: {e}")),
+        None => return Err(pb.failed("command wait stopped")),
+      },
+      match ticker.C.receive() {
+        Some(_) => {
+          if let Err(e) = renew() {
+            let _ = process.Kill()
+            let _ = done.receive()
+            return Err(e)
+          }
+        },
+        None => (),
+      },
+      match rx.receive() {
+        Some(sig) => { let _ = process.Signal(sig) },
+        None => (),
+      },
+    }
+  }
+}

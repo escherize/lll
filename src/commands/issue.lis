@@ -355,7 +355,7 @@ fn issue_claim_spec() -> Slice<flags.Flag> {
   flags.with_team([
     flags.Flag {
       name: "--renew",
-      help: "restart the expiry clock on a claim you hold (a hold unrenewed for 24h is released)",
+      help: "restart the expiry clock on a claim you hold (agent holds expire after 2h; unlabelled person holds after 24h)",
       ..,
     },
     flags.Flag {
@@ -624,7 +624,7 @@ pub fn issue_commands() -> Slice<flags.Command> {
     flags.Command {
       name: "claim",
       access: flags.Access.Write,
-      summary: "take it exclusively for the authenticated member and assign it; exits non-zero, changing nothing, when someone already holds it; --renew restarts your hold's 24h expiry; 'lll issue release KEY' gives it back without closing",
+      summary: "take it exclusively for the authenticated member and assign it; exits non-zero, changing nothing, when someone already holds it; --renew restarts your hold's expiry (2h for agents, 24h for unlabelled people); 'lll issue release KEY' gives it back without closing",
       spec: issue_claim_spec(),
       page: issue_claim_page(),
       positional: "[KEY-123]",

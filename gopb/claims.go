@@ -201,7 +201,7 @@ func releaseClaim(app core.App, issueID, expectedClaimID string, by releaser) (C
 // closeIssue sets an issue done and, by default, releases its claim in the
 // same transaction (D3 of the 1.0 plan, LLL-640). Closing used to keep the
 // hold, and agents that forgot the separate release left finished work
-// claimed until the 24-hour sweep.
+// claimed until its expiry sweep.
 //
 // The close rows of the transition table (TransitionClaim) decide it, and
 // they agree with the release rule (releaseAuthority): the holder's close

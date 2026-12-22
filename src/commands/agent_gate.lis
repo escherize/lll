@@ -195,7 +195,9 @@ fn confirm_admin(question: string) -> bool {
 pub fn agent_gate(ctx: pb.Client, noun: string, call: flags.Call, interactive: bool) -> Result<Option<string>, pb.CliError> {
   let write = board_write(noun, call)
   if !write { return Ok(None) }
-  let label = if call.command.spec.any(|flag| flag.name == "--agent") && call.parsed.given("--agent") { call.parsed.one("--agent") } else { ctx.settings.env.agent }
+  let given_label = if call.command.spec.any(|flag| flag.name == "--agent") && call.parsed.given("--agent") { call.parsed.one("--agent") } else { ctx.settings.env.agent }
+  // Take runs as an agent even when it will generate its label in the handler.
+  let label = if noun == "take" && given_label == "" { "take" } else { given_label }
   let admin = admin_operation(noun, call)
   if interactive && label == "" && admin.is_none() { return Ok(None) }
   let token = ctx.token()

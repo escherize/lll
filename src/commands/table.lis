@@ -12,6 +12,7 @@ pub fn nouns() -> Slice<flags.Noun> {
 /// The table before --confirm-admin is added to the admin verbs (LLL-910).
 fn base_nouns() -> Slice<flags.Noun> {
   [
+    flags.Noun { name: "take", shape: flags.Shape.Single(take_command()), server: true, scoped: true, .. },
     flags.Noun { name: "issue", tagline: "work with issues", intro: issue_intro(), shape: flags.Shape.Verbs(issue_commands()), server: true, scoped: true, .. },
     flags.Noun { name: "search", shape: flags.Shape.Single(search_command()), server: true, scoped: true, .. },
     flags.Noun { name: "activity", shape: flags.Shape.Single(activity_command()), server: true, scoped: true, .. },

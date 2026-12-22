@@ -1,0 +1,20 @@
+import "go:os"
+import "go:time"
+import "pb"
+
+#[test]
+fn take_renews_while_the_child_runs() {
+  let mut renewals = 0
+  let result = run_take_child(["sh", "-c", "sleep 0.2"], os.Environ(), 10 * time.Millisecond, || {
+    renewals += 1
+    Ok(())
+  })
+  assert result.is_ok() && renewals > 0
+}
+
+#[test]
+fn take_reports_a_failed_heartbeat_and_stops_the_child() {
+  let result = run_take_child(["sleep", "5"], os.Environ(), 10 * time.Millisecond, || Err(pb.failed("lost claim")))
+  let assert Err(e) = result
+  assert e.message == "lost claim"
+}
