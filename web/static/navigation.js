@@ -571,13 +571,60 @@ document.addEventListener('invalid', (event) => {
     if (el === form || el.closest?.('form') === form) abandonWrite(el);
   }
 }, true);
-document.addEventListener('datastar-fetch', ({detail: {type, el}}) => {
+// LLL-1027: remember the focused control inside #issue-properties so a refused
+// property edit that replaces the panel restores keyboard focus when focus
+// falls to body, without stealing focus if the user already moved elsewhere.
+let lastPropertyFocus = null;
+const describePropertyControl = (el) => {
+  const panel = document.getElementById('issue-properties');
+  if (!panel || !(el instanceof Element) || !panel.contains(el)) return null;
+  const form = el.closest('form');
+  return {
+    formId: form?.getAttribute('id') || '',
+    name: el.getAttribute('name') || '',
+    value: el instanceof HTMLInputElement && el.type === 'checkbox' ? el.value : '',
+    type: el.getAttribute('type') || '',
+    tag: el.tagName.toLowerCase(),
+  };
+};
+document.addEventListener('focusin', (event) => {
+  lastPropertyFocus = describePropertyControl(event.target);
+});
+document.addEventListener('pointerdown', (event) => {
+  const panel = document.getElementById('issue-properties');
+  const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+  if (!panel || !target || !panel.contains(target) || !target.closest('select, input, button, textarea, a, label')) {
+    lastPropertyFocus = null;
+  }
+}, true);
+const restorePropertyFocus = (saved) => {
+  if (!saved) return;
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const panel = document.getElementById('issue-properties');
+  if (!panel) return;
+  const scope = saved.formId ? panel.querySelector(`#${CSS.escape(saved.formId)}`) : panel;
+  if (!scope) return;
+  let target = null;
+  if (saved.name) {
+    target = scope.querySelector(`[name="${CSS.escape(saved.name)}"]`);
+  } else if (saved.tag === 'input' && saved.type === 'checkbox' && saved.value) {
+    target = scope.querySelector(`input[type="checkbox"][value="${CSS.escape(saved.value)}"]`);
+  } else if (saved.tag === 'button') {
+    target = scope.querySelector(saved.type ? `button[type="${CSS.escape(saved.type)}"]` : 'button');
+  }
+  if (target && typeof target.focus === 'function') target.focus();
+};
+document.addEventListener('datastar-fetch', ({detail: {type, el, argsRaw}}) => {
   if (el === document.body) {
     streamEvent(type);
     if (type === 'datastar-patch-elements' && hasAnyActiveWrite()) {
       syncBusyAttributes();
     }
     return;
+  }
+  if (type === 'datastar-patch-elements' && argsRaw?.selector === '#issue-properties') {
+    const saved = describePropertyControl(document.activeElement) || lastPropertyFocus;
+    if (saved) queueMicrotask(() => restorePropertyFocus(saved));
   }
   if (type === 'started') {
     const button = busyButtonFor(el);
