@@ -59,6 +59,7 @@ pub fn record_evidence(
       f"/api/lll/issues/{url.PathEscape(issue_id.string())}/evidence",
       buffer.String(),
       writer.FormDataContentType(),
+      "",
     )
     .map_err(|e| {
       if e.status == 404 {

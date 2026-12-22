@@ -536,15 +536,18 @@ pub fn set_work_site(
 }
 
 /// Append uploaded files: `form` is a multipart body whose file parts are
-/// named `attachments+`. The response is the saved issue.
+/// named `attachments+`. The response is the saved issue. With a `key`
+/// ("" for none), a form sent again with the same key and file adds nothing
+/// (LLL-1035); an older server ignores the key and appends.
 pub fn upload_attachments(
   ctx: pb.Client,
   caller: pb.Caller,
   id: models.IssueId,
   form: string,
   content_type: string,
+  key: string,
 ) -> Result<string, pb.CliError> {
-  ctx.upload_as(caller, "PATCH", record_path("issues", id.string()), form, content_type)
+  ctx.upload_as(caller, "PATCH", record_path("issues", id.string()), form, content_type, key)
 }
 
 #[json]
