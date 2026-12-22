@@ -70,14 +70,59 @@ async page => {
   await page.locator(`#cmdk-results a[href="/issue/${key}"]`).waitFor();
   await page.keyboard.press('Escape');
 
-  // A query that matches nothing says so once, naming the query.
+  // A query that matches nothing says so once, naming the query, and Enter
+  // opens the team search page with that query in the box.
   await open();
   await page.keyboard.type('zzzznope', {delay: 20});
-  await page.locator('#cmdk-results .cmdk-empty').waitFor();
+  const emptyMsg = page.locator('#cmdk-results .cmdk-empty');
+  await emptyMsg.waitFor();
+  if (!(await emptyMsg.textContent()).includes('Enter searches every field.')) {
+    throw new Error('empty palette result missing Enter hint');
+  }
   if (await page.locator('#cmdk-none:visible').count() !== 0) {
     throw new Error('two empty messages at once');
   }
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\/t\/[^/]+\/search\?q=zzzznope$/);
+  const emptyVal = await page.locator('form.search-bar input[name="q"]').inputValue();
+  if (emptyVal !== 'zzzznope') {
+    throw new Error('empty palette Enter did not populate search box: ' + emptyVal);
+  }
+
+  // An error response and a blocked request both surface the failure line,
+  // and Enter still opens the search page with the query.
+  const failPalette = route => route.fulfill({status: 500, body: 'search failed'});
+  await page.route('**/search?palette=1*', failPalette);
+  try {
+    await open();
+    await page.locator('#cmdk-q').fill('err500probe');
+    await page.waitForFunction(() => {
+      const none = document.getElementById('cmdk-none');
+      return none && !none.hidden && none.textContent.includes('Search did not answer. Enter tries the search page.');
+    });
+    await page.keyboard.press('Escape');
+  } finally {
+    await page.unroute('**/search?palette=1*', failPalette);
+  }
+
+  const blockPalette = route => route.abort();
+  await page.route('**/search?palette=1*', blockPalette);
+  try {
+    await open();
+    await page.locator('#cmdk-q').fill('blocked probe');
+    await page.waitForFunction(() => {
+      const none = document.getElementById('cmdk-none');
+      return none && !none.hidden && none.textContent.includes('Search did not answer. Enter tries the search page.');
+    });
+    await page.keyboard.press('Enter');
+    await page.waitForURL(/\/t\/[^/]+\/search\?q=blocked%20probe$/);
+    const blockedVal = await page.locator('form.search-bar input[name="q"]').inputValue();
+    if (blockedVal !== 'blocked probe') {
+      throw new Error('blocked palette Enter did not populate search box: ' + blockedVal);
+    }
+  } finally {
+    await page.unroute('**/search?palette=1*', blockPalette);
+  }
 
   // A response already in flight cannot repaint an obsolete query.
   await open();

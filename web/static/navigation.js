@@ -64,12 +64,17 @@ if (palette && typeof palette.showModal === 'function') {
   const goTo = document.getElementById('cmdk-goto');
   const none = document.getElementById('cmdk-none');
   const results = document.getElementById('cmdk-results');
+  const defaultNoneText = none ? none.textContent : '';
+  const failedNoneText = 'Search did not answer. Enter tries the search page.';
+  let searchFailed = false;
   // The server's answer says its own empty case ("no issue matches x"), so
   // this line is only for the case it cannot cover: nothing typed matches a
   // destination and no answer has arrived, including when the fetch never
-  // happens at all.
+  // happens at all, or when the search request failed.
   const sayNone = () => {
-    if (none) none.hidden = shown().length > 0 || results.childElementCount > 0;
+    if (!none) return;
+    none.textContent = searchFailed ? failedNoneText : defaultNoneText;
+    none.hidden = !searchFailed && (shown().length > 0 || results.childElementCount > 0);
   };
   const shown = () => [...palette.querySelectorAll('[data-cmdk-item]')]
     .filter((el) => el.offsetParent !== null);
@@ -120,6 +125,7 @@ if (palette && typeof palette.showModal === 'function') {
   const ask = () => {
     const q = field.value.trim();
     if (!q) {
+      searchFailed = false;
       results.innerHTML = '';
       sayNone();
       return;
@@ -127,13 +133,19 @@ if (palette && typeof palette.showModal === 'function') {
     const request = new AbortController();
     pending = request;
     fetch(endpoint + '&q=' + encodeURIComponent(q), {signal: request.signal})
-      .then((res) => (res.ok ? res.text() : ''))
+      .then((res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        return res.text();
+      })
       .then((html) => {
         if (request.signal.aborted) return;
         // The server answers with the whole #cmdk-results element; keep this
         // page's node and take its children, so the id survives.
         const parsed = new DOMParser().parseFromString(html, 'text/html');
-        results.innerHTML = parsed.getElementById('cmdk-results')?.innerHTML ?? '';
+        const fragment = parsed.getElementById('cmdk-results');
+        if (!fragment) throw new Error('missing #cmdk-results');
+        searchFailed = false;
+        results.innerHTML = fragment.innerHTML;
         // The list changed, so where the old selection sat means nothing:
         // take the top of the new one. Enter has to follow the best match,
         // not whichever destination happened to be selected while the
@@ -141,11 +153,18 @@ if (palette && typeof palette.showModal === 'function') {
         select(shown()[0]);
         sayNone();
       })
-      .catch(() => {});
+      .catch(() => {
+        if (request.signal.aborted) return;
+        searchFailed = true;
+        results.innerHTML = '';
+        select(shown()[0]);
+        sayNone();
+      });
   };
   field.addEventListener('input', () => {
     // Invalidate immediately, including a response already reading its body.
     if (pending) pending.abort();
+    searchFailed = false;
     results.innerHTML = '';
     filter();
     clearTimeout(timer);
@@ -159,10 +178,19 @@ if (palette && typeof palette.showModal === 'function') {
       event.preventDefault();
       move(-1);
     } else if (event.key === 'Enter') {
-      const target = palette.querySelector('.cmdk-sel') || shown()[0];
+      const items = shown();
+      const target = items.find((el) => el.classList.contains('cmdk-sel')) || items[0];
       if (target) {
         event.preventDefault();
         target.click();
+      } else {
+        const q = field.value.trim();
+        const searchLink = goTo.querySelector('[data-cmdk-search-page]') || goTo.querySelector('a[href$="/search"]');
+        const searchHref = searchLink?.getAttribute('href') || (endpoint ? endpoint.split('?')[0] : '');
+        if (q && searchHref) {
+          event.preventDefault();
+          window.location.assign(searchHref + '?q=' + encodeURIComponent(q));
+        }
       }
     }
   });
