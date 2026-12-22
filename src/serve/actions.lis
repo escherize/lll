@@ -145,6 +145,14 @@ fn respond_flash(w: http.ResponseWriter, html: string) {
   let _ = w.Write(patch_event(html).bytes())
 }
 
+/// The key a create form posts (LLL-1006). Datastar and the browser both
+/// send a POST again when its connection drops; the second copy carries the
+/// same key, so it answers with the record the first one made. "" when the
+/// request has none, as with `curl -d title=...`: every such post creates.
+fn form_key(r: mut Ref<http.Request>) -> string {
+  strings.TrimSpace(r.PostFormValue("idempotency_key"))
+}
+
 /// The board's one write path for new issues, shared by the topbar's
 /// one-line composer and the full create dialog. Everything past `title` is
 /// optional, so a request carrying only a title is byte-for-byte what it
@@ -217,7 +225,7 @@ fn create_write(ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<
     labels,
     ..,
   }
-  let _ = writes.create_issue(who.reads, who.caller, new_issue, "")?
+  let _ = writes.create_issue_from_form(who.reads, who.caller, new_issue, form_key(r))?
   // Only a success closes the dialog and empties the composers, and the
   // server is what says so. If the client cleared optimistically, a rejected
   // create would take a typed description down with it — the field this whole
@@ -488,7 +496,8 @@ fn comment_write(ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result
   let Some(author) = who.member_id(ctx)? else {
     return Err(pb.failed("commenting needs a member token; start the board with lll up"))
   };
-  let _ = writes.create_comment(who.reads, who.caller, models.NewComment { issue: issue.id, author: Some(author), agent: "", body })?
+  let comment = models.NewComment { issue: issue.id, author: Some(author), agent: "", body }
+  let _ = writes.create_comment_from_form(who.reads, who.caller, comment, form_key(r))?
   // LLL-386/LLL-384: the comment arrives through the live stream, so the
   // composer was never told the write landed and kept the text - which reads
   // as "it did not send" and invites a second identical comment.
