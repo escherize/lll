@@ -158,14 +158,19 @@ async page => {
 
   // LLL-1041: '[' folds the desktop rail to icons and persists in localStorage
   // across reloads, while '[' inside a text field types literally without toggling.
+  // Nothing changes for users who never press '[' (Board link keeps no title).
   await page.setViewportSize({width: 1280, height: 800});
   const railWidth = () => page.locator('#rail').evaluate(el => Math.round(el.getBoundingClientRect().width));
+  const boardTitle = () => page.locator('#rail a[data-g="b"]').getAttribute('title');
   if (await railWidth() !== 220) throw new Error('desktop rail did not start at 220px: ' + await railWidth());
+  if (await boardTitle() !== null) throw new Error('unfolded Board link unexpectedly gained a title: ' + await boardTitle());
   await page.keyboard.press('[');
   await page.waitForFunction(() => Math.round(document.getElementById('rail').getBoundingClientRect().width) < 80);
+  if (await boardTitle() !== 'Board') throw new Error('folded Board link missing tooltip title: ' + await boardTitle());
   await page.reload();
   await page.locator('#rail').waitFor({state: 'visible'});
   if (await railWidth() >= 80) throw new Error('folded rail did not persist across reload: ' + await railWidth());
+  if (await boardTitle() !== 'Board') throw new Error('folded Board link lost tooltip after reload: ' + await boardTitle());
   await page.locator('#board-search-input').focus();
   await page.keyboard.type('[');
   if (await page.inputValue('#board-search-input') !== '[') throw new Error('[ inside search field did not type');
@@ -174,8 +179,10 @@ async page => {
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press('[');
   await page.waitForFunction(() => Math.round(document.getElementById('rail').getBoundingClientRect().width) === 220);
+  if (await boardTitle() !== null) throw new Error('unfolded Board link kept fold tooltip: ' + await boardTitle());
   await page.reload();
   await page.locator('#rail').waitFor({state: 'visible'});
   if (await railWidth() !== 220) throw new Error('unfolded rail did not persist across reload: ' + await railWidth());
+  if (await boardTitle() !== null) throw new Error('unfolded Board link regained title after reload: ' + await boardTitle());
   return 'keyboard shortcuts browser passed';
 }
