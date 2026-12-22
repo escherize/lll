@@ -51,9 +51,9 @@ fn invite_intro() -> string {
 form for new visitors; a signed-in person accepts into their existing account.
 Acceptance adds the invited teams while keeping their current login and teams. The link works once and expires after 7 days.
 
-Only a person with read-write access to every team, or a superuser, can
-create invites. A team-scoped or read-only member, a bot, and a member with
-an owner are refused: ask a full member to create the link.
+A workspace Admin, a person with a retained all-team read-write grant, or a
+superuser can create, list and cancel invites. Run lll invite list to find
+outstanding invites, then lll invite cancel ID to cancel one.
 
 For a group, repeat --for: lll invite create --team ENG --for Sloan --for Maksym.\nIt prints one message to send, with a separate single-use link per person. Labels\nare for the sender; each person chooses their own name when joining. On a partial\nfailure, keep the links printed and retry only the pending names.\n\nLink-based members use the token login shown after joining, not a password.\nTo give a colleague an email and password login for the CLI instead, use
 'lll member invite NAME --email EMAIL'."

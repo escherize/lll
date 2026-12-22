@@ -12,6 +12,7 @@ pub struct OutstandingInvite {
 }
 
 pub fn outstanding_invites(ctx: pb.Client) -> Result<Slice<OutstandingInvite>, pb.CliError> {
+  require_invite_management(ctx)?
   let raw = ctx.get("/api/lll/invites")?
   let mut invites: Slice<OutstandingInvite> = []
   json.Unmarshal(raw.bytes(), &invites).map_err(|e| pb.failed(f"decoding invites: {e}"))?
@@ -19,6 +20,11 @@ pub fn outstanding_invites(ctx: pb.Client) -> Result<Slice<OutstandingInvite>, p
 }
 
 pub fn cancel_invite(ctx: pb.Client, id: string) -> Result<(), pb.CliError> {
+  require_invite_management(ctx)?
   let _ = ctx.post(f"/api/lll/invites/{url.PathEscape(id)}/cancel", "{}")?
   Ok(())
+}
+
+fn require_invite_management(ctx: pb.Client) -> Result<(), pb.CliError> {
+  require_capability(ctx, "invites.manage", "/api/lll/invites/support", "invite management; upgrade the server before retrying")
 }

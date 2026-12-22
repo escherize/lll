@@ -24,6 +24,9 @@ func outstandingInvites(app core.App, now time.Time) ([]*core.Record, error) {
 }
 
 func registerInviteManagementRoutes(routes *router.Router[*core.RequestEvent]) {
+	routes.GET("/api/lll/invites/support", func(re *core.RequestEvent) error {
+		return re.JSON(http.StatusOK, map[string]bool{"supported": true})
+	})
 	routes.GET("/api/lll/invites", func(re *core.RequestEvent) error {
 		result := []inviteSummary{}
 		err := re.App.RunInTransaction(func(tx core.App) error {

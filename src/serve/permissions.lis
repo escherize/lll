@@ -72,6 +72,7 @@ pub struct PermissionsVM {
   // chosen, so "who is Admin" and "who can edit PAY" are one look.
   pub overview: bool,
   pub invites: Slice<writes.OutstandingInvite>,
+  pub invites_error: string,
   pub columns: Slice<PermissionColumnVM>,
   pub rows: Slice<PermissionRowVM>,
   pub query: string,
@@ -297,10 +298,7 @@ fn permissions_page(w: http.ResponseWriter, r: Ref<http.Request>, view: Viewing)
     let mut vm = permissions_overview(index, query_param(r, "q"))
     match writes.outstanding_invites(view.reads) {
       Ok(invites) => vm.invites = invites,
-      Err(error) => {
-        permission_page_error(w, view, error)
-        return
-      },
+      Err(error) => vm.invites_error = error.message,
     }
     permission_page_render(w, view, vm, 200)
     return
