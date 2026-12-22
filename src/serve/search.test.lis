@@ -52,12 +52,22 @@ fn the_palette_answers_on_its_own_id() {
 
 #[test]
 fn search_highlights_keep_case_and_unicode_rune_offsets() {
-  let parts = search_parts("K Claim EXPIRY 日本語クイックスタート İ", search.tokenize("k claim expiry 日本語 i"))
+  let parts = search_parts("K Claim EXPIRY 日本語 İ", search.tokenize("k claim expiry 日本語 i"), "k claim expiry 日本語 i")
   assert parts.filter(|p| p.matched).map(|p| p.text).equals(["K", "Claim", "EXPIRY", "日本語", "İ"])
-  assert parts.map(|p| p.text).join("") == "K Claim EXPIRY 日本語クイックスタート İ"
-  assert search_parts("aaaa", search.tokenize("aaa")).filter(|p| p.matched).map(|p| p.text).equals(["aaaa"])
-  assert search_parts("untouched", []).map(|p| p.text).equals(["untouched"])
-  assert search_parts("", ["empty"]).is_empty()
+  assert parts.map(|p| p.text).join("") == "K Claim EXPIRY 日本語 İ"
+  assert search_parts("aaaa", search.tokenize("aaa"), "aaa").filter(|p| p.matched).map(|p| p.text).equals(["aaaa"])
+  assert search_parts("untouched", [], "").map(|p| p.text).equals(["untouched"])
+  assert search_parts("", ["empty"], "empty").is_empty()
+}
+
+#[test]
+fn search_highlights_whole_tokens_and_phrase_matches_without_midword_noise() {
+  let terms = search.tokenize("add a label")
+  assert search_parts("Board label", terms, "add a label").filter(|p| p.matched).map(|p| p.text).equals(["label"])
+  assert search_parts("Board --add-label and data", terms, "add a label").filter(|p| p.matched).map(|p| p.text).equals(["add", "label"])
+  assert search_parts("points to a log", search.tokenize("log in"), "log in").filter(|p| p.matched).map(|p| p.text).equals(["log"])
+  assert search_parts("日本語クイックスタート", ["日本語"], "日本語").filter(|p| p.matched).map(|p| p.text).equals(["日本語"])
+  assert search_parts("x-foo-bar-y foo-bar", search.tokenize("extra foo-bar"), "extra foo-bar").filter(|p| p.matched).map(|p| p.text).equals(["foo", "bar", "foo-bar"])
 }
 
 #[test]
@@ -68,7 +78,7 @@ fn search_highlights_escape_text_in_both_html_surfaces_and_keep_raw() {
     SearchHitVM { doc: DocHitVM { slug: "test", title: "A SCRIPT example", url: "/t/TST/doc/test", .. }, .. },
   ]
   let before = SearchVM { team_key: "TST", q, results: hits }
-  let after = SearchVM { team_key: "TST", q, results: hits.map(|h| highlight_hit(h, search.tokenize(q))) }
+  let after = SearchVM { team_key: "TST", q, results: hits.map(|h| highlight_hit(h, search.tokenize(q), q)) }
   let assert Ok(page) = render("search-results", after)
   let assert Ok(palette) = render("cmdk-results", after)
   for html in [page, palette] {
