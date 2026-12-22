@@ -11,7 +11,7 @@
 <script type="module" src="/static/datastar.js"></script>
 <script src="/static/mermaid-init.js" defer></script>
 </head>
-<body data-init="@get('/events?page=issue&key={{.Page.Key}}')" data-on:pageshow__window="evt.persisted && window.location.reload()">
+<body data-init="@get('/events?page=issue&key={{.Page.Key}}', {retry: 'always', retryMaxCount: 1000})" data-on:pageshow__window="evt.persisted && window.location.reload()">
 {{template "icons"}}
 <div class="app">
   {{template "rail" .Rail}}
