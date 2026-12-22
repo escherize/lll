@@ -488,7 +488,9 @@ pub struct IssueVM {
 pub struct AttachmentVM {
   pub name: string,
   pub href: string,
+  pub dom_id: string,
   pub preview: bool,
+  pub video: bool,
 }
 
 pub struct IssueLinkVM {

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Real CLI and board attachment lifecycle on an isolated e2e service."""
 from allowed_login import confirm_admin  # LLL-910: scripted admin commands are confirmed
+import base64
 import struct
 import zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -140,9 +141,46 @@ with tempfile.TemporaryDirectory(prefix='lll-35-files-') as directory:
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(post_upload, ['k3'] * 4))
     assert attached() == 5, 'overlapping copies of one upload attached it more than once'
-    # Keep an image and report for browser inspection. Removing the issue at
-    # the end of the suite disposes of all fixture files with its database.
+    # Keep an image, report, and video fixtures (MP4, WebM, and spoofed x.mp4)
+    # for browser inspection. Removing the issue at the end of the suite disposes
+    # of all fixture files with its database.
     cli('issue', 'attach', key, str(image))
+    # LLL-1031: real 2s VP9-in-MP4 (1.0 KB) and VP8 WebM (800 B) plus fake x.mp4.
+    mp4_bytes = base64.b64decode(
+        'AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAAAzttb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAH0AABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAACZXRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAH0AAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAQAAAAEAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAB9AAAAAAAAEAAAAAAd1tZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAACgAAABQAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAGIbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABSHN0YmwAAACoc3RzZAAAAAAAAAABAAAAmHZwMDkAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAQABAAEgAAABIAAAAAAAAAAEYTGF2YzYzLjI0LjEwMCBsaWJ2cHgtdnA5AAAAAAAAAAAY//8AAAAUdnBjQwEAAAAACoICAgIAAAAAAApmaWVsAQAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAnEAAAAAAAAAAYc3R0cwAAAAAAAAABAAAACgAACAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAACgAAAAEAAAA8c3RzegAAAAAAAAAAAAAACgAAACoAAAAPAAAADwAAAA8AAAAPAAAADwAAAA8AAAAPAAAADwAAAA8AAAAUc3RjbwAAAAAAAAABAAADZwAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjMuMTYuMTAwAAAACGZyZWUAAAC5bWRhdIJJg0IAA/AD9gA4JBwYQgAAMGAAABO///ePAAAj////8xA3////+ntAAIYAQJKcAElAAAMgAABUcIYAQJKcAErAAAMgAABUcIYAQJKcAEnAAAMgAABUcIYAQJKcAEigAAMgAABUcIYAQJKcAEeAAAMgAABUcIYAQJKcAEbgAAMgAABUcIYAQJKcAEZAAAMgAABUcIYAQJKcAEXAAAMgAABUcIYAQJKcAEVAAAMgAABUcA=='
+    )
+    webm_bytes = base64.b64decode(
+        'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAALwEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggE0TbuMU6uEHFO7a1OsggLa7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjMuMTYuMTAwV0GNTGF2ZjYzLjI2LjEwMESJiECfQAAAAAAAFlSua9euAQAAAAAAAE7XgQFzxYgOp8jfev/54ZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAvrwgDgkLCBQLqBQJqBAlWwhFW5gQFV7oEA7AEAAAAAAAACAAASVMNn/HNzoGPAgGfImkWjh0VOQ09ERVJEh41MYXZmNjMuMTYuMTAwc3PWY8CLY8WIDqfI33r/+eFnyKFFo4dFTkNPREVSRIeUTGF2YzYzLjI0LjEwMCBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAyLjAwMDAwMDAwMAAfQ7Z1QR/ngQCjwoEAAICQAwCdASpAAEAAAEcIhYWIhYSIAgICdaoD+AIG6EowFWRB7sxOAP77aJf/PTNeYP8nP/25H+3I/25H/7bCAKOWgQDIANEBAAEQEAAYABhYL/QACI6AAKOWgQGQANEBAAEQEAAYABhYL/QACI6AAKOWgQJYANEBAAEQEAAYABhYL/QACI6AAKOWgQMgANEBAAEQEAAYABhYL/QACI6AAKOWgQPoANEBAAEQEAAYABhYL/QACI6AAKOWgQSwANEBAAEQEAAYABhYL/QACI6AAKOWgQV4ANEBAAEQEBRgAGFgv9AAIjoAAKOWgQZAANEBAAEQEAAYABhYL/QACI6AAKOWgQcIANEBAAEQEAAYABhYL/QACI6AABxTu2uRu4+zgQC3iveBAfGCAbXwgQM='
+    )
+    mp4_file = root / 'clip.mp4'; mp4_file.write_bytes(mp4_bytes)
+    webm_file = root / 'clip.webm'; webm_file.write_bytes(webm_bytes)
+    fake_mp4 = root / 'x.mp4'; fake_mp4.write_text('not really a video file')
+    cli('issue', 'attach', key, str(mp4_file))
+    mp4_stored = view()['attachments'][-1]
+    cli('issue', 'attach', key, str(webm_file))
+    webm_stored = view()['attachments'][-1]
+    cli('issue', 'attach', key, str(fake_mp4))
+    fake_stored = view()['attachments'][-1]
+    for stored, raw_bytes, mime_want, is_inline in [
+        (mp4_stored, mp4_bytes, 'video/mp4', True),
+        (webm_stored, webm_bytes, 'video/webm', True),
+        (fake_stored, fake_mp4.read_bytes(), 'text/plain', False),
+    ]:
+        vurl = board + '/attachments/file?' + urllib.parse.urlencode(dict(key=key, file=stored))
+        status, headers, body = request(vurl, headers={'Cookie': cookie})
+        assert status == 200 and body == raw_bytes, (stored, status)
+        assert headers['X-Content-Type-Options'] == 'nosniff'
+        assert headers['Content-Security-Policy'] == 'sandbox'
+        assert headers['Cache-Control'] == 'private, no-store'
+        assert headers['Content-Type'].startswith(mime_want), (stored, headers['Content-Type'])
+        if is_inline:
+            assert headers['Content-Disposition'].startswith('inline;'), (stored, headers['Content-Disposition'])
+            _, dl_headers, _ = request(vurl + '&download=1', headers={'Cookie': cookie})
+            assert dl_headers['Content-Disposition'].startswith('attachment;'), stored
+            rstatus, rheaders, rpiece = request(vurl, headers={'Cookie': cookie, 'Range': 'bytes=0-15'})
+            assert rstatus == 206 and rpiece == raw_bytes[:16], (stored, rstatus, len(rpiece))
+        else:
+            assert headers['Content-Disposition'].startswith('attachment;'), (stored, headers['Content-Disposition'])
     limited = json.loads(cli('issue', 'create', 'Attachment count limit', '--json'))
     limit_key = f"ATT35-{limited['number']}"
     for _ in range(20):

@@ -36,6 +36,58 @@ async page => {
   await image.scrollIntoViewIfNeeded();
   await image.evaluate(el => el.decode());
   if (await page.evaluate(() => Boolean(window.attachmentExecuted))) throw new Error('HTML attachment executed');
+  // LLL-1031: MP4 and WebM play and seek inline, fake x.mp4 is download-only,
+  // and a live issue update does not restart a playing video.
+  const videos = page.locator('.attachment-item video');
+  if (await videos.count() !== 2) throw new Error(`expected 2 video players, got ${await videos.count()}`);
+  const mp4Items = page.locator('.attachment-item', {hasText: '.mp4'});
+  if (await mp4Items.count() !== 2) throw new Error(`expected 2 .mp4 attachments, got ${await mp4Items.count()}`);
+  const fakeItem = mp4Items.filter({hasNot: page.locator('video')});
+  if (await fakeItem.count() !== 1) throw new Error('spoofed x.mp4 rendered a video player');
+  if (await fakeItem.locator('a[download]').count() !== 1) throw new Error('spoofed x.mp4 missing download link');
+  for (let i = 0; i < 2; i++) {
+    const vid = videos.nth(i);
+    await vid.scrollIntoViewIfNeeded();
+    const ok = await vid.evaluate(async el => {
+      el.muted = true;
+      el.loop = true;
+      if (el.readyState < 1) {
+        await new Promise((resolve, reject) => {
+          el.addEventListener('loadedmetadata', resolve, {once: true});
+          el.addEventListener('error', () => reject(new Error('video metadata error: ' + el.src)), {once: true});
+          el.load();
+        });
+      }
+      if (!(el.duration > 0)) throw new Error('video duration not positive: ' + el.duration);
+      await el.play();
+      await new Promise(resolve => {
+        const tick = () => el.currentTime > 0 ? resolve() : setTimeout(tick, 30);
+        tick();
+      });
+      await new Promise(resolve => {
+        el.addEventListener('seeked', resolve, {once: true});
+        el.currentTime = Math.min(1.0, el.duration / 2);
+      });
+      const sought = el.currentTime;
+      return {duration: el.duration, sought, paused: el.paused};
+    });
+    if (!(ok.sought >= 0.5) || ok.paused) throw new Error('video play/seek failed: ' + JSON.stringify(ok));
+  }
+  const firstVid = videos.first();
+  const vidBefore = await firstVid.evaluate(el => {
+    window.keptVideo = el;
+    return {id: el.id, time: el.currentTime};
+  });
+  const liveTitle = `Attachment video live check ${Date.now()}`;
+  await page.request.post(`${base}/title`, {headers: {Origin: base}, form: {key, title: liveTitle}});
+  await page.locator('.issue-main h1').getByText(liveTitle, {exact: true}).waitFor();
+  const vidAfter = await page.evaluate(id => {
+    const el = document.getElementById(id);
+    return {sameNode: el === window.keptVideo, paused: el?.paused, time: el?.currentTime ?? -1};
+  }, vidBefore.id);
+  if (!vidAfter.sameNode || vidAfter.paused || vidAfter.time < vidBefore.time - 0.1) {
+    throw new Error('live update restarted or replaced playing video: ' + JSON.stringify({vidBefore, vidAfter}));
+  }
   const boardPage = await page.context().newPage();
   const boardReady = boardPage.waitForResponse(r => r.url().includes('/events'));
   await boardPage.goto(`${base}/t/ATT35/`);

@@ -3,6 +3,8 @@ import "models"
 import "pb"
 import "records"
 import "go:bytes"
+import "go:crypto/sha256"
+import "go:fmt"
 import "go:io"
 import "go:mime"
 import "go:net/http"
@@ -11,12 +13,50 @@ import "go:path/filepath"
 import "go:strings"
 import "go:time"
 
-fn attachment_vms(issue: models.Issue) -> Slice<AttachmentVM> {
+/// Expected MIME type for a supported inline video extension, or "" if the
+/// extension is not a video format we preview (LLL-1031).
+fn video_mime_for_ext(name: string) -> string {
+  match strings.ToLower(filepath.Ext(name)) {
+    ".mp4" => "video/mp4",
+    ".webm" => "video/webm",
+    _ => "",
+  }
+}
+
+/// True when `filename` is a supported video extension and the detected
+/// content type agrees.
+fn is_video_attachment(filename: string, content_type: string) -> bool {
+  let want = video_mime_for_ext(filename)
+  want != "" && content_type == want
+}
+
+/// Stable HTML id suffix for an attachment item, so SSE morphs preserve
+/// `<video>` playback state across live updates (LLL-1031).
+fn attachment_dom_id(name: string) -> string {
+  let sum = fmt.Sprintf("%x", sha256.Sum256(name.bytes()))
+  sum.substring(0..16)
+}
+
+fn attachment_vms(ctx: pb.Client, issue: models.Issue) -> Slice<AttachmentVM> {
   let key = f"{issue.expand.team.key}-{issue.number}"
-  issue.attachments.map(|name| AttachmentVM {
-    name,
-    href: f"/attachments/file?key={url.QueryEscape(key)}&file={url.QueryEscape(name)}",
-    preview: [".png", ".jpg", ".jpeg", ".gif", ".webp"].contains(strings.ToLower(filepath.Ext(name))),
+  issue.attachments.map(|name| {
+    let ext = strings.ToLower(filepath.Ext(name))
+    let preview = [".png", ".jpg", ".jpeg", ".gif", ".webp"].contains(ext)
+    let video = if video_mime_for_ext(name) != "" {
+      match attachments.read_file(ctx, issue, name) {
+        Ok(data) => is_video_attachment(name, http.DetectContentType(data.bytes())),
+        Err(_) => false,
+      }
+    } else {
+      false
+    }
+    AttachmentVM {
+      name,
+      href: f"/attachments/file?key={url.QueryEscape(key)}&file={url.QueryEscape(name)}",
+      dom_id: attachment_dom_id(name),
+      preview,
+      video,
+    }
   })
 }
 
@@ -64,8 +104,12 @@ fn attachment_download(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Reque
     Err(e) => { http.Error(w, e.message, 404); return },
   }
   let content_type = http.DetectContentType(data.bytes())
-  let raster = ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(content_type)
-  let disposition = if raster && request.FormValue("download") == "" { "inline" } else { "attachment" }
+  let inline = if video_mime_for_ext(filename) != "" {
+    is_video_attachment(filename, content_type)
+  } else {
+    ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(content_type)
+  }
+  let disposition = if inline && request.FormValue("download") == "" { "inline" } else { "attachment" }
   let mut parameters = Map.new<string, string>()
   parameters["filename"] = filename
   w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, parameters))

@@ -591,7 +591,7 @@ fn issue_fields_vm(ctx: pb.Client, raw: models.Issue, comments: Slice<models.Com
     claim_id, claim_holder, claim_age, claim_age_time, claim_actor, claim_actor_id, claim_error,
     claim_read_only: issue.expand.team.archived,
     asks: issue.open_asks().map(ask_vm),
-    attachments: attachment_vms(issue),
+    attachments: attachment_vms(ctx, issue),
     deleted: false,
     id: issue.id.string(),
     key: f"{issue.expand.team.key}-{issue.number}",
