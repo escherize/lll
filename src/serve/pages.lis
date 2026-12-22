@@ -478,7 +478,9 @@ fn issue_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
       return
     },
   }
-  let mut page = match issue_vm(ctx, issue, comments, roster) {
+  let desc_mode = r.URL.map_or(false, |u| u.Query().Has("description"))
+  let raw_mode = if desc_mode { false } else { wants_raw(w, r) }
+  let mut page = match issue_vm(ctx, issue, comments, roster, !desc_mode && !raw_mode) {
     Ok(p) => p,
     Err(e) => {
       page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team))
@@ -498,11 +500,11 @@ fn issue_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
   // unknown key never gets here — fetch_issue already 404'd above, raw or
   // not.
   // ?description: the source alone, for the board's editor (LLL-784).
-  if r.URL.map_or(false, |u| u.Query().Has("description")) {
+  if desc_mode {
     write_raw(w, page.description_md)
     return
   }
-  if wants_raw(w, r) {
+  if raw_mode {
     write_raw(w, issue_raw(page))
     return
   }

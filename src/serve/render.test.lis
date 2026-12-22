@@ -1,8 +1,11 @@
 import "go:encoding/json"
+import "go:github.com/escherize/lll/web"
 import "go:strings"
 import "go:time"
+import "config"
 import "display"
 import "models"
+import "pb"
 import "records"
 
 #[test]
@@ -366,4 +369,45 @@ fn ages_render_time_tags_with_utc_titles_and_keep_raw_unchanged() {
   })
   assert !raw.contains("<time")
   assert raw.contains(f"- Created: {a.text}\n- Updated: {a.text}")
+}
+
+// LLL-1031: .mp4 and .webm render <video> only when detected MIME agrees;
+// mismatched files stay download-only, and video elements carry stable ids
+// with data-ignore-morph so live updates do not restart playback.
+#[test]
+fn video_attachment_detection_and_markup_require_matching_mime() {
+  assert is_video_attachment("demo.mp4", "video/mp4")
+  assert is_video_attachment("DEMO.WEBM", "video/webm")
+  assert !is_video_attachment("x.mp4", "text/plain; charset=utf-8")
+  assert !is_video_attachment("x.mp4", "video/webm")
+  assert !is_video_attachment("x.webm", "video/mp4")
+  assert !is_video_attachment("clip.mov", "video/mp4")
+
+  let mp4_id = attachment_dom_id("demo.mp4")
+  let fake_id = attachment_dom_id("x.mp4")
+  assert mp4_id.length() == 16 && mp4_id != fake_id
+
+  let assert Ok(html) = render("issue-attachments", IssueVM {
+    key: "ENG-9",
+    attachments: [
+      AttachmentVM { name: "demo.mp4", href: "/attachments/file?key=ENG-9&file=demo.mp4", dom_id: mp4_id, preview: false, video: true },
+      AttachmentVM { name: "x.mp4", href: "/attachments/file?key=ENG-9&file=x.mp4", dom_id: fake_id, preview: false, video: false },
+    ],
+    ..
+  })
+  assert html.contains(f"<video id=\"att-video-{mp4_id}\" data-ignore-morph controls playsinline preload=\"metadata\" aria-label=\"demo.mp4\" src=\"/attachments/file?key=ENG-9&amp;file=demo.mp4\"></video>")
+  assert html.contains("href=\"/attachments/file?key=ENG-9&amp;file=demo.mp4&amp;download=1\"")
+  assert html.contains("href=\"/attachments/file?key=ENG-9&amp;file=x.mp4&amp;download=1\"")
+  assert strings.Count(html, "<video ") == 1
+
+  // Cached detection survives even when the storage client cannot be reached,
+  // so a transient read error on live refresh never drops a playing video, and
+  // callers that pass probe_videos=false never probe uncached files.
+  let unreachable = pb.Client.new(config.given(config.Config { url: "http://127.0.0.1:1", .. }, config.Sources { .. }, config.Env { .. }))
+  let mut vid_issue = models.Issue { id: "vid-cache-1", number: 9, attachments: ["cached.mp4", "uncached.mp4"], .. }
+  vid_issue.expand.team.key = "ENG"
+  web.CacheVideoKind("vid-cache-1", "cached.mp4", true)
+  let vms_no_probe = attachment_vms(unreachable, vid_issue, false)
+  assert vms_no_probe[0].video
+  assert !vms_no_probe[1].video
 }

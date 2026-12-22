@@ -71,18 +71,42 @@ pub fn read_file(ctx: pb.Client, issue: models.Issue, filename: string) -> Resul
   read_stored(ctx, "issues", issue.id.string(), filename)
 }
 
+/// Fetch at most the first `max_bytes` bytes of an attachment (LLL-1031) so
+/// MIME detection never downloads a full video on render.
+pub fn read_file_head(ctx: pb.Client, issue: models.Issue, filename: string, max_bytes: int64) -> Result<string, pb.CliError> {
+  require_file(issue, filename)?
+  read_stored_head(ctx, "issues", issue.id.string(), filename, max_bytes)
+}
+
 /// read_file's fetch for a protected file on any record: `filename` as
 /// stored on record `id` of `collection` (an evidence artifact, LLL-437).
 pub fn read_stored(ctx: pb.Client, collection: string, id: string, filename: string) -> Result<string, pb.CliError> {
+  let token = file_token(ctx)?
+  let path = file_path(collection, id, filename, token)
+  // Do not include a token-bearing upstream URL in any user-facing error:
+  // the cause rides along with the token blanked out.
+  ctx.download(path).map_err(|e| redact_token_error(e, token))
+}
+
+fn read_stored_head(ctx: pb.Client, collection: string, id: string, filename: string, max_bytes: int64) -> Result<string, pb.CliError> {
+  let token = file_token(ctx)?
+  let path = file_path(collection, id, filename, token)
+  ctx.download_head(path, max_bytes).map_err(|e| redact_token_error(e, token))
+}
+
+fn file_token(ctx: pb.Client) -> Result<string, pb.CliError> {
   let response = ctx.post("/api/files/token", "{}")?
   let mut token = FileToken { .. }
   if let Err(e) = json.Unmarshal(response.bytes(), &token) { return Err(pb.failed(f"decoding file access: {e}")) }
   if token.token == "" { return Err(pb.failed("server did not provide file access")) }
-  let path = f"/api/files/{collection}/{url.PathEscape(id)}/{url.PathEscape(filename)}?token={url.QueryEscape(token.token)}"
-  // Do not include a token-bearing upstream URL in any user-facing error:
-  // the cause rides along with the token blanked out.
-  ctx.download(path).map_err(|e| {
-    let cause = strings.ReplaceAll(strings.ReplaceAll(e.message, url.QueryEscape(token.token), "<file token>"), token.token, "<file token>")
-    pb.failed(f"could not read the attachment from storage\n{cause}")
-  })
+  Ok(token.token)
+}
+
+fn file_path(collection: string, id: string, filename: string, token: string) -> string {
+  f"/api/files/{collection}/{url.PathEscape(id)}/{url.PathEscape(filename)}?token={url.QueryEscape(token)}"
+}
+
+fn redact_token_error(e: pb.CliError, token: string) -> pb.CliError {
+  let cause = strings.ReplaceAll(strings.ReplaceAll(e.message, url.QueryEscape(token), "<file token>"), token, "<file token>")
+  pb.failed(f"could not read the attachment from storage\n{cause}")
 }
