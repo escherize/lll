@@ -19,9 +19,15 @@ pub fn outstanding_invites(ctx: pb.Client) -> Result<Slice<OutstandingInvite>, p
   Ok(invites)
 }
 
+#[json]
+struct CancelInviteResponse { cancelled: bool }
+
 pub fn cancel_invite(ctx: pb.Client, id: string) -> Result<(), pb.CliError> {
   require_invite_management(ctx)?
-  let _ = ctx.post(f"/api/lll/invites/{url.PathEscape(id)}/cancel", "{}")?
+  let raw = ctx.post(f"/api/lll/invites/{url.PathEscape(id)}/cancel", "{}")?
+  let mut reply = CancelInviteResponse { .. }
+  json.Unmarshal(raw.bytes(), &reply).map_err(|e| pb.failed(f"decoding invite cancellation: {e}"))?
+  if !reply.cancelled { return Err(pb.failed("the server did not confirm the cancellation")) }
   Ok(())
 }
 

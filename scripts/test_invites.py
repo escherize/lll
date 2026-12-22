@@ -476,6 +476,8 @@ with tempfile.TemporaryDirectory(prefix='lll-invites-') as directory:
         assert call(api, f'/api/lll/invites/{cancel_id}/cancel', {}, guest)[0] == 403
         cancelled = lll('invite', 'cancel', cancel_id)
         assert cancelled.returncode == 0, cancelled.stderr
+        repeated = lll('invite', 'cancel', cancel_id, '--json')
+        assert repeated.returncode == 0 and json.loads(repeated.stdout) == {'id': cancel_id, 'cancelled': True}, repeated.stderr
         assert cancel_id not in {row['id'] for row in json.loads(lll('invite', 'list', '--json').stdout)}
         status, body, _ = redeem(cancel_path, 'Cancelled Guest')
         assert status == 410 and 'cancelled' in body, (status, body)
