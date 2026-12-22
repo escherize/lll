@@ -1,3 +1,5 @@
+import "go:github.com/escherize/lll/web"
+import "go:io/fs"
 import "go:strings"
 import "models"
 
@@ -91,4 +93,20 @@ fn a_viewer_writes_and_sees_everything_only_as_its_access_says() {
   let link = Viewer.Scoped(ScopedViewer { teams: ["AAA"], member: None })
   assert !viewer_writes(link) && viewer_is_scoped(link)
   assert !viewer_is_scoped(Viewer.Scoped(ScopedViewer { teams: ["AAA"], member: Some(all) }))
+}
+
+#[test]
+fn gate_style_tokens_match_the_embedded_board_theme() {
+  let assert Ok(data) = fs.ReadFile(web.Assets(), "static/theme.css")
+  let theme = data as string
+  let root = strings.SplitN(strings.SplitN(theme, ":root {", 2)[1], "}", 2)[0]
+  let gate_root = strings.SplitN(strings.SplitN(GATE_STYLE, ":root {", 2)[1], "}", 2)[0]
+  let tokens = gate_root.split("\n").map(strings.TrimSpace).filter(|s| s.starts_with("--"))
+  assert tokens.length() == 11
+  for token in tokens { assert root.contains(token) }
+  let flash = strings.SplitN(strings.SplitN(theme, ".flash {", 2)[1], "}", 2)[0]
+  for declaration in ["border: 1px solid rgba(229, 83, 75, 0.4);", "background: rgba(229, 83, 75, 0.12);", "color: #f0827b;"] {
+    assert flash.contains(declaration)
+    assert GATE_STYLE.contains(declaration)
+  }
 }
