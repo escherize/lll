@@ -399,11 +399,24 @@ pub struct CommentVM {
   // The comment's markdown source for ?raw — same bargain as IssueVM's
   // description_md.
   pub body_md: string,
+  // True for ordinary bot comments that may collapse in a run of >= 5 (LLL-1068).
+  pub bot_foldable: bool,
+}
+
+/// One display group in the issue comment thread (LLL-1068). Runs of >= 5
+/// consecutive bot comments put older N-1 items in `folded` and the newest in
+/// `shown`; everything else keeps `folded` empty.
+pub struct CommentRunVM {
+  pub fold_id: string,
+  pub total: int,
+  pub folded: Slice<CommentVM>,
+  pub shown: Slice<CommentVM>,
 }
 
 /// View model for the comments fragment alone (broadcast re-renders).
 pub struct CommentsVM {
   pub comments: Slice<CommentVM>,
+  pub comment_runs: Slice<CommentRunVM>,
 }
 
 /// One related finding in the issue page's RELATED FINDINGS block
@@ -485,6 +498,7 @@ pub struct IssueVM {
   pub project_opts: Slice<PickVM>,
   pub label_opts: Slice<LabelPickVM>,
   pub comments: Slice<CommentVM>,
+  pub comment_runs: Slice<CommentRunVM>,
   // The RELATED FINDINGS block. Filled by issue_page ONLY (like favorited
   // and emojis): the section renders once per page load, outside the
   // #issue-detail morph boundary, so a broadcast never re-renders it and

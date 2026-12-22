@@ -682,7 +682,7 @@ fn issue_for_reader(hub: Hub, reader: Reader, key: string, client_id: int) -> Re
   if found.is_some() {
     // The board shows no comments, so only the issue's own page gets them.
     let comments = thread.receive().unwrap_or(Err(pb.failed("reading the comments stopped")))?
-    let html = render("comments", CommentsVM { comments: comments.map(|c| comment_vm(shown.comment(c))) })?
+    let html = render("comments", comments_vm(comments.map(|c| comment_vm(shown.comment(c)))))?
     let _ = hub.broadcast.send(
       Broadcast { scope: f"issue:{key}", reader: reader.key, payload: patch_event(html), client_id, .. },
     )

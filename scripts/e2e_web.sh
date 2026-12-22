@@ -1860,6 +1860,25 @@ $_out"
   done
   "$LIN" issue delete "$ADDCHILD_KEY" --yes >/dev/null
 
+  # LLL-1068: fold runs of >= 5 consecutive bot comments on issue page (newest open,
+  # Show all N), never hiding asks or human replies, while keeping ?raw and search full.
+  FOLD_PROBE=$("$LIN" issue create -t "Bot fold thread probe" --json)
+  FOLD_KEY=$(printf '%s' "$FOLD_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
+  FOLD_BOT_TOKEN=$("$LIN" bot create bot-fold-probe --json | jq -r '.token')
+  FOLD_NEEDLE="foldtoken1068alpha"
+  LLL_TOKEN="$FOLD_BOT_TOKEN" "$LIN" issue comment "$FOLD_KEY" -b "Bot progress 1 $FOLD_NEEDLE" >/dev/null
+  for n in 2 3 4 5 6; do
+    LLL_TOKEN="$FOLD_BOT_TOKEN" "$LIN" issue comment "$FOLD_KEY" -b "Bot progress $n" >/dev/null
+  done
+  "$LIN" issue comment "$FOLD_KEY" -b "Human reply stays visible" >/dev/null
+  LLL_TOKEN="$FOLD_BOT_TOKEN" "$LIN" issue ask "$FOLD_KEY" --agent fold-bot -b "Should we ship this?" >/dev/null
+  fold_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__TEAM__|$LLL_TEAM|" -e "s|__KEY__|$FOLD_KEY|" -e "s|__NEEDLE__|$FOLD_NEEDLE|" \
+    "$REPO_ROOT"/scripts/browser_bot_fold.js)
+  fold_browser=$(pw_step "browser: bot comment fold (browser_bot_fold.js)" run-code "$fold_js")
+  assert_contains "$fold_browser" 'bot fold browser passed' "browser: bot comment fold, Show all, ?raw and search"
+  "$LIN" issue delete "$FOLD_KEY" --force --reason "e2e cleanup" --yes >/dev/null
+  "$LIN" bot remove --confirm-admin bot-fold-probe --force --yes >/dev/null
+
   playwright-cli -s="$BROWSER_SESSION" close >/dev/null 2>&1 || true
   echo "e2e_web: browser-level realtime check passed"
   echo "e2e_web: browser-level /search live-typing check passed"

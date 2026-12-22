@@ -11,6 +11,7 @@
 <!-- Vendored rather than CDN (TASK-74); see board.html for why. -->
 <script type="module" src="/static/datastar.js"></script>
 <script src="/static/mermaid-init.js" defer></script>
+<script src="/static/board-cards.js" defer></script>
 </head>
 <body data-init="@get('/events?page=issue&key={{.Page.Key}}', {retry: 'always', retryMaxCount: 1000})" data-on:pageshow__window="evt.persisted && window.location.reload()">
 {{template "icons"}}
@@ -181,14 +182,23 @@
 <button type="button" class="emo-none" data-on:click="$emo_open = false; @post('/emoji?key={{.Key}}&emoji=')"><svg width="14" height="14"><use href="#ic-close"/></svg> Remove emoji</button>
 </div>{{end}}
 
-{{define "comments"}}<section id="comments" class="thread">
-<h2>Comments <span class="count">{{len .Comments}}</span></h2>
-{{range .Comments}}<div class="comment" id="comment-{{.Id}}">
+{{define "comment-item"}}<div class="comment" id="comment-{{.Id}}">
 {{template "avatar" .Avatar}}
 <div><p class="meta"><b>{{.Author}}</b>{{if .Via}} · via {{.Via}}{{end}} · <a class="comment-link" href="#comment-{{.Id}}">{{template "age" .AgeTime}}</a></p>
 <div class="md">{{.Body}}</div></div>
-</div>
-{{end}}</section>{{end}}
+</div>{{end}}
+
+{{define "comments"}}<section id="comments" class="thread">
+<h2>Comments <span class="count">{{len .Comments}}</span></h2>
+{{if .CommentRuns}}{{range .CommentRuns}}{{if .Folded}}<div class="bot-fold" id="fold-{{.FoldId}}" data-fold-id="{{.FoldId}}" data-fold-total="{{.Total}}">
+<div class="bot-fold-items" hidden>{{range .Folded}}{{template "comment-item" .}}
+{{end}}</div>
+<button type="button" class="btn bot-fold-toggle" aria-expanded="false" data-fold-toggle="{{.FoldId}}">Show all {{.Total}}</button>
+{{range .Shown}}{{template "comment-item" .}}
+{{end}}</div>
+{{else}}{{range .Shown}}{{template "comment-item" .}}
+{{end}}{{end}}{{end}}{{else}}{{range .Comments}}{{template "comment-item" .}}
+{{end}}{{end}}</section>{{end}}
 {{/* Related findings (TASK-103): docs of kind=finding whose area names one
      of the issue's labels, plus every finding explicitly linked to the
      issue. Filled by the page handler only and rendered OUTSIDE the

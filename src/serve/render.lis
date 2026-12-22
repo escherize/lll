@@ -586,6 +586,7 @@ fn comment_vm(c: models.Comment) -> CommentVM {
   if system || c.expand.author.name == "" { avatar = avatar_vm(models.Member { name: author, .. }) }
   let byline = if system { author } else { display.via_agent(author, c.agent) }
   let via = if system { "" } else { c.expand.author.owner_name() }
+  let bot_foldable = !system && !c.server_record && c.expand.author.is_bot()
   CommentVM {
     id: c.id,
     author: byline,
@@ -595,7 +596,45 @@ fn comment_vm(c: models.Comment) -> CommentVM {
     age_time: age_vm(c.created),
     body: markdown.md_html(c.body),
     body_md: c.body,
+    bot_foldable,
   }
+}
+
+/// Collapse runs of 5 or more consecutive foldable bot comments into older N-1
+/// hidden items plus the newest comment open (LLL-1068). Non-bot comments,
+/// system records, and shorter bot runs stay uncollapsed.
+fn fold_comment_runs(comments: Slice<CommentVM>) -> Slice<CommentRunVM> {
+  let mut runs: Slice<CommentRunVM> = []
+  let mut bot_buf: Slice<CommentVM> = []
+  let flush = |cur_runs: Slice<CommentRunVM>, buf: Slice<CommentVM>| -> Slice<CommentRunVM> {
+    if buf.is_empty() { return cur_runs }
+    if buf.length() >= 5 {
+      let n = buf.length()
+      let older = buf[0..(n - 1)]
+      let newest = buf[(n - 1)..n]
+      return cur_runs.append(CommentRunVM {
+        fold_id: older[0].id,
+        total: n,
+        folded: older,
+        shown: newest,
+      })
+    }
+    cur_runs.append(CommentRunVM { fold_id: "", total: buf.length(), folded: [], shown: buf })
+  }
+  for c in comments {
+    if c.bot_foldable {
+      bot_buf = bot_buf.append(c)
+    } else {
+      runs = flush(runs, bot_buf)
+      bot_buf = []
+      runs = runs.append(CommentRunVM { fold_id: "", total: 1, folded: [], shown: [c] })
+    }
+  }
+  flush(runs, bot_buf)
+}
+
+fn comments_vm(comments: Slice<CommentVM>) -> CommentsVM {
+  CommentsVM { comments, comment_runs: fold_comment_runs(comments) }
 }
 
 /// Issue view model from a full record (expand: team, assignee, labels,
@@ -656,6 +695,7 @@ fn issue_fields_vm_with(
   let work_stale = records.work_site_stale(issue.state(), held.is_some())
   let tree = records.index_issue_tree(records.fetch_issue_tree(ctx, query.TeamScope.Only(issue.team))?)
   let blockers = blockers_vm(issue)
+  let rendered_comments = comments.map(|c| comment_vm(roster.comment(c)))
   Ok(IssueVM {
     parent: tree.nodes.get(issue.parent).map_or(IssueLinkVM { .. }, |p| issue_link(p, issue.expand.team.key)),
     blockers: blockers.items,
@@ -707,7 +747,8 @@ fn issue_fields_vm_with(
       on: issue.labels.contains(l.id),
       terms: strings.ToLower(l.name),
     }),
-    comments: comments.map(|c| comment_vm(roster.comment(c))),
+    comments: rendered_comments,
+    comment_runs: fold_comment_runs(rendered_comments),
     // Left empty on purpose: the RELATED FINDINGS block is page-only (set by
     // issue_page), like the star and the emoji catalogue below — the section
     // sits outside the #issue-detail morph boundary, so broadcasts never

@@ -418,3 +418,62 @@
     if (event.matches) clearAllHighlights();
   });
 })();
+
+// LLL-1068: fold/expand runs of >= 5 consecutive bot comments on the issue page,
+// preserving expanded state across live SSE morphs and revealing #comment-<id> targets.
+(() => {
+  if (!document.getElementById('comments')) return;
+
+  const expandedFolds = new Set();
+
+  const applyFold = (fold, expanded) => {
+    const items = fold.querySelector('.bot-fold-items');
+    const btn = fold.querySelector('.bot-fold-toggle');
+    if (items) items.hidden = !expanded;
+    if (btn) {
+      btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      btn.textContent = expanded ? 'Hide older' : `Show all ${fold.dataset.foldTotal || ''}`.trim();
+    }
+  };
+
+  const expandHashTarget = () => {
+    if (!location.hash.startsWith('#comment-')) return;
+    const target = document.getElementById(location.hash.slice(1));
+    const fold = target?.closest?.('.bot-fold');
+    if (!fold) return;
+    const id = fold.dataset.foldId;
+    if (!id) return;
+    expandedFolds.add(id);
+    applyFold(fold, true);
+    target.scrollIntoView({ block: 'nearest' });
+  };
+
+  const syncFolds = () => {
+    for (const fold of document.querySelectorAll('#comments .bot-fold[data-fold-id]')) {
+      applyFold(fold, expandedFolds.has(fold.dataset.foldId));
+    }
+    expandHashTarget();
+  };
+
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const btn = target?.closest?.('.bot-fold-toggle');
+    if (!btn) return;
+    const fold = btn.closest('.bot-fold');
+    const id = fold?.dataset.foldId;
+    if (!fold || !id) return;
+    const next = !expandedFolds.has(id);
+    if (next) expandedFolds.add(id);
+    else expandedFolds.delete(id);
+    applyFold(fold, next);
+  });
+
+  window.addEventListener('hashchange', expandHashTarget);
+
+  document.addEventListener('datastar-fetch', ({ detail }) => {
+    if (detail?.el !== document.body || detail?.type !== 'datastar-patch-elements') return;
+    queueMicrotask(syncFolds);
+  });
+
+  syncFolds();
+})();

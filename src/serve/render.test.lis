@@ -411,3 +411,54 @@ fn video_attachment_detection_and_markup_require_matching_mime() {
   assert vms_no_probe[0].video
   assert !vms_no_probe[1].video
 }
+
+// LLL-1068: runs of >= 5 consecutive bot comments fold older N-1 behind
+// "Show all N" with the newest open; runs < 5, human comments, server
+// records, and ?raw stay uncollapsed.
+#[test]
+fn bot_comment_runs_fold_at_five_while_preserving_human_and_raw() {
+  let make_bot = |id: string, body: string| comment_vm(decoded_comment(
+    f"{{\"id\":\"{id}\",\"author\":\"b1\",\"body\":\"{body}\",\"expand\":{{\"author\":{{\"id\":\"b1\",\"name\":\"bot-ci\",\"kind\":\"bot\"}}}}}}",
+  ))
+  let make_person = |id: string, body: string| comment_vm(decoded_comment(
+    f"{{\"id\":\"{id}\",\"author\":\"m1\",\"body\":\"{body}\",\"expand\":{{\"author\":{{\"id\":\"m1\",\"name\":\"alice\",\"kind\":\"person\"}}}}}}",
+  ))
+  let make_sys = |id: string, body: string| comment_vm(decoded_comment(
+    f"{{\"id\":\"{id}\",\"author_kind\":\"system\",\"server_record\":true,\"body\":\"{body}\"}}",
+  ))
+
+  let four = [make_bot("b1", "step 1"), make_bot("b2", "step 2"), make_bot("b3", "step 3"), make_bot("b4", "step 4")]
+  let assert Ok(short_html) = render("comments", comments_vm(four))
+  assert !short_html.contains("bot-fold")
+  assert !short_html.contains("Show all")
+
+  let six = [
+    make_bot("c1", "bot 1"),
+    make_bot("c2", "bot 2"),
+    make_bot("c3", "bot 3"),
+    make_bot("c4", "bot 4"),
+    make_bot("c5", "bot 5"),
+    make_bot("c6", "bot 6"),
+    make_person("h1", "human reply"),
+    make_sys("s1", "claim expired"),
+  ]
+  let vm = comments_vm(six)
+  assert vm.comment_runs.length() == 3
+  assert vm.comment_runs[0].total == 6
+  assert vm.comment_runs[0].folded.length() == 5
+  assert vm.comment_runs[0].shown.length() == 1
+  assert vm.comment_runs[0].shown[0].id == "c6"
+  assert vm.comment_runs[1].folded.is_empty() && vm.comment_runs[1].shown[0].id == "h1"
+  assert vm.comment_runs[2].folded.is_empty() && vm.comment_runs[2].shown[0].id == "s1"
+
+  let assert Ok(html) = render("comments", vm)
+  assert html.contains("Show all 6")
+  assert html.contains("id=\"fold-c1\"")
+  assert html.contains("human reply")
+  assert html.contains("claim expired")
+
+  let raw = issue_raw(IssueVM { key: "T-9", comments: six, .. })
+  for body in ["bot 1", "bot 2", "bot 3", "bot 4", "bot 5", "bot 6", "human reply", "claim expired"] {
+    assert raw.contains(body)
+  }
+}
