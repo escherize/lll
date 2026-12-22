@@ -1,0 +1,72 @@
+name: main binaries
+
+on:
+  push:
+    branches: [main]
+
+# Every main commit gets a build. The deploy gate's concurrency group can
+# replace pending runs when several merges land close together.
+permissions:
+  contents: read
+
+jobs:
+  context:
+    name: Emit source for main binaries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+        with:
+          install: false
+      - run: mise trust
+      - run: mise install
+      - name: Prepare portable source context
+        run: |
+          mkdir "$RUNNER_TEMP/binary-context"
+          mise exec -- bash scripts/prepare-deploy-context.sh "$RUNNER_TEMP/binary-context"
+          tar -czf "$RUNNER_TEMP/binary-context.tar.gz" -C "$RUNNER_TEMP/binary-context" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-context
+          path: ${{ runner.temp }}/binary-context.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+
+  binaries:
+    name: Main binary (${{ matrix.os }}-${{ matrix.arch }})
+    needs: context
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: darwin, arch: arm64 }
+          - { os: linux, arch: amd64 }
+          - { os: linux, arch: arm64 }
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-context
+          path: ${{ runner.temp }}
+      - name: Unpack the exact main commit's emitted source
+        run: tar -xzf "$RUNNER_TEMP/binary-context.tar.gz" -C "$GITHUB_WORKSPACE"
+      - uses: jdx/mise-action@v2
+        with:
+          install: false
+      - run: mise trust
+      - run: mise install go
+      - uses: ./.github/actions/go-cache
+        with:
+          key: binary-${{ matrix.os }}-${{ matrix.arch }}
+      - name: Build binary and checksum
+        run: mise exec -- bash scripts/build-ci-binary.sh ${{ matrix.os }} ${{ matrix.arch }} "$RUNNER_TEMP/lll-binary"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lll-${{ matrix.os }}-${{ matrix.arch }}-${{ github.sha }}
+          path: ${{ runner.temp }}/lll-binary/
+          retention-days: 30
+          if-no-files-found: error
+          overwrite: true
