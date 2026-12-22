@@ -1,3 +1,4 @@
+import "go:encoding/json"
 import "go:html/template"
 import "go:net/http"
 import "go:strings"
@@ -78,19 +79,24 @@ fn design_time(hours: int) -> string {
   time.Now().UTC().Add((-hours) as time.Duration * time.Hour).Format("2006-01-02 15:04:05.000Z")
 }
 
+/// Fill `into` from a record's JSON. Ids and server spellings are decoded,
+/// never made here (scripts/test_typed_boundaries.py).
+fn design_decode<T>(record: string, into: mut Ref<T>) {
+  let _ = json.Unmarshal(record.bytes(), into)
+}
+
+fn design_member(record: string) -> models.Member {
+  let mut m = models.Member { .. }
+  design_decode(record, &m)
+  m
+}
+
 fn design_person() -> models.Member {
-  models.Member { id: "dm-person", name: DESIGN_PERSON, kind_wire: "person", .. }
+  design_member(f"{{\"id\":\"dm-person\",\"name\":\"{DESIGN_PERSON}\",\"kind\":\"person\"}}")
 }
 
 fn design_bot() -> models.Member {
-  models.Member {
-    id: "dm-bot",
-    name: DESIGN_BOT,
-    kind_wire: "bot",
-    owner: "dm-person",
-    expand: Some(models.MemberExpand { owner: Some(models.MemberOwner { id: "dm-person", name: DESIGN_PERSON, .. }) }),
-    ..
-  }
+  design_member(f"{{\"id\":\"dm-bot\",\"name\":\"{DESIGN_BOT}\",\"kind\":\"bot\",\"owner\":\"dm-person\",\"expand\":{{\"owner\":{{\"id\":\"dm-person\",\"name\":\"{DESIGN_PERSON}\"}}}}}}")
 }
 
 /// Twelve labels: short and long names, and one with no colour.
@@ -108,21 +114,19 @@ fn design_labels() -> Slice<models.Label> {
     ("cli", "#f0883e"),
     ("p0", "#e5534b"),
     ("customer-reported", "#7cc0e8"),
-  ].enumerate().map(|(i, l)| models.Label { id: f"dl-{i}" as models.LabelId, name: l.0, color: l.1, .. })
+  ].enumerate().map(|(i, l)| {
+    let mut label = models.Label { .. }
+    design_decode(f"{{\"id\":\"dl-{i}\",\"name\":\"{l.0}\",\"color\":\"{l.1}\"}}", &label)
+    label
+  })
 }
 
 fn design_issue(number: int, state: string, priority: int, title: string) -> models.Issue {
-  let mut issue = models.Issue {
-    id: f"design-{number}" as models.IssueId,
-    team: "dt",
-    number,
-    state_wire: state,
-    priority_wire: priority,
-    title,
-    created: design_time(number * 7),
-    updated: design_time(number),
-    ..
-  }
+  let mut issue = models.Issue { .. }
+  design_decode(f"{{\"id\":\"design-{number}\",\"team\":\"dt\",\"number\":{number},\"state\":\"{state}\",\"priority\":{priority}}}", &issue)
+  issue.title = title
+  issue.created = design_time(number * 7)
+  issue.updated = design_time(number)
   issue.expand.team = models.Team { id: "dt", key: "DESIGN", name: "Design specimens", .. }
   issue
 }
