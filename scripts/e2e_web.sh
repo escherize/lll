@@ -1707,6 +1707,12 @@ $_out"
   shortcuts_browser=$(pw_step "browser: keyboard shortcuts sheet" run-code "$shortcuts_js")
   assert_contains "$shortcuts_browser" 'keyboard shortcuts browser passed' "browser: ? sheet, / search and g-chords, never while typing"
 
+  # LLL-1029: native modal <dialog> focus trap, Escape, 390px scroll, and plain-HTTP bot copy.
+  modal_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__TEAM__|$LLL_TEAM|" -e "s|__BOARD_TOKEN__|$BOARD_TOKEN|" -e "s|__MEMBER_TOKEN__|$WEB_TOKEN|" \
+    "$REPO_ROOT"/scripts/browser_modal_dialogs.js)
+  modal_browser=$(pw_step "browser: modal dialogs (browser_modal_dialogs.js)" run-code "$modal_js")
+  assert_contains "$modal_browser" 'modal dialogs browser passed' "browser: new-issue and bot-prompt modal dialogs"
+
   # LLL-94: title and state changes refresh favorites on both realtime pages.
   FAV_PROBE=$("$LIN" issue create -t "Favorite live original" --json)
   FAV_KEY=$(printf '%s' "$FAV_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')

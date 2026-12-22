@@ -27,8 +27,8 @@ async page => {
   await page.keyboard.press('Escape');
   await page.evaluate(() => document.activeElement.blur());
 
-  // The new-issue form is a Datastar-shown div, not a <dialog>. With focus
-  // off its fields, a chord over it once navigated away and lost the draft.
+  // With focus off the new-issue dialog's fields, a chord over it must not
+  // navigate away and lose the draft.
   await page.keyboard.press('c');
   await page.locator('#ni-title').fill('draft a chord must not lose');
   await page.locator('#ni-form .ni-head').click();

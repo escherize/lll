@@ -231,10 +231,11 @@ if (palette && typeof palette.showModal === 'function') {
 
 // LLL-531/532: single-key shortcuts. They never fire while typing, with a
 // modifier held (⌘K and browser keys keep theirs), or over an open dialog,
-// so a letter meant for a field is never eaten. "Open dialog" includes the
-// Datastar-shown overlays (new issue, emoji and label pickers): they are
-// divs with role="dialog", and a chord over them would navigate away from
-// an unsaved draft. 'g' starts a chord whose
+// so a letter meant for a field is never eaten. "Open dialog" covers native
+// modal <dialog>s (palette, shortcuts, new issue, bot prompt) and the
+// Datastar-shown popover overlays (emoji and label pickers, divs with
+// role="dialog"): a chord over any of them would navigate away from an
+// unsaved draft. 'g' starts a chord whose
 // second key picks a rail row by its data-g, so the destination is always
 // the href the rail itself rendered.
 const shortcutSheet = document.getElementById('kbd-help');
@@ -322,10 +323,11 @@ if (botDialog && typeof botDialog.showModal === 'function') {
       event.preventDefault();
     }
   });
+  botDialog.addEventListener('lll-copied', () => {
+    botCopied = true;
+  });
   botDialog.addEventListener('click', (event) => {
-    if (event.target.closest?.('[data-bot-copy]')) {
-      botCopied = true;
-    } else if (event.target.closest?.('[data-bot-done]')) {
+    if (event.target.closest?.('[data-bot-done]')) {
       botDialog.close();
     }
   });
@@ -360,12 +362,13 @@ document.addEventListener('click', async event => {
     area.setAttribute('readonly', '');
     area.style.position = 'fixed';
     area.style.opacity = '0';
-    document.body.append(area);
+    (button.closest('dialog') ?? document.body).append(area);
     area.select();
     try { copied = document.execCommand('copy'); } catch (_) { copied = false; }
     area.remove();
     button.focus();
   }
+  if (copied) button.dispatchEvent(new CustomEvent('lll-copied', {bubbles: true}));
   button.textContent = copied ? 'Copied' : 'Copy failed';
   clearTimeout(state.restore);
   state.restore = setTimeout(() => { button.textContent = state.label; }, 1600);
