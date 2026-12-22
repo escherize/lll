@@ -1,0 +1,311 @@
+import "go:encoding/json"
+import "go:html/template"
+import "go:net/http"
+import "go:strings"
+import "go:time"
+
+import "markdown"
+import "models"
+import "pb"
+import "provenance"
+import "search"
+
+// GET /_design (LLL-1047): the board's real templates filled with stress
+// data, on one page, for checking a visual change. Only `lll up --scratch`
+// registers the route. The page loads no Datastar, so nothing on it writes.
+//
+// The records below are models, not view models, wherever a mapper exists,
+// so a change to card_vm or comment_vm shows here too.
+
+const DESIGN_TITLE = "Reconnecting the event stream after a laptop sleeps for an hour drops every unsaved comment draft on the issue page, and the page says nothing about it"
+const DESIGN_UNBROKEN = "feature/lll-1047-a-branch-name-that-never-wraps-because-it-has-no-spaces-anywhere-in-it"
+const DESIGN_PERSON = "Maximiliana Featherstonehaugh-Wolfeschlegelsteinhausen"
+const DESIGN_BOT = "bot-release-coordinator-for-the-platform-infrastructure-team"
+const DESIGN_AGENT = "nightly-regression-triage-worker-0001-us-east-second-shift-aaaaa"
+
+const DESIGN_MARKDOWN = "A paragraph with `inline code`, **bold**, a [link](https://example.com) and ~~old text~~.
+
+## Heading
+
+- [x] a finished task
+- [ ] an open task
+
+| Column | Another column with a long heading | Third |
+| --- | --- | --- |
+| short | a cell with enough words in it to need the table to scroll or wrap | 3 |
+
+```go
+func main() { fmt.Println(\"a line of code that is wide enough to scroll inside its own block, not the page\") } // comment
+```
+
+> A quoted line.
+
+feature/lll-1047-a-branch-name-that-never-wraps-because-it-has-no-spaces-anywhere-in-it-and-keeps-going
+"
+
+/// One rendered template. `frame` is the layout class around it.
+pub struct SpecimenVM {
+  pub name: string,
+  pub frame: string,
+  pub html: template.HTML,
+}
+
+pub struct DesignGroupVM {
+  pub id: string,
+  pub title: string,
+  pub specimens: Slice<SpecimenVM>,
+}
+
+pub struct DesignVM {
+  pub groups: Slice<DesignGroupVM>,
+}
+
+/// Render one template. A template that appears twice gets a `prefix` on the
+/// second one's ids, because an id may name only one element on a page.
+fn specimen(name: string, frame: string, prefix: string, tmpl: string, data: Unknown) -> Result<SpecimenVM, pb.CliError> {
+  let mut out = render(tmpl, data)?
+  if prefix != "" {
+    for attr in [" id=\"", " for=\"", " aria-labelledby=\""] {
+      out = strings.ReplaceAll(out, attr, f"{attr}{prefix}-")
+    }
+  }
+  // A dialog shows nothing until it is open, and no script here opens it.
+  out = strings.ReplaceAll(out, "<dialog ", "<dialog open ")
+  Ok(SpecimenVM { name, frame, html: out as template.HTML })
+}
+
+/// A PocketBase timestamp `hours` before now, so ages read naturally.
+fn design_time(hours: int) -> string {
+  time.Now().UTC().Add((-hours) as time.Duration * time.Hour).Format("2006-01-02 15:04:05.000Z")
+}
+
+/// Fill `into` from a record's JSON. Ids and server spellings are decoded,
+/// never made here (scripts/test_typed_boundaries.py).
+fn design_decode<T>(record: string, into: mut Ref<T>) {
+  let _ = json.Unmarshal(record.bytes(), into)
+}
+
+fn design_member(record: string) -> models.Member {
+  let mut m = models.Member { .. }
+  design_decode(record, &m)
+  m
+}
+
+fn design_person() -> models.Member {
+  design_member(f"{{\"id\":\"dm-person\",\"name\":\"{DESIGN_PERSON}\",\"kind\":\"person\"}}")
+}
+
+fn design_bot() -> models.Member {
+  design_member(f"{{\"id\":\"dm-bot\",\"name\":\"{DESIGN_BOT}\",\"kind\":\"bot\",\"owner\":\"dm-person\",\"expand\":{{\"owner\":{{\"id\":\"dm-person\",\"name\":\"{DESIGN_PERSON}\"}}}}}}")
+}
+
+/// Twelve labels: short and long names, and one with no colour.
+fn design_labels() -> Slice<models.Label> {
+  [
+    ("bug", "#e5534b"),
+    ("accessibility", "#4cb782"),
+    ("performance-regression", "#e0b13e"),
+    ("ui", "#8d7ce6"),
+    ("needs-decision", ""),
+    ("documentation", "#7cc0e8"),
+    ("security", "#d8b06a"),
+    ("good-first-issue", "#82c99a"),
+    ("a-label-name-that-is-much-longer-than-any-column", "#9d8fe0"),
+    ("cli", "#f0883e"),
+    ("p0", "#e5534b"),
+    ("customer-reported", "#7cc0e8"),
+  ].enumerate().map(|(i, l)| {
+    let mut label = models.Label { .. }
+    design_decode(f"{{\"id\":\"dl-{i}\",\"name\":\"{l.0}\",\"color\":\"{l.1}\"}}", &label)
+    label
+  })
+}
+
+fn design_issue(number: int, state: string, priority: int, title: string) -> models.Issue {
+  let mut issue = models.Issue { .. }
+  design_decode(f"{{\"id\":\"design-{number}\",\"team\":\"dt\",\"number\":{number},\"state\":\"{state}\",\"priority\":{priority}}}", &issue)
+  issue.title = title
+  issue.created = design_time(number * 7)
+  issue.updated = design_time(number)
+  issue.expand.team = models.Team { id: "dt", key: "DESIGN", name: "Design specimens", .. }
+  issue
+}
+
+/// The issue that carries everything at once.
+fn design_stress_issue() -> models.Issue {
+  let labels = design_labels()
+  let mut issue = design_issue(1, "in-progress", 1, DESIGN_TITLE)
+  issue.emoji = "🐛"
+  issue.description = DESIGN_MARKDOWN
+  issue.attachments = ["screenshot.png", "trace.zip", "a-recording-with-a-long-file-name.txt"]
+  issue.assignee = "dm-bot"
+  issue.creator = "dm-person"
+  issue.project = "dp"
+  issue.labels = labels.map(|l| l.id)
+  issue.work_branch = DESIGN_UNBROKEN
+  issue.work_host = "build-host-17.internal.example.com"
+  issue.work_path = "/srv/checkouts/platform/.claude/worktrees/lll-1047"
+  issue.blocked_by = ["design-3", "design-5", "design-hidden"]
+  issue.origin = models.IssueOrigin { host: "build-host-17.internal.example.com", cwd: issue.work_path, branch: DESIGN_UNBROKEN, .. }
+  issue.expand.assignee = design_bot()
+  issue.expand.creator = design_person()
+  issue.expand.project = models.Project { id: "dp", name: "A project whose name is longer than the panel that shows it", .. }
+  issue.expand.labels = labels
+  issue.expand.blocked_by = [design_issue(3, "in-review", 2, DESIGN_TITLE), design_issue(5, "done", 4, "A finished blocker")]
+  let mut ask = models.IssueAsk { id: "design-ask", question: f"Ship behind a flag, or wait? {DESIGN_TITLE}", asker: "dm-bot", agent: DESIGN_AGENT, for_member: "dm-person", status: "open", created: design_time(2), .. }
+  ask.expand.asker = design_bot()
+  ask.expand.for_member = design_person()
+  issue.expand.asks_via_issue = [ask]
+  issue
+}
+
+/// Every priority, and every state but cancelled, whose column stays empty.
+fn design_issues() -> Slice<models.Issue> {
+  let mut child = design_issue(2, "todo", 0, "Plain card")
+  child.parent = "design-1"
+  let mut finished = design_issue(5, "done", 4, "A done card with one label")
+  finished.parent = "design-1"
+  finished.expand.labels = [design_labels()[0]]
+  finished.expand.assignee = design_person()
+  [
+    design_stress_issue(),
+    child,
+    design_issue(3, "in-review", 2, DESIGN_UNBROKEN),
+    design_issue(4, "backlog", 3, "Short"),
+    finished,
+  ]
+}
+
+fn design_claims() -> Slice<models.Claim> {
+  let mut labelled = models.Claim { id: "dc-1", issue: "design-1", member: "dm-bot", agent: DESIGN_AGENT, created: design_time(1), .. }
+  labelled.expand.member = design_bot()
+  let mut plain = models.Claim { id: "dc-3", issue: "design-3", member: "dm-person", created: design_time(30), .. }
+  plain.expand.member = design_person()
+  [labelled, plain]
+}
+
+fn design_comments() -> Slice<models.Comment> {
+  let mut person = models.Comment { id: "design-c1", body: DESIGN_MARKDOWN, created: design_time(50), .. }
+  person.expand.author = design_person()
+  let mut bot = models.Comment { id: "design-c2", body: "Short reply.", agent: DESIGN_AGENT, created: design_time(3), .. }
+  bot.expand.author = design_bot()
+  [person, bot, models.Comment { id: "design-c3", author_kind: "system", body: "The claim expired after 24 hours.", created: design_time(1), .. }]
+}
+
+/// The issue page's view model, without the reads issue_vm makes.
+fn design_issue_vm() -> IssueVM {
+  let issue = design_stress_issue()
+  let card = board_card(issue, design_claims())
+  let blockers = blockers_vm(issue)
+  let picks = issue.expand.labels.map(|l| LabelPickVM { id: l.id.string(), name: l.name, color: l.color, on: true, terms: l.name })
+  IssueVM {
+    id: card.id, key: card.key, title: card.title, state: card.state, prio: card.prio, emoji: card.emoji,
+    assignee: card.assignee, avatar: card.avatar, labels: card.labels,
+    created: card.created, created_time: card.created_time, updated: card.updated, updated_time: card.updated_time,
+    parent: issue_link(design_issue(4, "backlog", 3, DESIGN_TITLE), "DESIGN"),
+    blockers: blockers.items, blockers_hidden_text: blockers.hidden_text, blockers_summary: blockers.summary,
+    children: [design_issue(2, "todo", 0, "Plain card"), design_issue(5, "done", 4, DESIGN_TITLE)].map(|i| issue_link(i, "DESIGN")),
+    children_progress: "1/2 done",
+    provenance: provenance.fields(issue),
+    claim_id: "dc-1", claim_holder: f"{card.claim_holder} via {card.claim_agent}", claim_age: card.claim_age, claim_age_time: card.claim_age_time,
+    asks: issue.open_asks().map(ask_vm),
+    attachments: issue.attachments.enumerate().map(|(i, name)| AttachmentVM { name, href: "#", dom_id: f"design-{i}", .. }),
+    project: issue.expand.project.name, project_href: "#", project_id: "dp",
+    project_opts: [PickVM { id: "dp", name: issue.expand.project.name, .. }],
+    assignee_id: "dm-bot",
+    member_opts: [design_bot(), design_person()].map(|m| PickVM { id: m.id.string(), name: m.name, bot: m.is_bot() }),
+    label_opts: picks.append(LabelPickVM { id: "dl-off", name: "not-applied", terms: "not-applied", .. }),
+    states: state_opts(), prios: prio_opts(),
+    work: f"{issue.work_branch} @ {issue.work_host}:{issue.work_path}",
+    description: markdown.md_html(issue.description),
+    comments: design_comments().map(comment_vm),
+    findings: [
+      finding_vm(models.Doc { slug: "stream-reconnect-drops-drafts", title: DESIGN_TITLE, area: "serve", confidence: "suspected", .. }, "DESIGN"),
+      finding_vm(models.Doc { slug: "an-old-claim", title: "Short", confidence: "refuted", confidence_note: "measured again on a slow network", .. }, "DESIGN"),
+    ],
+    ..
+  }
+}
+
+fn design_projects() -> ProjectsVM {
+  let projects = [("started", DESIGN_TITLE, DESIGN_TITLE), ("started", "Short", ""), ("completed", DESIGN_UNBROKEN, "Finished.")].map(|p| ProjectVM {
+    status: p.0, status_label: state_label(p.0), tone: project_tone(p.0), name: p.1, description: p.2, count: 1204, href: "#",
+  })
+  ProjectsVM { projects, groups: project_groups(projects), .. }
+}
+
+fn design_docs() -> DocsVM {
+  let mut long = models.Doc { slug: DESIGN_UNBROKEN, title: DESIGN_TITLE, kind: "decision", area: "serve", author: "dm-bot", last_editor: "dm-person", updated: design_time(4), .. }
+  long.expand.author = Some(design_bot())
+  long.expand.last_editor = Some(design_person())
+  let short = models.Doc { slug: "index", title: "Index", updated: design_time(900), .. }
+  DocsVM { docs: [long, short].map(|d| doc_row_vm(d, "DESIGN")), .. }
+}
+
+fn design_search() -> SearchVM {
+  let hits = [
+    SearchHitVM { card: card_vm(design_stress_issue()), snippets: [search.Snippet { label: "comment #2", lines: [DESIGN_TITLE] }], .. },
+    SearchHitVM { doc: DocHitVM { slug: "stream-notes", kind: "finding", title: DESIGN_TITLE, url: "#" }, .. },
+  ]
+  SearchVM { team_key: "DESIGN", q: "stream", results: hits.map(|h| highlight_hit(h, ["stream"], "stream")) }
+}
+
+/// Every specimen, in page order.
+fn design_vm() -> Result<DesignVM, pb.CliError> {
+  let issues = design_issues()
+  let cols = issue_cols(ViewQuery { sort: "-updated", .. }, "/_design")
+  let columns = board_columns(issues, BoardFilter { .. }, design_claims(), "manual")
+  let none = board_columns([], BoardFilter { .. }, [], "manual")
+  let compose = ComposeVM {
+    prios: prio_opts(),
+    labels: design_labels().map(|l| LabelPickVM { id: l.id.string(), name: l.name, color: l.color, .. }),
+    ..
+  }
+  let bare = card_vm(design_issue(6, "todo", 0, "Short"))
+  let bare_issue = IssueVM { id: bare.id, key: bare.key, title: bare.title, state: bare.state, prio: bare.prio, created_time: bare.created_time, updated_time: bare.updated_time, states: state_opts(), prios: prio_opts(), claim_read_only: true, .. }
+  let no_favorites: Slice<FavVM> = []
+  let no_views: Slice<ViewVM> = []
+  Ok(DesignVM {
+    groups: [
+      DesignGroupVM { id: "messages", title: "Messages and errors", specimens: [
+        specimen("Flash, notices and the error page", "ds-messages", "", "design-messages", DESIGN_TITLE)?,
+      ] },
+      DesignGroupVM { id: "cards", title: "Board", specimens: [
+        specimen("Columns and cards", "", "", "board", BoardVM { columns, .. })?,
+        specimen("Empty board, read-only", "", "empty", "board", BoardVM { columns: none, read_only: true, .. })?,
+        specimen("New issue dialog", "ds-dialog", "", "new-issue-dialog", BoardVM { states: state_opts(), compose, .. })?,
+      ] },
+      DesignGroupVM { id: "issue", title: "Issue page", specimens: [
+        specimen("Every part", "", "", "design-issue", design_issue_vm())?,
+        specimen("Nothing set, read-only", "", "bare", "design-issue", bare_issue)?,
+        specimen("Deleted", "", "deleted", "issue-detail", IssueVM { key: "DESIGN-7", deleted: true, .. })?,
+        specimen("Properties that failed to load", "ds-props", "failed", "issue-properties-unavailable", bare_issue)?,
+      ] },
+      DesignGroupVM { id: "rows", title: "Rows", specimens: [
+        specimen("Issues table", "", "row", "issues-table", IssuesVM { cols, rows: issues.map(card_vm), .. })?,
+        specimen("Issues table, no match", "", "norow", "issues-table", IssuesVM { cols, .. })?,
+        specimen("Projects", "", "", "projects-list", design_projects())?,
+        specimen("No projects", "", "none", "projects-list", ProjectsVM { .. })?,
+        specimen("Docs", "", "", "docs-list", design_docs())?,
+        specimen("No docs", "", "none", "docs-list", DocsVM { .. })?,
+        specimen("Search results", "", "", "search-results", design_search())?,
+        specimen("Search, no match", "", "none", "search-results", SearchVM { q: DESIGN_UNBROKEN, .. })?,
+      ] },
+      DesignGroupVM { id: "rail", title: "Rail groups", specimens: [
+        specimen("Teams", "rail ds-rail", "stress", "rail-teams", [RailTeamVM { key: "DESIGNKEY", name: DESIGN_TITLE, emoji: "🧭", href: "#", active: true }])?,
+        specimen("Favorites", "rail ds-rail", "stress", "rail-favorites", [FavVM { key: "DESIGN-1", title: DESIGN_TITLE, state: "in-progress" }])?,
+        specimen("Saved views", "rail ds-rail", "stress", "rail-views", [ViewVM { id: "design", name: DESIGN_TITLE, href: "#" }])?,
+        specimen("Empty favorites", "rail ds-rail", "none", "rail-favorites", no_favorites)?,
+        specimen("Empty saved views", "rail ds-rail", "none", "rail-views", no_views)?,
+      ] },
+    ],
+  })
+}
+
+fn design_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team: models.Team, me: string, viewer: Viewer) {
+  let rail = rail_for(ctx, viewer, "", me, team)
+  match design_vm() {
+    Ok(page) => render_page(w, r, "design-page", PageVM { rail, page }),
+    Err(e) => page_error(w, r, e.message, 500, || rail),
+  }
+}
