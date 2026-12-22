@@ -193,9 +193,9 @@
 {{define "comments"}}<section id="comments" class="thread">
 <h2>Comments <span class="count">{{len .Comments}}</span></h2>
 {{if .CommentRuns}}{{range .CommentRuns}}{{if .Folded}}<div class="bot-fold" id="fold-{{.FoldId}}" data-fold-id="{{.FoldId}}" data-fold-total="{{.Total}}">
-<div class="bot-fold-items" hidden>{{range .Folded}}{{template "comment-item" .}}
+<button type="button" class="btn bot-fold-toggle" aria-expanded="false" aria-controls="fold-items-{{.FoldId}}" data-fold-toggle="{{.FoldId}}">Show all {{.Total}}</button>
+<div class="bot-fold-items" id="fold-items-{{.FoldId}}" hidden>{{range .Folded}}{{template "comment-item" .}}
 {{end}}</div>
-<button type="button" class="btn bot-fold-toggle" aria-expanded="false" data-fold-toggle="{{.FoldId}}">Show all {{.Total}}</button>
 {{range .Shown}}{{template "comment-item" .}}
 {{end}}</div>
 {{else}}{{range .Shown}}{{template "comment-item" .}}

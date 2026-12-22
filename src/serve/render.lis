@@ -602,10 +602,12 @@ fn comment_vm(c: models.Comment) -> CommentVM {
 
 /// Collapse runs of 5 or more consecutive foldable bot comments into older N-1
 /// hidden items plus the newest comment open (LLL-1068). Non-bot comments,
-/// system records, and shorter bot runs stay uncollapsed.
+/// system/server records, a bot's direct reply to a person's question, and
+/// shorter bot runs stay uncollapsed.
 fn fold_comment_runs(comments: Slice<CommentVM>) -> Slice<CommentRunVM> {
   let mut runs: Slice<CommentRunVM> = []
   let mut bot_buf: Slice<CommentVM> = []
+  let mut prev_human_question = false
   let flush = |cur_runs: Slice<CommentRunVM>, buf: Slice<CommentVM>| -> Slice<CommentRunVM> {
     if buf.is_empty() { return cur_runs }
     if buf.length() >= 5 {
@@ -622,12 +624,13 @@ fn fold_comment_runs(comments: Slice<CommentVM>) -> Slice<CommentRunVM> {
     cur_runs.append(CommentRunVM { fold_id: "", total: buf.length(), folded: [], shown: buf })
   }
   for c in comments {
-    if c.bot_foldable {
+    if c.bot_foldable && !prev_human_question {
       bot_buf = bot_buf.append(c)
     } else {
       runs = flush(runs, bot_buf)
       bot_buf = []
       runs = runs.append(CommentRunVM { fold_id: "", total: 1, folded: [], shown: [c] })
+      prev_human_question = !c.bot_foldable && !c.avatar.bot && c.author != "system" && strings.Contains(c.body_md, "?")
     }
   }
   flush(runs, bot_buf)
