@@ -272,3 +272,13 @@ without consuming the code. Identity comes from authentication, never an ID
 in the request body. Invite validity and creator access are rechecked in the
 same transaction as for a new person. Redeeming a cancelled invite returns
 HTTP 410.
+
+## Disabling a bot as a workspace Admin
+
+`POST /api/lll/permissions/{member}/disable-bot` with `{"preview":true}` returns
+`id`, `name`, `claims` (held issue keys) and an opaque `revision`. Preview makes
+no change. Send `{"preview":false,"revision":"..."}` to confirm the same review.
+A changed review returns 409. A successful disable retires current credentials
+and removes team access, retaining the account, attribution and claims. The
+server advertises `permissions.bot_disable`. Only a workspace Admin or
+superuser can use this route.

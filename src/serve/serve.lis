@@ -251,6 +251,7 @@ fn board_mux(
   api_proxy(mux, ctx.url()?, admin_ui, capabilities)?
   mux.HandleFunc("GET /permissions", gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| permissions_page(w, r, v)))
   mux.HandleFunc("POST /permissions/invites/cancel", gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| permissions_cancel_invite(w, r, v)))
+  mux.HandleFunc("POST /permissions/bots/disable", gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| permissions_disable_bot(w, r, v)))
   mux.HandleFunc("POST /permissions/change", gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| permissions_change(w, r, v)))
   // Invite links (LLL-544) sit outside the gate: the visitor has no board
   // credential until the redemption hands it one (serve/join.lis).
