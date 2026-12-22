@@ -130,8 +130,9 @@ jobs:
 
   # One check named "gate" that is green only when every part is, with one
   # exception (LLL-932): a macOS job GitHub cancelled because no hosted runner
-  # was assigned. Those cancels come at 15:00 with runner_id 0 and no steps
-  # (5 of 63 attempts, 2026-12-06 to 12-08) and say nothing about the code.
+  # was assigned. needs.macos.result is then `abandoned`, which GitHub does not
+  # document, while the REST API calls the job `cancelled` (LLL-1070). Those
+  # cancels have runner_id 0 and no steps and say nothing about the code.
   # The gate passes with a warning; a macOS job that started and failed, or
   # was cancelled after it got a runner, still fails it. A release still
   # needs a green macOS job: scripts/release_check.py requires every job of
@@ -152,7 +153,7 @@ jobs:
         run: |
           [ "${{ needs.checks.result }}" = success ] && [ "${{ needs.context.result }}" = success ] || exit 1
           [ "$MACOS" = success ] && exit 0
-          if [ "$MACOS" = cancelled ]; then
+          if [ "$MACOS" = abandoned ] || [ "$MACOS" = cancelled ]; then
             job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
               --jq '.jobs[] | select(.name == "macOS build and unit tests") | "\(.runner_id // 0) \(.steps | length)"')
             if [ "$job" = "0 0" ]; then
