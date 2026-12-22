@@ -55,9 +55,16 @@ class CIParts(unittest.TestCase):
         self.assertIn('. scripts/task_env.sh; bash scripts/e2e.sh"', mise)
 
     def test_binary_artifacts_are_main_only_and_cover_release_platforms(self):
-        workflow = (ROOT / ".github" / "workflows" / "gate.yml").read_text()
-        binary_job = workflow.split("\n  binaries:\n", 1)[1].split("\n  #", 1)[0]
-        self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", binary_job)
+        workflow = (ROOT / ".github" / "workflows" / "main-binaries.yml").read_text()
+        binary_job = workflow.split("\n  binaries:\n", 1)[1]
+        self.assertEqual(workflow.split("\non:\n", 1)[1].split("\n\n", 1)[0], "  push:\n    branches: [main]")
+        # A shared concurrency group would cancel pending main builds.
+        self.assertNotRegex(workflow, r"(?m)^\s*concurrency:")
+        self.assertIn("scripts/prepare-deploy-context.sh", workflow)
+        gate = (ROOT / ".github" / "workflows" / "gate.yml").read_text()
+        self.assertIn("group: gate-${{ github.ref }}", gate)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", gate)
+        self.assertNotIn("scripts/build-ci-binary.sh", gate)
         self.assertIn("needs: context", binary_job)
         self.assertEqual(
             set(re.findall(r"os: (\w+), arch: (\w+)", binary_job)),

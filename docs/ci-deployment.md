@@ -59,17 +59,23 @@ Fly rebuilds the verified context on its remote builder.
 
 ## Try a binary from main
 
-Each push to main builds binaries from its emitted deployment context for
+Each push to main builds binaries from its emitted source context for
 macOS arm64, Linux amd64 and Linux arm64. CI retains these binaries and their
-SHA256 checksums for 30 days. The binary jobs run only on main pushes.
+SHA256 checksums for 30 days. The `main binaries` workflow runs independently
+for each main push, even if a newer push replaces a pending deployment gate.
 
 From a checkout with `gh` authenticated, set `commit` to the full commit SHA
 and `platform` to `darwin-arm64`, `linux-amd64` or `linux-arm64`. Fetch the
 artifact after its binary job succeeds:
 
 ```sh
-gh run download "$(gh run list --workflow gate.yml --branch main --event push --commit "$commit" --json databaseId --jq '.[0].databaseId')" --name "lll-$platform-$commit" --dir "lll-$commit"
+gh run download "$(gh run list --workflow main-binaries.yml --branch main --event push --commit "$commit" --json databaseId --jq '.[0].databaseId')" --name "lll-$platform-$commit" --dir "lll-$commit"
 ```
+
+If the run is still pending, wait for the platform's binary job. Check the
+run status if the artifact is missing. A failed or cancelled job can be rerun
+from Actions. Artifacts expire after 30 days. The artifact name identifies
+the commit, while `lll --version` prints the release version.
 
 Verify the checksum and make the downloaded binary executable before running it:
 
