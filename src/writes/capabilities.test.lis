@@ -156,3 +156,39 @@ fn unsupported_parent_clear_is_refused_before_any_patch() {
   seen.close()
   assert seen.receive() == None
 }
+
+#[test]
+fn older_server_refuses_invite_management_before_accessing_invites() {
+  let seen = Channel.buffered<string>(8)
+  let mut server = httptest.NewServer(Some(advertising(
+    "{\"service\":\"lll\",\"version\":\"1.8.0\",\"capabilities\":[\"permissions.workspace\"]}", seen,
+  )))
+  defer server.Close()
+  let ctx = capability_client(server.URL)
+  let assert Err(list_error) = outstanding_invites(ctx)
+  let assert Err(cancel_error) = cancel_invite(ctx, "invite-id")
+  assert list_error.message == "this server (1.8.0) does not support invite management; upgrade the server before retrying"
+  assert cancel_error.message == list_error.message
+  assert seen.receive() == Some("GET /.well-known/lll")
+  assert seen.receive() == Some("GET /.well-known/lll")
+  seen.close()
+  assert seen.receive() == None
+}
+
+#[test]
+fn unsupported_bot_disable_is_refused_before_preview_or_apply() {
+  let seen = Channel.buffered<string>(8)
+  let mut server = httptest.NewServer(Some(advertising(
+    "{\"service\":\"lll\",\"version\":\"1.8.0\",\"capabilities\":[\"permissions.workspace\"]}", seen,
+  )))
+  defer server.Close()
+  let ctx = capability_client(server.URL)
+  let assert Err(preview_error) = permission_disable_bot(ctx, "bot-id", true, "")
+  let assert Err(apply_error) = permission_disable_bot(ctx, "bot-id", false, "revision")
+  assert preview_error.message == "this server (1.8.0) does not support bot disabling from Permissions; upgrade the server before retrying"
+  assert apply_error.message == preview_error.message
+  assert seen.receive() == Some("GET /.well-known/lll")
+  assert seen.receive() == Some("GET /.well-known/lll")
+  seen.close()
+  assert seen.receive() == None
+}
