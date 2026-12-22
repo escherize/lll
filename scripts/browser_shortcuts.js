@@ -1,4 +1,4 @@
-// LLL-531/532: '?' sheet, '/' to board search, and g-chords to rail rows.
+// LLL-531/532, LLL-1026: '?' sheet, '/' to search or jump palette, and g-chords to rail rows.
 // Every negative here is a keypress that must NOT act: a shortcut that eats
 // a letter meant for a field is worse than no shortcut at all.
 //

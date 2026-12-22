@@ -278,6 +278,7 @@ if (palette && typeof palette.showModal === 'function') {
   });
   // Closing the dialog can leave focus on the hidden #cmdk-q input, which
   // would swallow subsequent single-key shortcuts like '/' and g-chords.
+  // Guard with palette.open so a queued close event never blurs a reopened palette.
   palette.addEventListener('close', () => {
     if (palette.open) return;
     field.setAttribute('aria-expanded', 'false');
@@ -397,7 +398,8 @@ document.addEventListener('focusin', (event) => {
 });
 document.addEventListener('pointerdown', (event) => {
   const panel = document.getElementById('issue-properties');
-  if (!panel || !(event.target instanceof Node) || !panel.contains(event.target)) {
+  const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+  if (!panel || !target || !panel.contains(target) || !target.closest('select, input, button, textarea, a, label')) {
     lastPropertyFocus = null;
   }
 }, true);
