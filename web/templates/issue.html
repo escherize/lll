@@ -27,6 +27,7 @@
            flips locally so the click feels immediate. -->
       <button type="button" id="fav-star" class="fav-star" aria-label="Favorite for the workspace" data-signals:fav="{{if .Page.Favorited}}true{{else}}false{{end}}" data-class:on="$fav" data-attr:aria-pressed="$fav ? 'true' : 'false'" data-attr:title="$fav ? 'Starred for the whole workspace; click to unstar' : 'Star for the whole workspace'" data-on:click="$fav = !$fav; @post('/favorite?key={{.Page.Key}}&on=' + $fav)"><svg width="14" height="14"><use href="#ic-star"/></svg></button>
     </header>
+    {{template "stream-status"}}
     <div id="flash" class="flash" hidden role="alert" aria-atomic="true"></div>
     <!-- Title-edit state lives here, OUTSIDE #issue-detail (the SSE morph
          target): $edit_title / $title_draft survive every wholesale morph,

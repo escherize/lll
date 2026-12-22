@@ -303,8 +303,9 @@ input:focus, textarea:focus, select:focus {
 }
 
 /* The archived-team banner (TASK-210): the flash strip's shape in a muted
-   gray — informational, not an error, and quieter than the cards below. */
-.archived-banner {
+   gray — informational, not an error, and quieter than the cards below. The
+   live-update strip (LLL-1005) is the same kind of notice. */
+.archived-banner, .stream-status {
   margin: 10px 16px 0;
   padding: 6px 10px;
   border-radius: var(--radius);
@@ -313,6 +314,8 @@ input:focus, textarea:focus, select:focus {
   color: var(--text-2);
   font-size: 12.5px;
 }
+.stream-status { display: flex; align-items: center; gap: 10px; }
+.stream-status[hidden], .stream-status [hidden] { display: none; }
 
 .avatar {
   width: 18px; height: 18px;
