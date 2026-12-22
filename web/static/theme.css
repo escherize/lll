@@ -2163,10 +2163,13 @@ input:focus, textarea:focus, select:focus {
 }
 
 /* ── Toasts (LLL-1043) ───────────────────────────────────
-   One confirmation at a time, bottom right, above the page. The host lets
-   clicks through; only the toast takes them. The animation is the timer
-   (see toasts.html), so reduced motion keeps the time and drops the move. */
-.toasts { position: fixed; right: 16px; bottom: 16px; z-index: 50; max-width: min(360px, calc(100vw - 32px)); pointer-events: none; }
+   One confirmation at a time, bottom left of the main area, above the page.
+   Submit buttons sit on the right, and one under a toast could not be used
+   again. Only the toast's link and close button take the pointer; a click
+   on the rest reaches the page. The animation is the timer (see
+   toasts.html), so reduced motion keeps the time and drops the move. */
+.toasts { position: fixed; left: 236px; bottom: 16px; z-index: 50; max-width: 360px; pointer-events: none; }
+@media (max-width: 720px) { .toasts { left: 12px; max-width: calc(100vw - 120px); } }
 .toast {
   display: flex; align-items: center; gap: 8px;
   padding: 6px 6px 6px 12px;
@@ -2176,10 +2179,10 @@ input:focus, textarea:focus, select:focus {
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
   font-size: 12.5px;
-  pointer-events: auto;
   animation: toast-hold 6s linear forwards;
 }
 .toast:hover, .toast:focus-within { animation-play-state: paused; }
+.toast a, .toast button { pointer-events: auto; }
 .toast-text { min-width: 0; overflow-wrap: anywhere; }
 .toast a { color: var(--accent); font-variant-numeric: tabular-nums; }
 .toast button { flex: none; display: flex; padding: 5px; background: none; border: 0; border-radius: 4px; color: var(--text-3); cursor: pointer; }

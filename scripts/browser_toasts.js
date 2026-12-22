@@ -60,12 +60,33 @@ async page => {
   await toast.getByText('priority cleared').waitFor();
   check(await toast.count() === 1, 'a new toast must replace the last');
   check(await toast.evaluate(el => getComputedStyle(el).animationName) === 'toast-hold', 'reduced motion still animates');
-  await toast.hover();
+  await toast.getByRole('button', {name: 'Dismiss'}).hover();
   check(await toast.evaluate(el => getComputedStyle(el).animationPlayState) === 'paused', 'hover does not hold the toast');
   await page.mouse.move(0, 0);
   await toast.evaluate(el => el.getAnimations()[0].finish());
   await toast.waitFor({state: 'detached'});
   await kept('a toast that ended');
   await page.emulateMedia({reducedMotion: null});
+
+  // The toast never blocks the button that caused it: a second comment goes
+  // out while the first one's toast is up, and clicks pass through the text.
+  const commentButton = page.locator('#comment-form').getByRole('button', {name: 'Comment'});
+  for (const viewport of [{width: 1280, height: 420}, {width: 390, height: 700}, {width: 320, height: 640}]) {
+    await page.setViewportSize(viewport);
+    for (const body of ['first', 'second']) {
+      await draft.fill(`${body} at ${viewport.width}`);
+      await commentButton.click({timeout: 3000});
+      await page.locator('#comments').getByText(`${body} at ${viewport.width}`).waitFor();
+      await toast.getByText('comment added').waitFor();
+    }
+    const over = await toast.evaluate(el => {
+      const [t, b] = [el, document.querySelector('#comment-form button')].map(e => e.getBoundingClientRect());
+      const text = el.querySelector('.toast-text').getBoundingClientRect();
+      const under = document.elementFromPoint(text.x + text.width / 2, text.y + text.height / 2);
+      return {right: t.right, button: b.left, blocks: el.contains(under)};
+    });
+    check(over.right <= over.button && !over.blocks, `covers the page at ${viewport.width}px: ${JSON.stringify(over)}`);
+  }
+  await page.setViewportSize({width: 1280, height: 800});
   return 'toasts confirm writes and keep focus and drafts';
 }
