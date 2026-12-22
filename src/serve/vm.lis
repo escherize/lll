@@ -528,7 +528,7 @@ pub struct IssueColVM {
 /// View model for the /issues table.
 ///
 /// Everything the page can be is in the URL, so this is a pure projection of
-/// four query params. `shown` and `total` are kept apart on purpose: PB is
+/// query params. `shown` and `total` are kept apart on purpose: PB is
 /// asked for 200 rows and reports how many matched, so the page can say
 /// "showing 200 of 340" instead of silently ending at 200.
 pub struct IssuesVM {
@@ -546,6 +546,8 @@ pub struct IssuesVM {
   pub limit: int,
   // Filter chooser contents and the values currently selected.
   pub states: Slice<StateOpt>,
+  pub prios: Slice<StateOpt>,
+  pub prio: string,
   pub members: Slice<string>,
   pub label_names: Slice<string>,
   pub project_names: Slice<string>,
