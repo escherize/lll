@@ -355,7 +355,7 @@ func needsForce(held *core.Record, name, hold string) error {
 }
 
 // systemAuthorKind marks a comment the server wrote on its own, with no
-// member behind it (LLL-654): today only the claim-expiry note. Tools that
+// member behind it (LLL-654), such as a claim expiry or edit notification. Tools that
 // treated every authorless comment as the human's read this instead of
 // guessing. Only the server sets it; registerSystemCommentGuard refuses it
 // from any request. A system comment never carries caller-supplied text, so
