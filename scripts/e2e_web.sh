@@ -1729,14 +1729,21 @@ $_out"
     || fail "browser deletion should preserve issue and clear project and assignee"
   "$LIN" issue delete "$DELETE_KEY" --yes >/dev/null
 
-  # LLL-447: the ⌘K palette, on every page, ranked by the search engine.
+  # LLL-447, LLL-1042: the ⌘K palette, on every page, ranked by the search engine,
+  # plus safe commands (New issue and Copy agent instructions) including on a
+  # non-boot team's non-board page.
   CMDK_PROBE=$("$LIN" issue create -t "Palette landing probe" --json)
   CMDK_KEY=$(printf '%s' "$CMDK_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
-  cmdk_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__KEY__|$CMDK_KEY|" -e "s|__QUERY__|Palette landing|" \
+  "$LIN" team create --key CMDK2 -n "Palette second team" >/dev/null
+  cmdk_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__KEY__|$CMDK_KEY|" -e "s|__QUERY__|Palette landing|" -e "s|__OTHER_TEAM__|CMDK2|" \
     "$REPO_ROOT"/scripts/browser_cmdk.js)
   cmdk_browser=$(pw_step "browser: cmd+K palette" run-code "$cmdk_js")
   assert_contains "$cmdk_browser" 'cmdk palette browser passed' "browser: the cmd+K palette opens, filters, searches and lands"
+  CMDK2_LIST=$("$LIN" issue list --team CMDK2)
+  assert_contains "$CMDK2_LIST" "Palette shell composer issue" "palette New issue on non-board page created issue in that page's team"
   "$LIN" issue delete "$CMDK_KEY" --yes >/dev/null
+  "$LIN" issue delete CMDK2-1 --yes >/dev/null
+  "$LIN" team delete CMDK2 --yes >/dev/null
 
   # LLL-718/719, LLL-1008: the hidden agent line, the copy button on board and issue,
   # and the bot prompt copy fallback when navigator.clipboard is absent.

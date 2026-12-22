@@ -197,6 +197,21 @@ const flashCopyButton = (button, copied) => {
   clearTimeout(state.restore);
   state.restore = setTimeout(() => { button.textContent = state.label; }, 1600);
 };
+const shellStatusEl = document.getElementById('shell-status');
+let shellStatusTimer = 0;
+const showShellStatus = (text, isError) => {
+  if (!shellStatusEl) return;
+  clearTimeout(shellStatusTimer);
+  shellStatusEl.textContent = text;
+  shellStatusEl.classList.toggle('error', !!isError);
+  shellStatusEl.setAttribute('role', isError ? 'alert' : 'status');
+  shellStatusEl.hidden = !text;
+  if (text) {
+    shellStatusTimer = setTimeout(() => {
+      shellStatusEl.hidden = true;
+    }, isError ? 4000 : 2400);
+  }
+};
 const palette = document.getElementById('cmdk');
 if (palette && typeof palette.showModal === 'function') {
   const field = document.getElementById('cmdk-q');
@@ -365,18 +380,13 @@ if (palette && typeof palette.showModal === 'function') {
       palette.close();
       openComposerFromPalette();
     } else if (action === 'copy-agent') {
-      const source = document.getElementById('agent-text');
-      let text = source ? source.textContent : '';
-      if (!text) {
-        try {
-          const res = await fetch('/llms.txt');
-          if (res.ok) text = await res.text();
-        } catch (_) {}
-      }
+      const source = document.getElementById('cmdk-agent-text') || document.getElementById('agent-text');
+      const text = source ? source.textContent : '';
       const copied = text ? await copyTextToClipboard(text, palette) : false;
       palette.close();
       const topbarCopy = document.getElementById('agent-copy');
       if (topbarCopy) flashCopyButton(topbarCopy, copied);
+      showShellStatus(copied ? 'Copied agent instructions.' : 'Copy failed.', !copied);
     }
   });
   // Closing the dialog can leave focus on the hidden #cmdk-q input, which

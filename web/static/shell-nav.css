@@ -200,3 +200,25 @@
 .cmdk-group button[data-cmdk-item].cmdk-sel,
 .cmdk-group button[data-cmdk-item]:hover { background: var(--bg-hover); }
 .cmdk-group button[data-cmdk-item].cmdk-sel { color: var(--accent); }
+
+.shell-status[hidden] { display: none; }
+.shell-status {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  margin: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: var(--shadow-card);
+}
+.shell-status.error {
+  border-color: var(--error-border);
+  background: var(--error-wash);
+  color: var(--error-text);
+}
