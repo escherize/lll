@@ -489,7 +489,7 @@ curl -s -D - -o /dev/null -X POST "$WEB/views/save" -H "$BOARD_COOKIE" -H "Origi
 # The query lives in the URL, so a result is shareable and curl-able.
 search=$(wcurl -sf "$WEB/search?q=Already")
 assert_contains "$search" "ENG-2" "search finds the matching issue"
-assert_contains "$search" "Already in progress" "search result carries the title"
+assert_contains "$search" "<mark>Already</mark> in progress" "search result highlights the title"
 # The proof that this is not the board's client-side filter: a non-matching
 # issue is ABSENT from the markup, not shipped and hidden with CSS.
 assert_not_contains "$search" "ENG-1" "search omits non-matching issues from the markup"
@@ -1636,6 +1636,16 @@ $_out"
   assert_contains "$stalled_write" 'stalled write passed' "browser: a write that cannot reach the server says so"
   assert_not_contains "$stalled_write" "### Error" "stalled write browser errors"
 
+  # LLL-1022: delayed write buttons mark aria-busy, dim, keep focus, survive
+  # live morphs, block duplicate clicks and recover on refusal or failure.
+  BUSY_PROBE=$("$LIN" issue create --team KEYW -t "Busy button probe" --json)
+  BUSY_KEY=$(printf '%s' "$BUSY_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
+  env -u LLL_TOKEN LLL_CONFIG_HOME="$ASK_HOME" "$LIN" issue ask "$BUSY_KEY" "Should we ship busy buttons?" --agent wt-a >/dev/null
+  busy_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__KEY__|$BUSY_KEY|" "$REPO_ROOT"/scripts/browser_busy_buttons.js)
+  busy_browser=$(pw_step "browser: busy write buttons (browser_busy_buttons.js)" run-code "$busy_js")
+  assert_contains "$busy_browser" 'busy buttons browser passed' "browser: write buttons stay busy through slow requests and live morphs"
+  assert_not_contains "$busy_browser" "### Error" "busy buttons browser errors"
+
   # LLL-101: save/reorder one row while other rows have unsaved drafts.
   for suffix in A B; do
     "$LIN" label create -n "Draft label $suffix" >/dev/null
@@ -2251,10 +2261,28 @@ assert_contains "$palette" 'id="cmdk-results"' "the palette fragment owns its id
 # Plain HTML, not an SSE patch: /issues loads no Datastar and the palette is
 # on it like every other page.
 assert_not_contains "$palette" 'datastar-patch-elements' "the palette fragment needs no Datastar"
-assert_contains "$palette" 'Raw todo subject' "the palette fragment carries the hit"
+assert_contains "$palette" '<mark>Raw</mark> <mark>todo</mark> subject' "the palette fragment highlights the hit"
 assert_not_contains "$palette" 'id="search-results"' "the palette fragment is not the search page's"
 assert_contains "$(wcurl -sf "$WEB/search?palette=1&q=zzzznope")" 'matches' \
   "a no-hit palette query says so"
+
+# LLL-1030: highlight title and snippet matches, keeping raw output plain.
+"$LIN" team create --key HILI -n "Search highlighting" >/dev/null
+"$LIN" issue create --team HILI -t 'Claim EXPIRY fixture' -b 'CLAIM expiry in the description' >/dev/null
+"$LIN" issue create --team HILI -t '日本語クイックスタート' -b '日本語の説明' >/dev/null
+"$LIN" issue create --team HILI -t '<script>hi</script>' -b '<script>alert(1)</script>' >/dev/null
+highlight=$(wcurl -sf "$WEB/t/HILI/search?q=claim+expiry")
+assert_contains "$highlight" '<mark>Claim</mark> <mark>EXPIRY</mark> fixture' "title highlights both words"
+assert_contains "$highlight" '<mark>CLAIM</mark> <mark>expiry</mark> in the description' "snippet highlights both words"
+highlight_raw=$(wcurl -sf "$WEB/t/HILI/search?q=claim+expiry&raw")
+assert_contains "$highlight_raw" 'Claim EXPIRY fixture' "raw keeps the original title"
+assert_contains "$highlight_raw" 'CLAIM expiry in the description' "raw keeps the original snippet"
+assert_not_contains "$highlight_raw" '<mark>' "raw search contains no markup"
+japanese=$(wcurl -sfG "$WEB/t/HILI/search" --data-urlencode 'q=日本語')
+assert_contains "$japanese" '<mark>日本語</mark>クイックスタート' "highlight Unicode substring"
+escaped=$(wcurl -sfG "$WEB/t/HILI/search" --data-urlencode 'q=<script>')
+assert_contains "$escaped" '&lt;<mark>script</mark>&gt;hi&lt;/<mark>script</mark>&gt;' "highlight escapes authored markup"
+assert_not_contains "$escaped" '<script>alert(1)</script>' "authored script is never HTML"
 
 # --- Access (task-204): superuser actions behind per-action re-auth ---------
 # /settings is board-token-reachable, but minting an agent token and

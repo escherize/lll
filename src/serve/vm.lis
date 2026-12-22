@@ -272,6 +272,18 @@ pub struct SearchHitVM {
   /// templates read a zero string far more readably than a nil pointer.
   pub doc: DocHitVM,
   pub snippets: Slice<search.Snippet>,
+  pub title_parts: Slice<SearchPartVM>,
+  pub snippet_parts: Slice<SearchSnippetVM>,
+}
+
+pub struct SearchPartVM {
+  pub text: string,
+  pub matched: bool,
+}
+
+pub struct SearchSnippetVM {
+  pub label: string,
+  pub lines: Slice<Slice<SearchPartVM>>,
 }
 
 /// A doc among the search results (LLL-398). Docs became linkable when they

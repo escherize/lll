@@ -1552,6 +1552,7 @@ input:focus, textarea:focus, select:focus {
 .sr-snip { margin-top: 4px; }
 .sr-src { display: block; color: var(--text-3); font-size: 11px; }
 .sr-line { overflow-wrap: anywhere; white-space: pre-wrap; font-family: var(--mono, ui-monospace, monospace); }
+#search-results mark, #cmdk-results mark { background: var(--accent-dim); color: var(--text); }
 .sr-prio { flex: none; width: 14px; display: flex; }
 .sr-age {
   flex: none;
@@ -2015,6 +2016,7 @@ input:focus, textarea:focus, select:focus {
    do". */
 .cmdk-group a.cmdk-sel, .cmdk-group a:hover { background: var(--bg-hover); }
 .cmdk-group a.cmdk-sel { color: var(--accent); }
+.cmdk-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cmdk-kind {
   flex: none;
   min-width: 58px;
@@ -2059,4 +2061,12 @@ input:focus, textarea:focus, select:focus {
   .perm-app .perm-signin input {
     font-size: 16px;
   }
+}
+
+/* LLL-1022: dim in-flight write buttons after 150ms so fast writes never
+   flicker, without disabling them or dropping keyboard focus. */
+[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.55;
+  transition: opacity 120ms ease 150ms;
 }
