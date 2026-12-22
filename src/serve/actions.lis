@@ -57,9 +57,7 @@ fn finish_action(
   wr: mut Ref<http.Request>,
   result: Result<string, pb.CliError>,
 ) {
-  // Only known surfaces may choose an inline alert. The create dialog
-  // must not send its errors behind the modal shade to the page strip.
-  let target = if wr.PostFormValue("flash_target") == "ni-flash" { "ni-flash" } else { "flash" }
+  let target = flash_target(wr)
   match result {
     Ok(extra) => {
       action_flash(w, target, None)
@@ -72,6 +70,12 @@ fn finish_action(
       }
     },
   }
+}
+
+/// Only known surfaces may choose an inline alert. The create dialog must
+/// not send its errors behind the modal shade to the page strip.
+fn flash_target(wr: mut Ref<http.Request>) -> string {
+  if wr.PostFormValue("flash_target") == "ni-flash" { "ni-flash" } else { "flash" }
 }
 
 /// One issue edit from a board control, as the viewer, through the write

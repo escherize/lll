@@ -455,7 +455,7 @@ curl -s -D - -o /dev/null -H "Cookie: lll_board=$BOARD_TOKEN; lll_view_ENG=todo"
 # fix, so a renamed state must not become a permanent flash.
 stale_slug=$(curl -sf -H "Cookie: lll_board=$BOARD_TOKEN; lll_view_ENG=bogus,done" "$WEB/t/ENG/")
 assert_contains "$stale_slug" 'class="main hc-done"' "a stale slug in the cookie is dropped silently"
-assert_contains "$stale_slug" '<div id="flash" class="flash" hidden>' \
+assert_contains "$stale_slug" '<div id="flash" class="flash" hidden role="alert" aria-atomic="true">' \
   "a stale cookie slug raises no flash"
 # Any other param'd URL is a full view statement (TASK-94): it clears the
 # cookie; an explicit empty ?hide= clears it too.
@@ -1605,6 +1605,11 @@ $_out"
   keyed_writes=$(pw_step "browser: keyed writes (browser_keyed_writes.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_keyed_writes.js)")
   assert_contains "$keyed_writes" 'keyed writes passed' "browser: a resent create is stored once"
   assert_not_contains "$keyed_writes" "### Error" "keyed writes browser errors"
+
+  # LLL-1007: a write that cannot reach the server says so, then lands.
+  stalled_write=$(pw_step "browser: stalled write (browser_stalled_write.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_stalled_write.js)")
+  assert_contains "$stalled_write" 'stalled write passed' "browser: a write that cannot reach the server says so"
+  assert_not_contains "$stalled_write" "### Error" "stalled write browser errors"
 
   # LLL-101: save/reorder one row while other rows have unsaved drafts.
   for suffix in A B; do
