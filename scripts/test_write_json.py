@@ -22,6 +22,7 @@ WITHOUT_JSON = {
     ('issue', 'id'): ONE_VALUE,
     ('issue', 'title'): ONE_VALUE,
     ('issue', 'branch-name'): ONE_VALUE,
+    ('issue', 'brief'): 'prints a paste-ready worker prompt as plain text',
     ('issue', 'pr'): "drives 'gh pr create'; the gh#N it records shows in 'issue view --json'",
     ('issue', 'delete'): DELETE,
     ('team', 'delete'): DELETE,

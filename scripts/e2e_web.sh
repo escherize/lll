@@ -1855,6 +1855,14 @@ $_out"
   assert_contains "$addchild_browser" 'add child browser passed' "browser: issue page Add child creates children live"
   ADDCHILD_COUNT=$("$LIN" issue list --parent "$ADDCHILD_KEY" --json | jq '.items | length')
   assert_eq "$ADDCHILD_COUNT" "2" "browser: Add child persisted two children under parent"
+  # Cross-team parent refusal: creating in another team with this parent must fail and create nothing.
+  "$LIN" team create --key XPAR -n "Cross-team parent guard" >/dev/null
+  xpar_resp=$(web_post "POST cross-team parent" "$WEB/create" \
+    --data-urlencode "team=XPAR" --data-urlencode "parent=$ADDCHILD_KEY" --data-urlencode "title=Rejected cross-team child")
+  assert_contains "$xpar_resp" "same team" "create_write refuses parent from another team"
+  XPAR_COUNT=$("$LIN" issue list --team XPAR --json | jq '.items | length')
+  assert_eq "$XPAR_COUNT" "0" "cross-team parent refusal created no issue"
+  "$LIN" team delete XPAR --yes >/dev/null
   for cid in $("$LIN" issue list --parent "$ADDCHILD_KEY" --json | jq -r '.items[] | .expand.team.key + "-" + (.number | tostring)'); do
     "$LIN" issue delete "$cid" --yes >/dev/null
   done

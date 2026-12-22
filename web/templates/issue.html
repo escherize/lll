@@ -34,7 +34,7 @@
     <!-- Title-edit state lives here, OUTSIDE #issue-detail (the SSE morph
          target): $edit_title / $title_draft survive every wholesale morph,
          and data-bind repopulates the re-created input from $title_draft. -->
-    <div class="issue-wrap" data-signals:edit_title="false" data-signals:title_draft="''" data-signals:edit_desc="false" data-signals:desc_draft="''" data-signals:desc_base="''" data-signals:child_title="''" data-signals:emo_open="false" data-signals:emo_q="''" data-signals:lab_open="false" data-signals:lab_q="''" data-computed:lab_lc="$lab_q.trim().toLowerCase()">
+    <div class="issue-wrap" data-signals:edit_title="false" data-signals:title_draft="''" data-signals:edit_desc="false" data-signals:desc_draft="''" data-signals:desc_base="''" data-signals:child_title="''" data-signals:child_key="''" data-signals:emo_open="false" data-signals:emo_q="''" data-signals:lab_open="false" data-signals:lab_q="''" data-computed:lab_lc="$lab_q.trim().toLowerCase()" data-init="$child_key = crypto.getRandomValues(new Uint32Array(4)).join('-')">
       <div class="issue-scroll">
         {{template "issue-detail" .Page}}
         {{template "issue-description" .Page.Description}}
@@ -92,10 +92,12 @@
 <ul>{{range .Children}}<li><a href="{{.Href}}"><span class="child-state" role="img" aria-label="{{.StateLabel}}" title="{{.StateLabel}}">{{template "state-icon" .State}}</span><span class="child-key">{{.Key}}</span><span class="child-title">{{.Title}}</span></a></li>{{end}}</ul>
 </section>{{end}}{{end}}
 
-{{/* LLL-1053: one-line "Add child" field (no progress bar). Draft lives in
-     $child_title on .issue-wrap so SSE morphs preserve unfinished text. */}}
-{{define "add-child-form"}}{{if not .ClaimReadOnly}}<form id="add-child-form" class="add-child-form" data-on:input="el.elements.idempotency_key.value = crypto.getRandomValues(new Uint32Array(4)).join('-')" data-on:submit="evt.preventDefault(); $child_title.trim() && @post('/create', {contentType: 'form'})">
-<input type="hidden" name="idempotency_key" data-init="el.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
+{{/* LLL-1053: one-line "Add child" field (no progress bar). Draft and
+     idempotency key live in signals on .issue-wrap (plus data-preserve-attr
+     on the hidden input) so live #issue-detail morphs preserve both and a
+     retried submit never creates a duplicate child. */}}
+{{define "add-child-form"}}{{if not .ClaimReadOnly}}<form id="add-child-form" class="add-child-form" data-on:input="$child_key = crypto.getRandomValues(new Uint32Array(4)).join('-')" data-on:submit="evt.preventDefault(); $child_title.trim() && @post('/create', {contentType: 'form'})">
+<input type="hidden" name="idempotency_key" data-bind:child_key data-preserve-attr="value">
 <input type="hidden" name="team" value="{{.TeamKey}}">
 <input type="hidden" name="parent" value="{{.Key}}">
 <input id="add-child-title" type="text" name="title" placeholder="Add child…" autocomplete="off" aria-label="Add child" data-bind:child_title>

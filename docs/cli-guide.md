@@ -27,6 +27,17 @@ lll issue close               # finish APP-2; release your claim and keep the as
 For an unfinished handoff, use `lll issue release APP-2` instead of closing.
 It releases your claim and clears the assignee when it still names you.
 
+Print a starting brief for a worker after preparing its bot and checkout.
+Supply the project's verification command. The brief contains the bot name,
+team, issue, path, branch and gate command.
+
+```sh
+lll issue brief APP-2 --worker-bot bot-app-2 --worktree /tmp/app-2 --branch app-2-fix-login --gate 'mise run gate'
+```
+
+For a worker launched with a private config directory, supply `--config-home`
+with that directory's path.
+
 ### GitHub integration
 
 The PR helper needs a GitHub remote:
