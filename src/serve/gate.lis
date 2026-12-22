@@ -61,6 +61,28 @@ pub fn gated(
   }
 }
 
+/// Refuse a request with its reason (LLL-1007). Datastar drops the body of
+/// a response with status 400 or higher, so a click on the page would do
+/// nothing and say nothing. A write Datastar sent gets the reason in the
+/// flash strip, as a refusal from a handler does; every other request gets
+/// the status and the plain text.
+fn refuse(w: http.ResponseWriter, r: Ref<http.Request>, message: string, status: int) {
+  if !is_page_write(r) {
+    http.Error(w, message, status)
+    return
+  }
+  let mut wr = r.Clone(r.Context())
+  // ParseForm reads only a urlencoded body, at most 10 MB. A refused upload
+  // is not read.
+  let _ = wr.ParseForm()
+  action_flash(w, flash_target(wr), Some(pb.failed(message)))
+}
+
+/// True for a write that Datastar sent from one of the board's pages.
+fn is_page_write(r: Ref<http.Request>) -> bool {
+  !is_read_method(r.Method) && r.Header.map_or("", |h| h.Get("Datastar-Request")) == "true"
+}
+
 fn is_read_method(method: string) -> bool {
   method == "GET" || method == "HEAD"
 }
@@ -264,7 +286,7 @@ pub fn same_origin_writes(mux: Ref<http.ServeMux>) -> http.Handler {
     let mut rc = r.Clone(r.Context())
     let safe = r.Method == "GET" || r.Method == "HEAD"
     if !safe && !api_route(mux, rc) && !same_origin_post(r) {
-      http.Error(w, foreign_origin(), 403)
+      refuse(w, r, foreign_origin(), 403)
       return
     }
     mux.ServeHTTP(w, rc)
@@ -538,11 +560,11 @@ fn admit_scoped(w: http.ResponseWriter, r: Ref<http.Request>, v: ScopedViewer) -
   if is_read_method(r.Method) && u.Path == "/permissions" { return true }
   if r.Method == "POST" && u.Path == "/permissions/change" {
     if admin { return true }
-    http.Error(w, "Workspace Admin is required to manage permissions. Team access does not confer that responsibility.", 403)
+    refuse(w, r, "Workspace Admin is required to manage permissions. Team access does not confer that responsibility.", 403)
     return false
   }
   if admin && r.PathValue("team") != "" && !v.sees(r.PathValue("team")) {
-    http.Error(w, hidden_team(r.PathValue("team")), 404)
+    refuse(w, r, hidden_team(r.PathValue("team")), 404)
     return false
   }
   if admin && v.teams.is_empty() && is_read_method(r.Method) && u.Path == "/" {
@@ -560,7 +582,7 @@ fn admit_scoped(w: http.ResponseWriter, r: Ref<http.Request>, v: ScopedViewer) -
   match scoped_route(r.Method, u.Path, writes) {
     ScopedVerdict.Open => true,
     ScopedVerdict.Closed(message) => {
-      http.Error(w, message, 403)
+      refuse(w, r, message, 403)
       false
     },
   }
@@ -717,6 +739,10 @@ fn without_board_token(r: Ref<http.Request>) -> string {
 /// 303s back without the token. One way in, reachable by paste as well as by
 /// hand-edited URL.
 fn refused(w: http.ResponseWriter, r: Ref<http.Request>) {
+  if is_page_write(r) {
+    refuse(w, r, "this browser is no longer signed in to the board; reload the page to sign in", 401)
+    return
+  }
   w.Header().Set("Content-Type", "text/html; charset=utf-8")
   w.Header().Set("Cache-Control", "no-store")
   w.WriteHeader(401)

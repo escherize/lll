@@ -182,6 +182,17 @@ narrows its workers; losing the shared owner detaches them and strands tokens
 the creator minted. A bot without a human owner cannot provision this way.
 Bots and owned identities cannot create person accounts to escape that bound.
 
+**Switch to a saved bot with `--bot`, not by sourcing its file.** Save the
+credential once, readable only by you:
+`lll bot create bot-NAME --team KEY --env > ~/.config/lll/bots/bot-NAME.env`
+then `chmod 600` it. After that, `lll --bot NAME issue list` acts as that bot
+in one plain `lll` command: the file's LLL_URL, LLL_TOKEN and LLL_TEAM outrank
+the environment and config files, and `--team` still outranks the file. A bot
+created with exactly one `--team` gets an LLL_TEAM line, so a shell's
+inherited LLL_TEAM cannot send it to a team it cannot see. `lll --bot NAME
+whoami` names the file as the token's source. A file other users can read is
+refused.
+
 Use `lll bot rotate NAME` to replace a leaked token, not another create call.
 For setup scripts, use `lll bot create bot-NAME --json` or
 `lll bot rotate NAME --json`. Each returns one credential object with

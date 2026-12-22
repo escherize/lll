@@ -104,6 +104,12 @@ if require_browser('issue stream browser check'):
         Path('/tmp/lll-58-browser-gate.log').write_text(output)
         require_result(result, 'Issue stream browser passed', board)
         print('Issue stream browser: retained Mermaid DOM and drafts; desktop/mobile screenshots passed')
+        result = subprocess.run(['playwright-cli', '-s=' + session, 'run-code', (Path(__file__).resolve().parent / 'browser_stream_reconnect.js').read_text()], text=True, capture_output=True, timeout=90)
+        require_result(result, 'Stream reconnect browser passed', board)
+        print('Stream reconnect browser: board and issue pages live again after a clean close and a 502 (LLL-1004)')
+        result = subprocess.run(['playwright-cli', '-s=' + session, 'run-code', (Path(__file__).resolve().parent / 'browser_stream_status.js').read_text()], text=True, capture_output=True, timeout=90)
+        require_result(result, 'Stream status browser passed', board)
+        print('Stream status browser: paused and stopped strips, quiet tab switches, kept draft and focus (LLL-1005)')
     finally:
         subprocess.run(['playwright-cli', '-s=' + session, 'close'], capture_output=True, timeout=15)
 

@@ -112,7 +112,7 @@
 {{if .Me}}<a data-cmdk-item href="{{.BoardBase}}?assignee={{.Me}}"><span class="cmdk-kind">list</span>My issues</a>
 {{end}}<a data-cmdk-item href="{{.BoardBase}}projects"><span class="cmdk-kind">list</span>Projects</a>
 <a data-cmdk-item href="{{.BoardBase}}docs"><span class="cmdk-kind">list</span>Docs</a>
-<a data-cmdk-item href="{{.BoardBase}}search"><span class="cmdk-kind">page</span>Search every field</a>
+<a data-cmdk-item data-cmdk-search-page href="{{.BoardBase}}search"><span class="cmdk-kind">page</span>Search every field</a>
 {{if not .Scoped}}<a data-cmdk-item href="{{.BoardBase}}settings/identity"><span class="cmdk-kind">settings</span>Identity, emoji and accent</a>
 <a data-cmdk-item href="{{.BoardBase}}settings/labels"><span class="cmdk-kind">settings</span>Labels</a>
 <a data-cmdk-item href="{{.BoardBase}}settings/projects"><span class="cmdk-kind">settings</span>Projects settings</a>
@@ -158,7 +158,7 @@
 {{range $i, $h := .Results}}{{if lt $i 8}}{{if $h.Doc.Slug}}<a data-cmdk-item href="{{$h.Doc.Url}}"><span class="cmdk-kind">doc</span>{{$h.Doc.Title}}</a>
 {{else}}<a data-cmdk-item href="/issue/{{$h.Card.Key}}"><span class="cmdk-kind">{{$h.Card.Key}}</span>{{if $h.Card.Emoji}}{{$h.Card.Emoji}} {{end}}{{$h.Card.Title}}</a>
 {{end}}{{end}}{{end}}
-{{else}}<p class="cmdk-empty">No issue or doc in {{.TeamKey}} matches <b>{{.Q}}</b>.</p>
+{{else}}<p class="cmdk-empty">No issue or doc in {{.TeamKey}} matches <b>{{.Q}}</b>.<span data-cmdk-enter-hint> Enter searches every field.</span></p>
 {{end}}{{end}}</div>{{end}}
 
 {{/* The shell's other half: what every page wears in its <head>.

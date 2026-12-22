@@ -276,6 +276,22 @@ assert_contains "$board" 'id="new-issue"' "board has new-issue form"
 assert_contains "$board" "datastar" "board loads Datastar"
 wcurl -sf "$WEB/static/theme.css" >/dev/null || fail "static css served"
 
+# LLL-1023: content validators revalidate assets without bypassing login.
+for asset in theme.css datastar.js mermaid.min.js; do
+  url="$WEB/static/$asset"
+  headers=$(wcurl -sfI "$url")
+  etag=$(printf '%s\n' "$headers" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')
+  [ -n "$etag" ] || fail "$asset has no ETag"
+  printf '%s\n' "$headers" | grep -qi '^cache-control: no-cache' || fail "$asset must revalidate"
+  conditional=$(wcurl -s -o /dev/null -w '%{http_code} %{size_download}' -H "If-None-Match: $etag" "$url")
+  [ "$conditional" = "304 0" ] || fail "$asset conditional request: $conditional"
+  stale=$(wcurl -s -o /dev/null -w '%{http_code}' -H 'If-None-Match: "obsolete"' "$url")
+  [ "$stale" = "200" ] || fail "$asset stale validator: $stale"
+  anonymous=$(curl -s -o /dev/null -w '%{http_code}' -H "If-None-Match: $etag" "$url")
+  [ "$anonymous" = "401" ] || fail "$asset anonymous conditional request: $anonymous"
+done
+
+
 # --- card presentation: relative age + server-rendered hover preview ---
 assert_contains "$board" 'class="age"' "cards carry an age row"
 assert_contains "$board" "just now" "card age is relative"
@@ -455,7 +471,7 @@ curl -s -D - -o /dev/null -H "Cookie: lll_board=$BOARD_TOKEN; lll_view_ENG=todo"
 # fix, so a renamed state must not become a permanent flash.
 stale_slug=$(curl -sf -H "Cookie: lll_board=$BOARD_TOKEN; lll_view_ENG=bogus,done" "$WEB/t/ENG/")
 assert_contains "$stale_slug" 'class="main hc-done"' "a stale slug in the cookie is dropped silently"
-assert_contains "$stale_slug" '<div id="flash" class="flash" hidden>' \
+assert_contains "$stale_slug" '<div id="flash" class="flash" hidden role="alert" aria-atomic="true">' \
   "a stale cookie slug raises no flash"
 # Any other param'd URL is a full view statement (TASK-94): it clears the
 # cookie; an explicit empty ?hide= clears it too.
@@ -1598,6 +1614,18 @@ $_out"
   "$LIN" issue view ASKB-1 --json | python3 -c 'import json,sys; row=json.load(sys.stdin); assert row["needs_human"] is False and row["open_asks"] == [] and row["state"] == "in-review", row'
   "$LIN" issue ask ASKB-1 --json | python3 -c 'import json,sys; ask=json.load(sys.stdin)["items"][0]; assert ask["status"] == "answered" and ask["answer"] == "Ship behind the flag." and ask["answered_by"], ask'
 
+
+  # LLL-1006: a create whose connection drops is sent again, and stored once.
+  "$LIN" team create --key KEYW -n "Keyed writes browser" >/dev/null
+  "$LIN" issue create --team KEYW -t "Keyed writes browser" >/dev/null
+  keyed_writes=$(pw_step "browser: keyed writes (browser_keyed_writes.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_keyed_writes.js)")
+  assert_contains "$keyed_writes" 'keyed writes passed' "browser: a resent create is stored once"
+  assert_not_contains "$keyed_writes" "### Error" "keyed writes browser errors"
+
+  # LLL-1007: a write that cannot reach the server says so, then lands.
+  stalled_write=$(pw_step "browser: stalled write (browser_stalled_write.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_stalled_write.js)")
+  assert_contains "$stalled_write" 'stalled write passed' "browser: a write that cannot reach the server says so"
+  assert_not_contains "$stalled_write" "### Error" "stalled write browser errors"
 
   # LLL-101: save/reorder one row while other rows have unsaved drafts.
   for suffix in A B; do
