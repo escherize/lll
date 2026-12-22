@@ -546,6 +546,7 @@ pub struct IssuesVM {
   pub cols: Slice<IssueColVM>,
   pub groups: Slice<IssueGroupVM>,
   pub column_opts: Slice<FilterOptVM>,
+  pub mobile_column_opts: Slice<FilterOptVM>,
   pub column_selection: string,
   pub group: string,
   pub group_opts: Slice<StateOpt>,

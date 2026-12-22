@@ -53,9 +53,10 @@
       <label for="f-group">Group by</label>
       <select id="f-group" name="group">{{range .Page.GroupOpts}}<option value="{{.Value}}"{{if eq .Value $.Page.Group}} selected{{end}}>{{.Label}}</option>{{end}}</select>
       <button type="submit" class="btn">Filter</button>
-      <details class="itbl-columns"><summary>Columns</summary><div class="itbl-column-options">
-        {{range .Page.ColumnOpts}}<a href="{{.Href}}" aria-label="{{if .Active}}Hide{{else}}Show{{end}} {{.Label}}"><span aria-hidden="true">{{if .Active}}☑{{else}}☐{{end}}</span> {{.Label}}</a>{{end}}
-      </div></details>
+      <details class="itbl-columns"><summary>Columns</summary>
+        <div class="itbl-column-options{{if not .Page.ColumnSelection}} itbl-column-options-desktop{{end}}">{{template "issue-column-options" .Page.ColumnOpts}}</div>
+        {{if not .Page.ColumnSelection}}<div class="itbl-column-options itbl-column-options-mobile">{{template "issue-column-options" .Page.MobileColumnOpts}}</div>{{end}}
+      </details>
       {{if or .Page.State .Page.Assignee .Page.Label .Page.Project .Page.Prio}}<a class="itbl-clear" href="{{.Page.ClearHref}}">Clear</a>{{end}}
     </form>
     {{template "issues-table" .Page}}
@@ -64,18 +65,20 @@
 </body>
 </html>{{end}}
 
+{{define "issue-column-options"}}{{range .}}<a href="{{.Href}}" aria-label="{{if .Active}}Hide{{else}}Show{{end}} {{.Label}}"><span aria-hidden="true">{{if .Active}}☑{{else}}☐{{end}}</span> {{.Label}}</a>{{end}}{{end}}
+
 {{/* #issues is this page's stable id, matching the board's #board. It is not
      a morph target (nothing morphs here), but agents read the markup and the
      Stable Id Rule holds for every surface.
 
      Header, body and empty state share .Cols. */}}
 {{define "issues-table"}}<div class="itbl-scroll">
-<table id="issues" class="itbl">
+<table id="issues" class="itbl{{if .ColumnSelection}} itbl-custom{{end}}">
 <thead><tr>{{range .Cols}}<th class="{{.Cls}}"{{if eq .Dir "asc"}} aria-sort="ascending"{{else if eq .Dir "desc"}} aria-sort="descending"{{end}}>{{if .Href}}<a href="{{.Href}}"{{if .Dir}} class="on"{{end}}>{{.Label}}<svg class="cr{{if .Dir}} cr-{{.Dir}}{{end}}" width="14" height="14" aria-hidden="true"><use href="#ic-sort"/></svg></a>{{else}}{{.Label}}{{end}}</th>{{end}}</tr></thead>
 {{range .Groups}}<tbody>
 {{if .Name}}<tr class="itbl-group"><th scope="rowgroup" colspan="{{len $.Cols}}">{{.Name}} <span>({{len .Rows}})</span></th></tr>{{end}}
 {{range .Rows}}{{$row := .}}<tr id="issue-{{.Id}}">
-{{range $.Cols}}<td class="{{.Cls}}">{{if eq .Key "id"}}<a href="/issue/{{$row.Key}}">{{$row.Key}}</a>
+{{range $.Cols}}<td data-label="{{.Label}}" class="{{.Cls}}">{{if eq .Key "id"}}<a href="/issue/{{$row.Key}}">{{$row.Key}}</a>
 {{else if eq .Key "title"}}<a href="/issue/{{$row.Key}}">{{$row.Title}}</a>{{if $row.Emoji}}<span class="emoji">{{$row.Emoji}}</span>{{end}}{{if $row.Ask}}<span class="card-ask" title="{{$row.Ask}}">Needs human</span>{{end}}
 {{else if eq .Key "state"}}{{template "state-icon" $row.State}}<span>{{$row.StateLabel}}</span>
 {{else if eq .Key "priority"}}<span class="pri-slot">{{template "priority-icon" $row.Prio}}</span><span>{{$row.PrioLabel}}</span>

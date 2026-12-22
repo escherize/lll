@@ -1544,6 +1544,7 @@ input:focus, textarea:focus, select:focus {
 }
 .itbl-column-options a { display: block; padding: 5px 8px; color: var(--text); text-decoration: none; }
 .itbl-column-options a:hover, .itbl-column-options a:focus-visible { background: var(--bg-hover); }
+.itbl-column-options-mobile { display: none; }
 .itbl .itbl-group th { position: static; background: var(--bg-panel); color: var(--text); white-space: normal; }
 .itbl-group th span { color: var(--text-3); font-weight: 400; }
 .itbl .c-claim { white-space: nowrap; }
@@ -1551,8 +1552,25 @@ input:focus, textarea:focus, select:focus {
 @media (max-width: 720px) {
   .itbl-columns { position: static; }
   .itbl-column-options { position: static; }
+  .itbl-column-options-desktop { display: none; }
+  .itbl-column-options-mobile { display: block; }
   .itbl tbody .c-claim { display: none; }
   .itbl .itbl-group th { grid-column: 1 / -1; }
+  .itbl-custom tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .itbl-custom tbody td[data-label] {
+    display: block;
+    width: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+  .itbl-custom tbody .c-title { order: -1; }
+  .itbl-custom tbody td[data-label]:not(.c-title)::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--text-3);
+    font-size: 11px;
+  }
 }
 
 /* ── Search page (/search) ─────────────────────────────── */

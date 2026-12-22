@@ -67,6 +67,14 @@ fn issue_cols(q: ViewQuery, base: string) -> Slice<IssueColVM> {
   cols.filter(|col| col.key == "title" || selected.contains(col.key))
 }
 
+fn issue_column_selection(raw: string) -> (string, string) {
+  let known = all_issue_cols(ViewQuery { .. }, "").map(|c| c.key)
+  let requested = csv(raw)
+  let unknown = requested.filter(|key| !known.contains(key))
+  let err = if unknown.is_empty() { "" } else { f"unknown columns '{join_csv(unknown)}'" }
+  (join_csv(known.filter(|key| requested.contains(key))), err)
+}
+
 fn issue_column_opts(q: ViewQuery, base: string) -> Slice<FilterOptVM> {
   let selected = issue_cols(q, base).map(|c| c.key)
   all_issue_cols(q, base).filter(|c| c.key != "title").map(|c| {
@@ -243,7 +251,9 @@ fn issues_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, tea
     err = f"unknown grouping '{group}'"
     group = ""
   }
-  let q = ViewQuery { state: display.state_name(state), assignee, label, project, prio, sort, cols: raw.cols, group, .. }
+  let (selection, column_error) = issue_column_selection(raw.cols)
+  if column_error != "" { err = column_error }
+  let q = ViewQuery { state: display.state_name(state), assignee, label, project, prio, sort, cols: selection, group, .. }
   let team = shell_team(ctx, team_id)
   let base = issues_base(team.key)
   let list = match fetch_issue_rows(ctx, rows, sort, priority) {
@@ -282,6 +292,7 @@ fn issues_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, tea
     cols,
     groups: issue_groups(list.items, held, tree, group),
     column_opts: issue_column_opts(q, base),
+    mobile_column_opts: issue_column_opts(ViewQuery { cols: "title,state,priority,assignee,updated", ..q }, base),
     column_selection: q.cols,
     group,
     group_opts,

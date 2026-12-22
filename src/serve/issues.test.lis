@@ -1,6 +1,8 @@
 import "go:strings"
 
+import "models"
 import "query"
+import "records"
 
 #[test]
 fn view_query_href_omits_empty_parts_and_escapes_values() {
@@ -98,6 +100,50 @@ fn issue_columns_preserve_order_and_title() {
   let assert Some(claim) = opts.find(|o| o.value == "claim")
   assert claim.active && claim.href == "/issues?cols=title&group=holder"
   assert view_query_parse_raw("?cols=title%2Cclaim&group=holder").unwrap_or(ViewQuery { .. }).group == "holder"
+}
+
+#[test]
+fn unknown_issue_columns_flash_and_fall_back_to_defaults() {
+  let (selection, err) = issue_column_selection("bogus")
+  assert selection == "" && err.contains("bogus")
+  assert issue_cols(ViewQuery { cols: selection, .. }, "/issues").length() == 8
+  let (mixed, mixed_err) = issue_column_selection("claim,bogus,state")
+  assert mixed == "state,claim" && mixed_err.contains("bogus")
+  assert issue_column_selection("title,claim") == ("title,claim", "")
+}
+
+#[test]
+fn issue_groups_keep_first_row_order_and_count_visible_relationships() {
+  let mut parent = models.Issue { id: "p", number: 1, title: "Parent", state_wire: "todo", .. }
+  parent.expand.team.key = "ENG"
+  let mut child = models.Issue { id: "c", number: 2, title: "Child", parent: "p", state_wire: "in-progress", project: "release", .. }
+  child.expand.team.key = "ENG"
+  child.expand.project = models.Project { id: "release", name: "Release", .. }
+  let mut orphan = models.Issue { id: "o", number: 3, title: "Orphan", parent: "unavailable", state_wire: "todo", .. }
+  orphan.expand.team.key = "ENG"
+  let mut claim = models.Claim { issue: "c", agent: "worker", .. }
+  claim.expand.member.name = "Alice"
+  let issues = [child, orphan, parent]
+  let held = [claim]
+  let tree = records.index_issue_tree(issues)
+  let holders = issue_groups(issues, held, tree, "holder")
+  assert holders.map(|g| g.name).equals(["Alice", "Unclaimed"])
+  assert holders.map(|g| g.rows.length()).equals([1, 2])
+  assert holders[1].rows.map(|r| r.key).equals(["ENG-3", "ENG-1"])
+  let parents = issue_groups(issues, held, tree, "parent")
+  assert parents.map(|g| g.name).equals(["ENG-1 · Parent", "Unavailable parent", "No parent"])
+  assert parents.map(|g| g.rows.length()).equals([1, 1, 1])
+  let states = issue_groups(issues, held, tree, "state")
+  assert states.map(|g| g.name).equals(["In progress", "Todo"])
+  assert states.map(|g| g.rows.length()).equals([1, 2])
+  let projects = issue_groups(issues, held, tree, "project")
+  assert projects.map(|g| g.name).equals(["Release", "No project"])
+  assert projects.map(|g| g.rows.length()).equals([1, 2])
+
+  let cols = issue_cols(ViewQuery { cols: "title,claim", .. }, "/issues")
+  let raw = issues_raw(IssuesVM { cols, groups: holders, shown: 3, total: 3, .. })
+  assert raw.contains("## Alice (1)\n| Title | Claim |\n| --- | --- |\n| Child | Alice (via worker) |")
+  assert raw.contains("## Unclaimed (2)\n| Title | Claim |\n| --- | --- |\n| Orphan |  |\n| Parent |  |")
 }
 
 #[test]
