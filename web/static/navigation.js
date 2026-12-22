@@ -20,8 +20,12 @@ if (navigationToggle && navigationRail) {
 }
 
 // LLL-1041: fold the desktop rail to icons with '[' (stored in localStorage
-// only; nothing is persisted on the server).
+// only; nothing is persisted on the server). Leave the DOM completely untouched
+// for viewers who never fold the rail; add icon tooltips only while folded on
+// laptop widths and remove them on unfold, keeping server-rendered titles intact.
 const railFoldKey = 'lllRailFolded';
+const railDesktopMedia = window.matchMedia ? window.matchMedia('(min-width: 721px)') : null;
+const isLaptopRail = () => (railDesktopMedia ? railDesktopMedia.matches : window.innerWidth > 720);
 const readRailFolded = () => {
   try { return localStorage.getItem(railFoldKey) === '1'; } catch (_) { return false; }
 };
@@ -31,17 +35,38 @@ const writeRailFolded = (folded) => {
     else localStorage.removeItem(railFoldKey);
   } catch (_) {}
 };
+const syncFoldTitles = (show) => {
+  if (!navigationRail) return;
+  for (const link of navigationRail.querySelectorAll(':scope > a')) {
+    if (show) {
+      if (!link.hasAttribute('title')) {
+        const label = link.querySelector('.rail-label')?.textContent.trim();
+        if (label) {
+          link.setAttribute('title', label);
+          link.dataset.foldTitle = '1';
+        }
+      }
+    } else if (link.dataset.foldTitle === '1') {
+      link.removeAttribute('title');
+      delete link.dataset.foldTitle;
+    }
+  }
+};
 const applyRailFolded = (folded) => {
   if (!navigationRail) return;
+  document.documentElement.classList.toggle('rail-folded', folded);
   navigationRail.classList.toggle('rail-folded', folded);
-  navigationRail.dataset.folded = String(folded);
+  syncFoldTitles(folded && isLaptopRail());
 };
-if (navigationRail) {
-  for (const link of navigationRail.querySelectorAll(':scope > a:not([title])')) {
-    const label = link.querySelector('.rail-label')?.textContent.trim();
-    if (label) link.setAttribute('title', label);
-  }
-  applyRailFolded(readRailFolded());
+if (navigationRail && readRailFolded()) {
+  applyRailFolded(true);
+}
+if (navigationRail && railDesktopMedia) {
+  railDesktopMedia.addEventListener('change', () => {
+    if (navigationRail.classList.contains('rail-folded')) {
+      syncFoldTitles(isLaptopRail());
+    }
+  });
 }
 
 // Delegation survives live rail morphs and works on non-Datastar pages too.
