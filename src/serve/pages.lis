@@ -206,7 +206,7 @@ fn board_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
   let roster = match read_roster(ctx) {
     Ok(found) => found,
     Err(e) => {
-      http.Error(w, e.message, 500)
+      page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team))
       return
     },
   }
@@ -328,7 +328,7 @@ fn board_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
   let issues = match records.fetch_board_issues(ctx, team_id) {
     Ok(i) => issues_for(viewer_is_scoped(viewer), i).map(|x| roster.issue(x)),
     Err(e) => {
-      http.Error(w, e.message, 500)
+      page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team))
       return
     },
   }
@@ -340,7 +340,7 @@ fn board_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
     match compose_vm(ctx, team_id, roster) {
       Ok(c) => c,
       Err(e) => {
-        http.Error(w, e.message, 500)
+        page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team))
         return
       },
     }
@@ -358,7 +358,7 @@ fn board_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
 
   let held = match claims.for_team(ctx, query.TeamScope.Only(team.id)) {
     Ok(found) => found.map(|c| roster.claim(c)),
-    Err(e) => { http.Error(w, e.message, 500); return },
+    Err(e) => { page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team)); return },
   }
   let vm = BoardVM {
     layout: project_layout(team.key, q, "board"),
@@ -393,7 +393,7 @@ fn board_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
     return
   }
   let rail = with_agent_text(rail_for(ctx, viewer, active, me, team), r, team.key, "")
-  render_html(w, "board-page", PageVM { rail, page: vm })
+  render_page(w, r, "board-page", PageVM { rail, page: vm })
 }
 
 /// The ordering picker's options (TASK-209): each is the current URL with
@@ -451,7 +451,7 @@ fn issue_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
   let fetched = match records.fetch_issue(ctx, key) {
     Ok(i) => i,
     Err(e) => {
-      http.Error(w, e.message, 404)
+      page_error(w, r, e.message, 404, || rail_for(ctx, viewer, "", me, team))
       return
     },
   }
@@ -465,7 +465,7 @@ fn issue_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
   let comments = match records.fetch_comments(ctx, issue.id) {
     Ok(c) => c,
     Err(e) => {
-      http.Error(w, e.message, 500)
+      page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team))
       return
     },
   }
@@ -474,14 +474,14 @@ fn issue_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
   let roster = match read_roster(ctx) {
     Ok(found) => found,
     Err(e) => {
-      http.Error(w, e.message, 500)
+      page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team))
       return
     },
   }
   let mut page = match issue_vm(ctx, issue, comments, roster) {
     Ok(p) => p,
     Err(e) => {
-      http.Error(w, e.message, 500)
+      page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team))
       return
     },
   }
@@ -512,7 +512,7 @@ fn issue_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, team
   page.emojis = emoji_catalog()
   let rail = with_agent_text(rail_for(ctx, viewer, "board", me, team), r, own, canonical)
   let vm = PageVM { rail, page }
-  render_html(w, "issue-page", vm)
+  render_page(w, r, "issue-page", vm)
 }
 
 /// The configured team record, re-read per page load. /settings can change

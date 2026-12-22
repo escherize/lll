@@ -38,6 +38,67 @@ fn render_html(w: http.ResponseWriter, name: string, data: Unknown) {
   let _ = w.Write(html.bytes())
 }
 
+/// Only full-page browser navigations get a shell. The raw and fragment
+/// contracts still return the handler's original http.Error response.
+fn wants_error_page(r: Ref<http.Request>) -> bool {
+  let accept = r.Header.map_or("", |h| strings.Join(h.Values("Accept"), ","))
+  let datastar = r.Header.map_or(false, |h| !h.Values("Datastar-Request").is_empty())
+  let raw = r.URL.map_or(false, |u| u.Query().Has("raw") || u.Query().Has("description"))
+  let fragment = query_param(r, "fragment") == "1" || query_param(r, "palette") == "1"
+  accept_q(accept, "text/html") > 0.0 && !prefers_markdown(accept) && !datastar && !raw && !fragment
+}
+
+pub struct ErrorPageVM {
+  pub status: int,
+  pub reason: string,
+  pub message: string,
+  pub show_rail: bool,
+}
+
+/// The caller supplies a lazy rail built from the authorized reader. Plain
+/// errors never fetch navigation data, and a failed rail read leaves links
+/// on a standalone error page instead of hiding the original error.
+fn page_error(w: http.ResponseWriter, r: Ref<http.Request>, message: string, status: int, get_rail: fn() -> RailVM) {
+  w.Header().Add("Vary", "Accept")
+  if !wants_error_page(r) {
+    http.Error(w, message, status)
+    return
+  }
+  let mut rail = get_rail()
+  // Error pages do not load Datastar, so do not offer its bot-mint action.
+  rail.bot_owner = ""
+  if rail.team_key == "" {
+    rail.board_base = rail.teams.get(0).map_or("/", |t| t.href)
+  }
+  let mut page = ErrorPageVM { status, reason: http.StatusText(status), message, show_rail: !rail.teams.is_empty() }
+  let mut html = render("error-page", PageVM { rail, page })
+  if html.is_err() && page.show_rail {
+    page.show_rail = false
+    html = render("error-page", PageVM { rail: RailVM { board_base: rail.board_base, .. }, page })
+  }
+  let Ok(body) = html else {
+    http.Error(w, message, status)
+    return
+  }
+  w.Header().Set("Cache-Control", "no-store")
+  w.Header().Set("Content-Type", "text/html; charset=utf-8")
+  w.Header().Set("X-Content-Type-Options", "nosniff")
+  w.WriteHeader(status)
+  let _ = w.Write(body.bytes())
+}
+
+/// Full page rendering uses the same error response if the template fails.
+fn render_page(w: http.ResponseWriter, r: Ref<http.Request>, name: string, data: PageVM) {
+  match render(name, data) {
+    Ok(html) => {
+      w.Header().Set("Cache-Control", "no-store")
+      w.Header().Set("Content-Type", "text/html; charset=utf-8")
+      let _ = w.Write(html.bytes())
+    },
+    Err(e) => page_error(w, r, e.message, 500, || data.rail),
+  }
+}
+
 /// Wrap a rendered fragment as a datastar-patch-elements SSE event. Each
 /// line of HTML becomes its own `data: elements` line; Datastar morphs the
 /// fragment into the DOM by element id (default mode `outer`).
