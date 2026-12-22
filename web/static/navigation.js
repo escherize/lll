@@ -53,6 +53,62 @@ document.addEventListener('submit', async (event) => {
   }
 });
 
+// LLL-1005: say when the page has stopped receiving live updates. <body> owns
+// the stream, so this is the one datastar-fetch listener for it; requests from
+// any other element are ignored.
+const streamStatus = document.getElementById('stream-status');
+if (streamStatus) {
+  const [message, reload] = streamStatus.children;
+  let stream = 'live'; // or 'retrying', or 'stopped', which only a reload ends
+  let grace = 0;
+  const say = (text) => {
+    streamStatus.hidden = !text;
+    reload.hidden = stream !== 'stopped';
+    if (message.textContent !== text) message.textContent = text;
+  };
+  const paused = () => say('Live updates paused. Reconnecting.');
+  // Most reconnects take about a second; only a longer one is worth saying.
+  const pausedSoon = () => {
+    clearTimeout(grace);
+    grace = setTimeout(() => { if (!document.hidden) paused(); }, 3000);
+  };
+  reload.addEventListener('click', () => location.reload());
+  document.addEventListener('datastar-fetch', ({detail}) => {
+    if (detail.el !== document.body || stream === 'stopped') return;
+    if (detail.type === 'datastar-patch-elements') {
+      stream = 'live';
+      clearTimeout(grace);
+      say('');
+    } else if (detail.type === 'retrying' && stream === 'live') {
+      stream = 'retrying';
+      pausedSoon();
+    } else if (detail.type === 'retries-failed' || detail.type === 'finished') {
+      // Datastar closes a hidden tab's stream without 'finished', so this is
+      // always the end.
+      stream = 'stopped';
+      clearTimeout(grace);
+      say('Live updates stopped.');
+    }
+  });
+  // Showing a tab reopens its stream at once. Start the wait again, so coming
+  // back to a page that recovers does not flash the strip.
+  document.addEventListener('visibilitychange', () => {
+    if (stream === 'stopped') return;
+    clearTimeout(grace);
+    if (document.hidden) say('');
+    else if (stream === 'retrying') pausedSoon();
+  });
+  // A board on this machine still answers with no network, so ask it first.
+  window.addEventListener('offline', () => {
+    fetch('/static/navigation.js', {method: 'HEAD', cache: 'no-store'}).catch(() => {
+      if (stream !== 'stopped' && !document.hidden) paused();
+    });
+  });
+  window.addEventListener('online', () => {
+    if (stream === 'live') say('');
+  });
+}
+
 // LLL-447: the ⌘K palette's keyboard half. The markup is rendered with every
 // rail (shell.html) and the search half arrives from the server; what is left
 // is opening, filtering the static Go-to rows, and moving a selection. Plain

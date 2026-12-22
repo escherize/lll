@@ -77,6 +77,7 @@ provenance.
         <button type="button" class="btn primary" data-on:click="document.getElementById('new-title').value.trim() ? @post('/create', {contentType: 'form'}) : document.getElementById('new-title').focus()"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5 V10.5 M1.5 6 H10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg> New issue</button>
       </form>
     </header>
+    {{template "stream-status"}}
     <div id="flash" class="flash"{{if not .Page.Error}} hidden{{end}}>{{if .Page.Error}}{{.Page.Error}}{{end}}</div>
     {{/* The archive banner (TASK-210): an archived team's board still renders
          (reads are preserved, data untouched) but every write refuses, so
@@ -90,6 +91,11 @@ provenance.
 </div>
 </body>
 </html>{{end}}
+
+{{/* LLL-1005: says when live updates have paused or stopped. navigation.js
+     fills and shows it. Outside every morph target, so no broadcast clears
+     it, and not #flash, which every successful write clears. */}}
+{{define "stream-status"}}<div id="stream-status" class="stream-status" role="status" hidden><span></span><button type="button" class="btn" hidden>Reload</button></div>{{end}}
 
 {{define "board"}}<main id="board" class="board">
 {{range .Columns}}{{template "column" .}}
