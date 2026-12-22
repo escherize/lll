@@ -196,16 +196,22 @@ func TestRailAriaCurrentMarksActivePageAndCurrentTeam(t *testing.T) {
 
 func checkPageTemplateMainContent(src string) string {
 	for _, line := range strings.Split(src, "\n") {
-		if strings.Contains(line, `id="main-content"`) && strings.Contains(line, `class="main`) && strings.Contains(line, `tabindex="-1"`) {
+		if strings.Contains(line, `id="main-content"`) && strings.Contains(line, `class="main`) {
+			if strings.Contains(line, "tabindex=") {
+				return "static tabindex on #main-content breaks keyboard scrolling after content clicks"
+			}
 			return ""
 		}
 	}
-	return `missing .main element with id="main-content" and tabindex="-1"`
+	return `missing .main element with id="main-content"`
 }
 
 func TestShellSkipLinkAndEveryPageTemplateHasMainContent(t *testing.T) {
 	if msg := checkPageTemplateMainContent(`<div class="main">`); msg == "" {
 		t.Fatal("checkPageTemplateMainContent accepted a page template without #main-content")
+	}
+	if msg := checkPageTemplateMainContent(`<div id="main-content" class="main" tabindex="-1">`); msg == "" {
+		t.Fatal("checkPageTemplateMainContent accepted static tabindex on #main-content")
 	}
 	type teamVM struct {
 		Key, Name, Emoji, Href string

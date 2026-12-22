@@ -59,7 +59,43 @@ async page => {
   await page.keyboard.press('g');
   await page.keyboard.press('i');
   await page.waitForURL(/\/issues$/);
-  // /issues loads no Datastar: the sheet and chords are navigation.js alone.
+  // /issues loads no Datastar: the sheet, chords and skip-link scrolling are
+  // plain shell scripts alone. Both click -> PageDown and skip-link -> PageDown
+  // must scroll the inner container (.itbl-scroll).
+  await page.evaluate(() => {
+    const probe = document.createElement('p');
+    probe.id = 'scroll-probe';
+    probe.textContent = 'Scroll probe';
+    probe.style.height = '2200px';
+    document.querySelector('.itbl-scroll').append(probe);
+  });
+  await page.locator('#scroll-probe').click({position: {x: 10, y: 10}});
+  if (await page.evaluate(() => document.getElementById('main-content').hasAttribute('tabindex'))) {
+    throw new Error('#main-content kept tabindex after a content click');
+  }
+  await page.keyboard.press('PageDown');
+  await page.waitForFunction(() => document.querySelector('.itbl-scroll').scrollTop > 100);
+  await page.evaluate(() => {
+    document.querySelector('.itbl-scroll').scrollTo({top: 0});
+    const start = document.createElement('span');
+    start.tabIndex = -1;
+    document.body.prepend(start);
+    start.focus();
+    start.remove();
+  });
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  if (await page.evaluate(() => document.activeElement?.id) !== 'main-content') {
+    throw new Error('/issues skip link did not focus #main-content');
+  }
+  await page.keyboard.press('PageDown');
+  await page.waitForFunction(() => document.querySelector('.itbl-scroll').scrollTop > 100);
+  await page.evaluate(() => {
+    document.getElementById('scroll-probe').remove();
+    document.querySelector('.itbl-scroll').scrollTo({top: 0});
+    document.activeElement?.blur();
+  });
+
   await page.keyboard.press('?');
   await page.locator('#kbd-help[open]').waitFor();
   await page.keyboard.press('Escape');

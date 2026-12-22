@@ -7,7 +7,7 @@
 {{template "accent-head" .Rail}}
 <script type="module" src="/static/datastar.js"></script>
 </head>
-<body>{{template "icons"}}<div class="app perm-app">{{template "rail" .Rail}}<main id="main-content" class="main" tabindex="-1">
+<body>{{template "icons"}}<div class="app perm-app">{{template "rail" .Rail}}<main id="main-content" class="main">
 <header class="topbar"><div class="crumbs"><span>Workspace</span><span class="sep">›</span>{{if .Page.Ready}}<a href="/permissions">Permissions</a><span class="sep">›</span><span class="here">{{.Page.Selected.Name}}</span>{{else}}<span class="here">Permissions</span>{{end}}</div></header>
 <div class="perm-scroll"><div class="perm-page">
 <header class="perm-heading"><h1>Permissions</h1><p>Workspace responsibility and team access are separate. Review who can do what before changing a grant.</p></header>
