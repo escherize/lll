@@ -169,6 +169,7 @@ fn card_vm(issue: models.Issue) -> CardVM {
     children_progress: "",
     claim_holder: "",
     claim_agent: "",
+    claim_age: "",
     attachment_count: issue.attachments.length(),
     id: issue.id.string(),
     key: f"{issue.expand.team.key}-{issue.number}",
@@ -416,6 +417,7 @@ fn board_card(issue: models.Issue, claimed: Slice<models.Claim>) -> CardVM {
     card.claim_holder = held.expand.member.name
     if card.claim_holder == "" { card.claim_holder = "unknown member" }
     card.claim_agent = held.agent
+    card.claim_age = display.relative(held.created)
   } else { card.work_stale = true }
   card
 }
