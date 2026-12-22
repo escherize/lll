@@ -392,9 +392,17 @@ min-width 170px), 12px gaps, 14-16px page padding, columns top-aligned and
 independently scrollable. Cards stack with 5px gaps inside 6px column padding.
 
 **Issue page:** a two-column grid — fluid main column (issue text max-width
-760px, 28px/40px padding) plus a fixed 280px properties panel with a hairline
+760px, 28px top padding at the reading gutter) plus a fixed 280px properties panel with a hairline
 left border running the full height. Comments thread and composer sit under
 the main column at max-width 680px, separated by a hairline top border.
+
+**Two gutters (LLL-1046):** every page's content starts at one of two left
+edges. Pages of rows or columns (the board, issues, projects, docs index,
+search, errors) use `--gutter-list`, 16px. Pages you read (an issue, a doc,
+settings, permissions) use `--gutter-read`, 40px. Below 720px they are 12px and
+16px. The topbar and the notices under it use the list gutter on every page. A
+row's text sits on the gutter and its hover wash reaches past it. A new page
+uses one of these tokens for its left edge, never a number.
 
 **Create dialog:** a fixed overlay over the whole frame (z-index 60). It and
 the toast are the two surfaces that float. Everything else displaces content.

@@ -38,7 +38,11 @@
   --error-border: rgba(229, 83, 75, 0.4);
   --error-wash: rgba(229, 83, 75, 0.12);
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* The two left edges (LLL-1046): pages of rows, and pages you read. */
+  --gutter-list: 16px;
+  --gutter-read: 40px;
 }
+@media (max-width: 720px) { :root { --gutter-list: 12px; --gutter-read: 16px; } }
 
 * { box-sizing: border-box; }
 
@@ -240,7 +244,7 @@ html, body {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 16px;
+  padding: 0 var(--gutter-list);
   border-bottom: 1px solid var(--border);
 }
 .crumbs { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-weight: 500; }
@@ -321,7 +325,7 @@ input:focus, textarea:focus, select:focus {
 .st-icon, .pri-icon { flex: none; vertical-align: -2px; }
 
 .flash {
-  margin: 10px 16px 0;
+  margin: 10px var(--gutter-list) 0;
   padding: 6px 10px;
   border-radius: var(--radius);
   border: 1px solid var(--error-border);
@@ -334,7 +338,7 @@ input:focus, textarea:focus, select:focus {
    gray — informational, not an error, and quieter than the cards below. The
    live-update strip (LLL-1005) is the same kind of notice. */
 .archived-banner, .stream-status {
-  margin: 10px 16px 0;
+  margin: 10px var(--gutter-list) 0;
   padding: 6px 10px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
@@ -390,7 +394,7 @@ input:focus, textarea:focus, select:focus {
   flex: 1;
   display: flex;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 14px var(--gutter-list);
   overflow-x: auto;
   align-items: flex-start;
 }
@@ -475,7 +479,7 @@ input:focus, textarea:focus, select:focus {
   min-height: 100%;
 }
 .issue-detail { display: contents; }
-.issue-main { grid-area: main; padding: 28px 40px 0; max-width: 760px; }
+.issue-main { grid-area: main; padding: 28px var(--gutter-read) 0; max-width: 760px; }
 .issue-main .key { color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
 .issue-main .emoji { margin-left: 6px; font-size: 14px; }
 .issue-parent { margin: 0 0 12px; color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
@@ -505,14 +509,14 @@ input:focus, textarea:focus, select:focus {
   letter-spacing: -0.012em;
   line-height: 1.3;
 }
-.issue-desc { grid-area: description; color: var(--text-2); max-width: 68ch; margin: 0 40px 24px; }
+.issue-desc { grid-area: description; color: var(--text-2); max-width: 68ch; margin: 0 var(--gutter-read) 24px; }
 .attachment-count { display: inline-flex; align-items: center; gap: 2px; margin-left: 8px; color: var(--text-3); font-size: 11px; }
 /* LLL-784: the description editor's row. */
-.desc-edit-bar, .desc-edit { grid-area: descedit; margin: 0 40px 16px; max-width: 68ch; }
+.desc-edit-bar, .desc-edit { grid-area: descedit; margin: 0 var(--gutter-read) 16px; max-width: 68ch; }
 .desc-edit textarea { width: 100%; min-height: 160px; resize: vertical; font: inherit; }
 .desc-edit-foot { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 8px; }
 .desc-edit-foot .ni-hint { margin-right: auto; }
-.issue-attachments { grid-area: attachments; margin: 16px 40px; max-width: 680px; min-width: 0; }
+.issue-attachments { grid-area: attachments; margin: 16px var(--gutter-read); max-width: 680px; min-width: 0; }
 .issue-attachments h2 { font-size: 13px; margin-bottom: 12px; }
 .attachment-item { margin-bottom: 12px; }
 .attachment-item img, .attachment-item video { display: block; max-width: 100%; max-height: 320px; object-fit: contain; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; }
@@ -521,13 +525,13 @@ input:focus, textarea:focus, select:focus {
 .attachment-actions a { color: var(--text-2); overflow-wrap: anywhere; min-width: 0; }
 .attachment-actions a:hover { color: var(--text); }
 .attachment-actions form { flex-shrink: 0; margin-left: auto; }
-.attachment-upload { grid-area: upload; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 16px 40px; }
+.attachment-upload { grid-area: upload; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 16px var(--gutter-read); }
 .attachment-upload label { display: flex; flex-direction: column; gap: 5px; color: var(--text-2); min-width: 0; }
 .attachment-upload input { max-width: 100%; }
 .attachment-upload input::file-selector-button { color: var(--text); background: var(--bg-raised); border: 0; border-right: 1px solid var(--border); padding: 5px 8px; margin-right: 8px; cursor: pointer; }
-.deleted { grid-area: main; padding: 28px 40px; color: var(--text-2); }
+.deleted { grid-area: main; padding: 28px var(--gutter-read); color: var(--text-2); }
 
-.thread { grid-area: thread; margin: 0 40px; max-width: 680px; border-top: 1px solid var(--border); padding-top: 18px; }
+.thread { grid-area: thread; margin: 0 var(--gutter-read); max-width: 680px; border-top: 1px solid var(--border); padding-top: 18px; }
 /* LLL-424: related findings and comments are both .thread sections, and a
    named grid area places every element that claims it in the SAME cell - so
    an issue with both drew one over the other. The findings section gets its
@@ -597,7 +601,7 @@ input:focus, textarea:focus, select:focus {
 .md .mermaid { margin: 0 0 6px; }
 .md .mermaid svg { max-width: 100%; height: auto; }
 
-.composer { grid-area: comp; display: flex; gap: 10px; margin: 14px 40px 28px; max-width: 680px; align-items: flex-end; }
+.composer { grid-area: comp; display: flex; gap: 10px; margin: 14px var(--gutter-read) 28px; max-width: 680px; align-items: flex-end; }
 .composer textarea { flex: 1; min-height: 64px; resize: vertical; }
 
 .props {
@@ -841,7 +845,7 @@ input:focus, textarea:focus, select:focus {
   .rail.mobile-open { display: flex; width: 100%; max-height: 50dvh; overflow-y: auto; border-right: 0; border-bottom: 1px solid var(--border); }
   .rail > * { flex-shrink: 0; }
   .rail-group { margin-top: 12px; overflow-y: visible; }
-  .topbar { flex-wrap: wrap; height: auto; padding: 8px 12px; }
+  .topbar { flex-wrap: wrap; height: auto; padding: 8px var(--gutter-list); }
   .new-issue { width: 100%; }
   .new-issue input { flex: 1; width: auto; min-width: 0; }
   .ni-shade { width: calc(100vw - 20px); margin: 4vh auto auto; max-height: 92vh; max-height: 92dvh; }
@@ -851,7 +855,7 @@ input:focus, textarea:focus, select:focus {
   .ni-foot { display: grid; grid-template-columns: 1fr auto; }
   .ni-hint, .ni-more { grid-column: 1 / -1; }
   .ni-foot button { justify-self: end; white-space: nowrap; }
-  .board { padding: 10px 12px; }
+  .board { padding: 10px var(--gutter-list); }
   .column { flex: 0 0 240px; min-width: 240px; }
   .doc-scroll { align-content: start; }
   .issue-scroll {
@@ -859,13 +863,9 @@ input:focus, textarea:focus, select:focus {
     grid-template-areas: "main" "description" "descedit" "attachments" "props" "upload" "findings" "thread" "comp";
     grid-template-rows: auto auto auto auto auto auto auto auto auto;
   }
-  .issue-main, .deleted { padding: 20px 16px 0; }
-  .props { border-left: none; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 16px; }
-  .thread { margin: 0 16px; }
-  .composer { margin: 14px 16px 20px; }
-  .attachment-upload, .issue-attachments { margin: 16px; }
-  .issue-desc { margin: 0 16px 24px; }
-  .desc-edit-bar, .desc-edit { margin: 0 16px 16px; }
+  .issue-main, .deleted { padding: 20px var(--gutter-read) 0; }
+  .props { border-left: none; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 16px var(--gutter-read); }
+  .composer { margin: 14px var(--gutter-read) 20px; }
   .set-row { flex-wrap: wrap; }
   .set-field { flex-wrap: wrap; }
   .set-hint { flex-basis: 100%; padding-left: 82px; }
@@ -957,7 +957,7 @@ input:focus, textarea:focus, select:focus {
 .count.dim { opacity: 0.35; }
 
 /* ── filter bar (chips) ─────── */
-.filterbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 16px 0; }
+.filterbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px var(--gutter-list) 0; }
 .flt-add { position: relative; }
 .flt-plus {
   display: inline-flex; align-items: center; gap: 5px;
@@ -1220,7 +1220,7 @@ input:focus, textarea:focus, select:focus {
    the prose, and one raised row per record so a list of twenty labels still
    scans. Every row is its own form; the only orange on the page is the one
    Save that changes the whole workspace's colour, plus the focus rings. */
-.set-scroll { flex: 1; overflow-y: auto; padding: 28px 40px 40px; }
+.set-scroll { flex: 1; overflow-y: auto; padding: 28px var(--gutter-read) 40px; }
 /* LLL-446: the section nav and the section, side by side. The nav is narrow
    and quiet; the section keeps the reading measure it always had. */
 .set-layout { display: flex; align-items: flex-start; gap: 36px; }
@@ -1230,7 +1230,7 @@ input:focus, textarea:focus, select:focus {
    the team's own mark, the server's group is marked as the server's. That
    grouping is the page's claim about scope, so it is the one thing here
    allowed to be louder than a row of labels. */
-.set-nav { flex: none; width: 176px; position: sticky; top: 0; }
+.set-nav { flex: none; width: 176px; margin-left: -8px; position: sticky; top: 0; }
 .set-nav-group + .set-nav-group { margin-top: 22px; }
 .set-nav-group > h2 {
   display: flex; align-items: center; gap: 7px;
@@ -1268,12 +1268,12 @@ input:focus, textarea:focus, select:focus {
 @media (max-width: 720px) {
   /* The nav becomes a scrolling strip above the section: 176px of sticky
      column plus a row of inputs does not fit a phone. */
-  .set-scroll { padding: 16px 12px 24px; }
+  .set-scroll { padding: 16px var(--gutter-read) 24px; }
   .set-layout { flex-direction: column; gap: 18px; }
   .set-nav { position: static; width: 100%; display: flex; gap: 14px; overflow-x: auto; }
   .set-nav-group { flex: none; }
   .set-nav-group + .set-nav-group { margin-top: 0; }
-  .set-nav-group > h2 { padding: 0 6px; }
+  .set-nav-group > h2 { padding: 0 8px; }
   .set-nav a { display: inline-block; }
   .set-nav a span { display: none; }
 }
@@ -1404,7 +1404,7 @@ input:focus, textarea:focus, select:focus {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 10px 16px 0;
+  padding: 10px var(--gutter-list) 0;
 }
 .itbl-bar label {
   color: var(--text-3);
@@ -1425,8 +1425,9 @@ input:focus, textarea:focus, select:focus {
 .itbl-clear:hover { color: var(--text); }
 
 /* The table scrolls itself; the page never does. */
-.itbl-scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px 16px; }
+.itbl-scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px var(--gutter-list) 16px; }
 .itbl { width: 100%; border-collapse: collapse; }
+@media (min-width: 721px) { .itbl { width: calc(100% + 10px); margin-left: -10px; } }
 .itbl th {
   position: sticky;
   top: 0;
@@ -1494,8 +1495,7 @@ input:focus, textarea:focus, select:focus {
 
 /* LLL-1049: compact issue rows on phones. Show the last-updated age. */
 @media (max-width: 720px) {
-  .itbl-scroll { padding: 10px 12px 12px; }
-  .itbl-bar { padding: 10px 12px 0; }
+  .itbl-scroll { padding: 10px var(--gutter-list) 12px; }
   .itbl, .itbl tbody { display: block; }
   .itbl thead { display: none; }
   .itbl tbody tr {
@@ -1536,7 +1536,7 @@ input:focus, textarea:focus, select:focus {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin: 14px 16px 0;
+  margin: 14px var(--gutter-list) 0;
   max-width: 520px;
   padding: 5px 10px;
   background: var(--bg-panel);
@@ -1570,7 +1570,7 @@ input:focus, textarea:focus, select:focus {
 }
 .search-clear:hover { background: var(--bg-hover); color: var(--text); }
 
-.search-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 16px; }
+.search-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--gutter-list) 16px; }
 .search-note { color: var(--text-2); margin: 14px 0 8px; max-width: 68ch; }
 .search-note b { color: var(--text); font-weight: 600; }
 .results { list-style: none; margin: 0; padding: 0; }
@@ -1579,6 +1579,7 @@ input:focus, textarea:focus, select:focus {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 0 -8px;
   padding: 7px 8px;
   border-radius: var(--radius);
   color: inherit;
@@ -1649,11 +1650,12 @@ input:focus, textarea:focus, select:focus {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-.pj-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 16px; }
+.pj-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px var(--gutter-list) 16px; }
 .pj-group + .pj-group { margin-top: 16px; }
 .pj-group-toggle {
   display: flex; align-items: center; gap: 8px;
   min-height: 32px;
+  margin: 0 -8px;
   padding: 4px 8px;
   border-radius: var(--radius);
   list-style: none;
@@ -1664,11 +1666,12 @@ input:focus, textarea:focus, select:focus {
 .pj-group-title { font-weight: 600; }
 .pj-chevron { flex: none; color: var(--text-3); }
 .pj-group:not([open]) .pj-chevron { transform: rotate(-90deg); }
-.pj-group > .pj-row { margin-left: 22px; }
+.pj-group > .pj-row { margin-left: 14px; }
 .pj-row {
   display: flex;
   align-items: center;
   gap: 10px;
+  margin: 0 -8px;
   padding: 8px;
   border-radius: var(--radius);
   color: inherit;
