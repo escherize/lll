@@ -1600,8 +1600,12 @@ $_out"
   assert_not_contains "$asks_browser" "### Error" "asks browser errors"
   "$LIN" issue view ASKB-1 --json | python3 -c 'import json,sys; row=json.load(sys.stdin); assert row["needs_human"] is False and row["open_asks"] == [] and row["state"] == "in-review", row'
   "$LIN" issue ask ASKB-1 --json | python3 -c 'import json,sys; ask=json.load(sys.stdin)["items"][0]; assert ask["status"] == "answered" and ask["answer"] == "Ship behind the flag." and ask["answered_by"], ask'
-  assert_not_contains "$(wcurl -sf "$WEB/t/ASKB/issues")" 'class="card-ask"' "answered ask no longer marked in issues table"
-  assert_not_contains "$(wcurl -sf "$WEB/t/ASKB/issues?raw")" '· Needs human' "answered ask no longer marked in raw table"
+  answered_table=$(wcurl -sf "$WEB/t/ASKB/issues")
+  assert_contains "$answered_table" 'Needs a human browser' "answered issue stays in issues table"
+  assert_not_contains "$answered_table" 'class="card-ask"' "answered ask no longer marked in issues table"
+  answered_raw=$(wcurl -sf "$WEB/t/ASKB/issues?raw")
+  assert_contains "$answered_raw" 'Needs a human browser' "answered issue stays in raw table"
+  assert_not_contains "$answered_raw" '· Needs human' "answered ask no longer marked in raw table"
 
 
   # LLL-1006: a create whose connection drops is sent again, and stored once.
