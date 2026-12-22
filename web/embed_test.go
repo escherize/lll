@@ -194,6 +194,65 @@ func TestRailAriaCurrentMarksActivePageAndCurrentTeam(t *testing.T) {
 	}
 }
 
+func checkPageTemplateMainContent(src string) string {
+	for _, line := range strings.Split(src, "\n") {
+		if strings.Contains(line, `id="main-content"`) && strings.Contains(line, `class="main`) && strings.Contains(line, `tabindex="-1"`) {
+			return ""
+		}
+	}
+	return `missing .main element with id="main-content" and tabindex="-1"`
+}
+
+func TestShellSkipLinkAndEveryPageTemplateHasMainContent(t *testing.T) {
+	if msg := checkPageTemplateMainContent(`<div class="main">`); msg == "" {
+		t.Fatal("checkPageTemplateMainContent accepted a page template without #main-content")
+	}
+	type teamVM struct {
+		Key, Name, Emoji, Href string
+		Active                 bool
+	}
+	type favVM struct{ Key, Title, State string }
+	type viewVM struct{ Id, Name, Href string }
+	rail, err := Render("rail", struct {
+		TeamKey, Active, BoardBase, Me, Version string
+		Teams                                   []teamVM
+		Favorites                               []favVM
+		Views                                   []viewVM
+		Scoped, PermissionManagement            bool
+		BotOwner, AgentHint, AgentText          string
+	}{TeamKey: "ENG", BoardBase: "/t/ENG/", Version: "1.0.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const wantSkip = `<a class="skip-link" href="#main-content">Skip to content</a>`
+	if !strings.HasPrefix(rail, wantSkip) {
+		t.Errorf("rail does not begin with skip link:\n%s", rail)
+	}
+
+	files, err := fs.Glob(Assets(), "templates/*.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := 0
+	for _, name := range files {
+		raw, err := fs.ReadFile(Assets(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := string(raw)
+		if !strings.Contains(src, `{{template "rail"`) && !strings.Contains(src, `-page"}}`) {
+			continue
+		}
+		pages++
+		if msg := checkPageTemplateMainContent(src); msg != "" {
+			t.Errorf("%s: %s", name, msg)
+		}
+	}
+	if pages < 9 {
+		t.Fatalf("checked %d page templates, want at least 9", pages)
+	}
+}
+
 func BenchmarkRender(b *testing.B) {
 	b.Run("cached", func(b *testing.B) {
 		for b.Loop() {

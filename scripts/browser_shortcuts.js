@@ -12,6 +12,23 @@ async page => {
   // The board may redirect to its team (/t/ENG/); every 'stayed put' check
   // compares against where it actually landed.
   const home = await path();
+
+  // LLL-1025: first Tab reveals the skip link, Enter lands on #main-content,
+  // and 'c' and 'g' shortcuts still work from there.
+  await page.keyboard.press('Tab');
+  if (!await page.evaluate(() => document.activeElement?.classList.contains('skip-link'))) {
+    throw new Error('first Tab did not focus .skip-link');
+  }
+  await page.keyboard.press('Enter');
+  if (await page.evaluate(() => document.activeElement?.id) !== 'main-content') {
+    throw new Error('Enter on skip link did not focus #main-content');
+  }
+  await page.keyboard.press('c');
+  await page.locator('#ni-form').waitFor({state: 'visible'});
+  await page.keyboard.press('Escape');
+  await page.locator('#ni-form').waitFor({state: 'hidden'});
+  await page.evaluate(() => document.activeElement?.blur());
+
   await page.keyboard.press('?');
   await page.locator('#kbd-help[open]').waitFor();
   await page.keyboard.press('Escape');

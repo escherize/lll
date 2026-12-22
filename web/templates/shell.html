@@ -18,7 +18,8 @@
      HTML: where the Markdown form and the CLI are. Hidden from sighted users
      (.agent-hint) and from screen readers (aria-hidden). ?raw never renders
      a template, so it never carries this line. */}}
-{{define "rail"}}<p class="agent-hint" aria-hidden="true">{{.AgentHint}}</p>
+{{define "rail"}}<a class="skip-link" href="#main-content">Skip to content</a>
+<p class="agent-hint" aria-hidden="true">{{.AgentHint}}</p>
 <button id="nav-toggle" class="nav-toggle" type="button" aria-controls="rail" aria-expanded="false">Navigation</button>
 <nav id="rail" class="rail" aria-label="Workspace">
 <div class="workspace"><span class="mark">L</span> lll</div>
