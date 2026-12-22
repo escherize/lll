@@ -9,7 +9,8 @@ import (
 
 // notifyClaimedIssueEdit runs in the issue update's audit transaction, after
 // the edit succeeds. It covers native PATCH and the custom assignment route.
-// The claim itself is neither updated nor renewed.
+// The claim itself is neither updated nor renewed. Model cascades without
+// an authenticated editor carry no actor stamp and skip notification.
 func notifyClaimedIssueEdit(tx core.App, issue *core.Record, changes map[string]fieldChange) error {
 	by, stamped := issue.Get(auditActorKey).(releaser)
 	if !stamped {

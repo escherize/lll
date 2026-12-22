@@ -533,7 +533,7 @@ for who in [beta['token'], su]:
 assert note['body'] in [c['body'] for c in state()['comments']]
 p = cli('issue', 'view', key, '--raw')
 assert p.returncode == 0 and "- **claim-beta** (" in p.stdout, p.stdout
-assert ('**system**' in p.stdout) == bool(system_ids), p.stdout
+assert '**system**' in p.stdout, p.stdout
 print('System comments: author_kind refused from any request, server-shaped member text stays the member\'s, forced releases read as the releaser')
 
 # LLL-662 (b): 'issue next' reads the claims, not only the assignee. The

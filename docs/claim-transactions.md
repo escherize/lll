@@ -48,8 +48,9 @@ response's `forced` field is true when a comment was written. The CLI spelling
 is `lll issue release KEY --force [--reason -]`, with the reason on stdin
 when supplied.
 
-The expiry announcement, the one comment the server writes on its own,
-carries `author_kind: "system"` (LLL-654); every other comment has `""`. No
+Expiry announcements and claimed-issue edit notifications carry
+`author_kind: "system"` (LLL-654), with no member author. Other comments
+have `""`. No
 request may set the field or edit a system comment, and a member's comment
 is always authored by that member, so neither kind of record can be planted
 by hand. Comments written before this are not relabelled. Only a comment's
@@ -57,7 +58,7 @@ author may edit or delete it (a superuser still moderates), and every comment
 the server writes, the forced-release record included, carries
 `server_record`: no request may edit it and no member may delete it. The forced-release
 comment is not system: it embeds the releaser's reason, so it stays the
-releaser's, attributed and labelled like any comment. Both bodies name a
+releaser's, attributed and labelled like any comment. Server-written notices name a
 member only when everyone who sees the issue's team may see that member;
 otherwise they say "a member outside this team" (LLL-633).
 
@@ -103,6 +104,19 @@ refused while a claim exists, for every caller, because the claim relation
 cascades and the hold would vanish with no record. `lll issue delete KEY
 --force` releases the claim first, under the release rule, then deletes. A
 team deletion still cascades through its issues and claims.
+
+## Editing a claimed issue
+
+An edit by someone other than the holder adds a system comment if it changes
+`title`, `description`, `state`, `priority` or `parent`. The comment names the
+editor and every changed field. It asks the holder to re-read the issue.
+The holder's own edits are silent. A different non-empty agent label on the
+same member counts as another session.
+
+The claim ID, holder and renewal clock stay intact. The comment and edit
+commit together, so a failure to write the comment also fails the edit.
+Expiry announcements commit after the release. Internal cascades without
+an editor skip the edit notification.
 
 ## Expiry and renewal
 
