@@ -388,7 +388,8 @@ document.addEventListener('focusin', (event) => {
 });
 document.addEventListener('pointerdown', (event) => {
   const panel = document.getElementById('issue-properties');
-  if (!panel || !(event.target instanceof Node) || !panel.contains(event.target)) {
+  const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+  if (!panel || !target || !panel.contains(target) || !target.closest('select, input, button, textarea, a, label')) {
     lastPropertyFocus = null;
   }
 }, true);
