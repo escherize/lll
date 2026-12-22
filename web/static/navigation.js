@@ -270,7 +270,9 @@ if (palette && typeof palette.showModal === 'function') {
   });
   // Closing the dialog can leave focus on the hidden #cmdk-q input, which
   // would swallow subsequent single-key shortcuts like '/' and g-chords.
+  // Guard with palette.open so a queued close event never blurs a reopened palette.
   palette.addEventListener('close', () => {
+    if (palette.open) return;
     if (palette.contains(document.activeElement)) document.activeElement.blur();
   });
 }
