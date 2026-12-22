@@ -106,7 +106,7 @@ func TestLoopbackHostAllowed(t *testing.T) {
 			t.Errorf("bind %q host %q: %v, want %v", c.bind, c.host, got, c.ok)
 		}
 	}
-	h := LoopbackHostGuard("127.0.0.1", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	h := LoopbackHostGuard("127.0.0.1", "", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	req := httptest.NewRequest(http.MethodGet, "http://rebind.attacker.example:8100/api/health", nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)

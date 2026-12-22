@@ -104,10 +104,17 @@ func loopbackHostAllowed(bind, requestHost string) bool {
 }
 
 // LoopbackHostGuard wraps the board's handler with the same check the API
-// listener applies. bind is the listen address without a port.
-func LoopbackHostGuard(bind string, next http.Handler) http.Handler {
+// listener applies. bind is the listen address without a port. serveName is
+// the Tailscale Serve name a loopback board also answers (LLL-1066), "" for
+// none; Serve keeps the browser's Host. A board that answers it refuses Funnel
+// requests, which come from the public internet.
+func LoopbackHostGuard(bind, serveName string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !loopbackHostAllowed(bind, r.Host) {
+		if serveName != "" && viaFunnel(r) {
+			http.Error(w, funnelMessage, http.StatusForbidden)
+			return
+		}
+		if !loopbackHostAllowed(bind, r.Host) && !servedName(serveName, r) {
 			http.Error(w, loopbackHostMessage, http.StatusForbidden)
 			return
 		}

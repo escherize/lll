@@ -1,0 +1,33 @@
+import "go:regexp"
+import "go:strings"
+
+import "config"
+import "flags"
+import "pb"
+
+// `lll up --trust-tailscale NAME` (LLL-1066): the boot's half. The gate's half
+// is serve/tailscale.lis.
+
+/// The settings with Tailscale identities trusted at `raw`, or why not. The
+/// board and the API must listen on loopback only. The tailnet address will
+/// not do either: a peer that connects to it directly can write the header.
+fn trust_tailscale(settings: config.Settings, raw: string) -> Result<config.Settings, pb.CliError> {
+  let name = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(raw)), ".")
+  if !regexp.MustCompile(r"^[a-z0-9-]+(\.[a-z0-9-]+)+\.ts\.net$").MatchString(name) {
+    return Err(flags.usage_error(f"--trust-tailscale needs this machine's full Tailscale name, such as box.tail1234.ts.net, not '{raw}'; 'tailscale serve status' prints it"))
+  }
+  if !loopback_bind(settings) {
+    return Err(flags.usage_error(f"--trust-tailscale refuses a board that listens on {settings.bind()}: whoever reaches that address directly can forge the Tailscale login
+listen on loopback only: drop --bind and unset LLL_BIND; 'tailscale serve' reaches the board there"))
+  }
+  Ok(settings.with_tailscale_name(name))
+}
+
+/// The banner's lines, none with the flag off.
+fn tailscale_lines(name: string, port: int) -> Slice<string> {
+  if name == "" { return [] }
+  [
+    f"tailscale  members sign in at https://{name}/ by Tailscale login, once you run: tailscale serve --bg {port}",
+    "tailscale  WARNING any program on this machine can sign in as any person on this board",
+  ]
+}

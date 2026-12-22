@@ -94,7 +94,8 @@ fn is_read_method(method: string) -> bool {
 /// of the address bar.
 ///
 /// Resolution order (LLL-545): the board token, then a team-scoped link
-/// ("KEY.MAC"), then a member's own token. Anything else is refused. A
+/// ("KEY.MAC"), then a member's own token, then, only with
+/// --trust-tailscale, a Tailscale login. Anything else is refused. A
 /// member token costs one /api/lll/access round trip here, and nothing
 /// later in the request asks again.
 fn admit(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>) -> Option<Viewer> {
@@ -159,9 +160,11 @@ fn admit(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>) -> Option
       return None
     }
   }
-  let Some(viewer) = cookie_viewer(ctx, cookie, want) else {
-    refused(w, r)
-    return None
+  let viewer = match cookie_viewer(ctx, cookie, want) {
+    Some(v) => v,
+    // Nothing the browser holds works. Tailscale may still say who it is
+    // (serve/tailscale.lis); without --trust-tailscale this only refuses.
+    None => tailscale_viewer(ctx, w, r)?,
   }
   if is_read_method(r.Method) && query != "" {
     http.Redirect(w, r, without_board_token(r), 303)
@@ -790,6 +793,12 @@ fn gate_page(title: string, body: string, referrer: bool) -> string {
 /// 303s back without the token. One way in, reachable by paste as well as by
 /// hand-edited URL.
 fn refused(w: http.ResponseWriter, r: Ref<http.Request>) {
+  refused_saying(w, r, "")
+}
+
+/// The 401 page, with `note` (markup, its dynamic text escaped) above the
+/// form when there is more to say.
+fn refused_saying(w: http.ResponseWriter, r: Ref<http.Request>, note: string) {
   if is_page_write(r) {
     refuse(w, r, "this browser is no longer signed in to the board; reload the page to sign in", 401)
     return
@@ -805,6 +814,7 @@ fn refused(w: http.ResponseWriter, r: Ref<http.Request>) {
   let body = f"<h1>401: this board is gated</h1>
 <p>The lll board only answers requests that carry its board token.</p>
 {wrong}
+{note}
 <form method='get' class='gate-fields'>
 <label for='board_token'>
 <span>Paste your board token</span>

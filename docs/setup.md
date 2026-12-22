@@ -129,6 +129,9 @@ addresses. It does not bind every interface; without Tailscale it shares on
 the LAN only. The board keeps its token across restarts. To choose an address or create private
 handoffs, see [server operations](server-operations.md).
 
+To let people on your tailnet in without a link, see
+[Sign in with Tailscale](server-operations.md#sign-in-with-tailscale).
+
 ## Database administration
 
 The optional database console is for operators. See
