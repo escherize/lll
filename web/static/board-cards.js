@@ -492,7 +492,7 @@
   const expandHashTarget = () => {
     if (!location.hash.startsWith('#comment-')) return;
     const target = document.getElementById(location.hash.slice(1));
-    const fold = target?.closest?.('.bot-fold');
+    const fold = target?.closest?.('.bot-fold-items')?.closest?.('.bot-fold');
     if (!fold) return;
     const id = fold.dataset.foldId;
     if (!id) return;

@@ -151,7 +151,7 @@ fn bot_comment_shows_via_owner_only_when_the_owner_was_expanded() {
   assert hidden.via == "" && hidden.avatar.bot
   assert person.via == "" && !person.avatar.bot
 
-  let assert Ok(html) = render("comments", CommentsVM { comments: [owned, hidden, person] })
+  let assert Ok(html) = render("comments", comments_vm([owned, hidden, person]))
   assert html.contains("<b>bot-ci</b> · via alice · ")
   assert strings.Count(html, "via ") == 1
   assert strings.Count(html, "title=\"bot member\"") == 2
@@ -314,9 +314,9 @@ fn answer_shortcut_and_comment_label_render_in_templates() {
 // LLL-1020: each comment age links to #comment-<id>.
 #[test]
 fn comment_age_links_to_its_comment_anchor() {
-  let assert Ok(html) = render("comments", CommentsVM {
-    comments: [CommentVM { id: "cmt42", author: "alice", age: "2m ago", age_time: AgeVM { text: "2m ago", .. }, .. }],
-  })
+  let assert Ok(html) = render("comments", comments_vm([
+    CommentVM { id: "cmt42", author: "alice", age: "2m ago", age_time: AgeVM { text: "2m ago", .. }, .. },
+  ]))
   assert html.contains("id=\"comment-cmt42\"")
   assert html.contains("<a class=\"comment-link\" href=\"#comment-cmt42\">2m ago</a>")
 }
@@ -347,7 +347,7 @@ fn ages_render_time_tags_with_utc_titles_and_keep_raw_unchanged() {
   assert strings.Count(table_html, age_html) == 2
 
   let cmt = comment_vm(decoded_comment(f"{{\"id\":\"c1\",\"created\":\"{ts}\",\"body\":\"hi\",\"expand\":{{\"author\":{{\"name\":\"alice\"}}}}}}"))
-  let assert Ok(cmt_html) = render("comments", CommentsVM { comments: [cmt] })
+  let assert Ok(cmt_html) = render("comments", comments_vm([cmt]))
   assert cmt_html.contains(f"<a class=\"comment-link\" href=\"#comment-c1\">{age_html}</a>")
 
   let ask = ask_vm(models.IssueAsk { id: "a1", status: "open", question: "When?", created: ts, .. })

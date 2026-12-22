@@ -1911,7 +1911,7 @@ $_out"
   }")
   assert_contains "$livefold_after" 'livefold-passed' "browser: already-visible and live-arrived bot comments stay visible"
   "$LIN" issue delete "$LIVEFOLD_KEY" --yes >/dev/null
-  "$LIN" issue delete "$FOLD_KEY" --force --reason "e2e cleanup" --yes >/dev/null
+  "$LIN" issue delete --confirm-admin "$FOLD_KEY" --force --reason "e2e cleanup" --yes >/dev/null
   "$LIN" bot remove --confirm-admin bot-fold-probe --force --yes >/dev/null
 
   playwright-cli -s="$BROWSER_SESSION" close >/dev/null 2>&1 || true
