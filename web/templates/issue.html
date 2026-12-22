@@ -124,8 +124,9 @@
 <button type="button" class="btn primary" data-on:click="@post('/comment', {contentType: 'form'})">Comment</button>
 </form>{{end}}
 
-{{define "attachment-upload"}}<form id="attachment-upload" class="attachment-upload" enctype="multipart/form-data" data-on:submit="evt.preventDefault(); @post('/attachments/upload', {contentType: 'form'})">
+{{define "attachment-upload"}}<form id="attachment-upload" class="attachment-upload" enctype="multipart/form-data" data-on:input="el.elements.idempotency_key.value = crypto.getRandomValues(new Uint32Array(4)).join('-')" data-on:submit="evt.preventDefault(); @post('/attachments/upload', {contentType: 'form'})">
 <input type="hidden" name="key" value="{{.}}">
+<input type="hidden" name="idempotency_key" data-init="el.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
 <label>Attach a file <input type="file" name="file" required></label>
 <button type="submit" class="btn">Upload</button>
 </form>{{end}}

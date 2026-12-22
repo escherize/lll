@@ -61,6 +61,34 @@ async page => {
     must(await comments('one of two') === 1 && await comments('two of two') === 1, 'two different comments in a row were not both stored');
     must(await comments('meant twice') === 2, 'the same comment sent twice on purpose was not stored twice');
 
+    // LLL-1035: the same for an upload. The page's own fetch loses the answer
+    // here, because a routed request does not carry a file's bytes.
+    const upload = async (name, keyed) => {
+      await page.evaluate(([name, keyed]) => {
+        const real = window.fetch;
+        window.uploadsSent = 0;
+        window.fetch = async (url, options) => {
+          if (!String(url).endsWith('/attachments/upload')) return real(url, options);
+          const answer = await real(url, options);
+          if (++window.uploadsSent > 1) { window.fetch = real; return answer; }
+          await answer.text();
+          throw new TypeError('Failed to fetch');
+        };
+        const form = document.getElementById('attachment-upload');
+        const picked = new DataTransfer();
+        picked.items.add(new File(['sent twice'], name));
+        form.elements.file.files = picked.files;
+        form.elements.file.dispatchEvent(new Event('input', {bubbles: true}));
+        form.elements.idempotency_key.disabled = !keyed;
+      }, [name, keyed]);
+      await page.locator('#attachment-upload button').click();
+      await page.waitForFunction(() => window.uploadsSent === 2 && !document.getElementById('attachment-upload').elements.file.files.length, null, {timeout: 15000});
+      await page.reload();
+      return page.locator('.attachment-item', {hasText: name.split('.')[0]}).count();
+    };
+    must(await upload('keyed_upload.txt', true) === 1, 'a dropped connection attached the file twice');
+    must(await upload('unkeyed_upload.txt', false) === 2, 'control: an unkeyed resend did not attach the file twice');
+
     await page.goto(`${base}/t/KEYW/`);
     sent = await dropNext('/create');
     await page.locator('#new-title').fill('dropped quick issue');
