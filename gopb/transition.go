@@ -40,8 +40,8 @@ const (
 	// ClaimForceReleased: a forced close took another's hold; it owes the
 	// forced-release comment.
 	ClaimForceReleased = "force-released"
-	// ClaimLeft: a move by anyone but the holder leaves the hold alone. A
-	// PATCH carries no force and writes no comment.
+	// ClaimLeft: another member or session moves the issue, keeps the hold
+	// and owes an edit notice when the state changes.
 	ClaimLeft = "left"
 )
 
