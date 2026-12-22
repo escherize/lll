@@ -1,5 +1,6 @@
 import "go:net/http"
 import "go:strings"
+import "go:unicode"
 
 import "models"
 import "pb"
@@ -46,13 +47,15 @@ fn search_page(
       },
     }
   }
-  let page = SearchVM { team_key: team.key, q, results }
+  let mut page = SearchVM { team_key: team.key, q, results }
   // ?raw beats ?fragment: a raw fetch is a one-shot answer, not a datastar
   // event, so it short-circuits before the fragment branch.
   if wants_raw(w, r) {
     write_raw(w, search_raw(page))
     return
   }
+  let terms = search.tokenize(q)
+  page.results = results.map(|hit| highlight_hit(hit, terms))
   // LLL-447: the ⌘K palette asks the same question from every page and shows
   // the top few hits. Same engine, same team, same URL contract - only the
   // frame differs, so the palette can never rank a result differently from
@@ -147,4 +150,45 @@ fn search_hits(ctx: pb.Client, team: models.Team, q: string, scoped: bool) -> Re
     }
   }
   Ok(out)
+}
+
+/// Keep the displayed text intact while marking every occurrence of the
+/// ranker's query tokens. Case folding uses one rune per original rune, so
+/// changing UTF-8 byte widths cannot move a match into the wrong character.
+fn search_parts(text: string, terms: Slice<string>) -> Slice<SearchPartVM> {
+  let original = text.runes()
+  if original.is_empty() { return [] }
+  let lower = original.map(unicode.ToLower)
+  let mut matched = Slice.make<bool>(original.length())
+  for term in terms {
+    let needle = term.runes()
+    let size = needle.length()
+    if size == 0 || size > lower.length() { continue }
+    for start in 0..(lower.length() - size + 1) {
+      if lower[start..start + size].equals(needle) {
+        for i in start..start + size { matched[i] = true }
+      }
+    }
+  }
+  let mut parts: Slice<SearchPartVM> = []
+  let mut start = 0
+  for i in 1..original.length() {
+    if matched[i] != matched[start] {
+      parts = parts.append(SearchPartVM { text: original[start..i] as string, matched: matched[start] })
+      start = i
+    }
+  }
+  parts.append(SearchPartVM { text: original[start..] as string, matched: matched[start] })
+}
+
+fn highlight_hit(hit: SearchHitVM, terms: Slice<string>) -> SearchHitVM {
+  let title = if hit.doc.slug != "" { hit.doc.title } else { hit.card.title }
+  SearchHitVM {
+    title_parts: search_parts(title, terms),
+    snippet_parts: hit.snippets.map(|snippet| SearchSnippetVM {
+      label: snippet.label,
+      lines: snippet.lines.map(|line| search_parts(line, terms)),
+    }),
+    ..hit
+  }
 }

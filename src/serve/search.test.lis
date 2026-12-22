@@ -2,6 +2,8 @@ import "go:io/fs"
 import "go:github.com/escherize/lll/web"
 import "go:strings"
 
+import "search"
+
 // LLL-447: the ⌘K palette's destinations are written by hand in shell.html,
 // which is the one place they can drift from the routes that exist. A link
 // to a settings section that was renamed is a 404 nobody finds until they
@@ -46,4 +48,34 @@ fn the_palette_answers_on_its_own_id() {
   let script = fs.ReadFile(web.Assets(), "static/navigation.js").unwrap_or([]) as string
   assert script.contains("cmdkSearch")
   assert script.contains("getElementById('cmdk-results')")
+}
+
+#[test]
+fn search_highlights_keep_case_and_unicode_rune_offsets() {
+  let parts = search_parts("K Claim EXPIRY 日本語クイックスタート İ", search.tokenize("k claim expiry 日本語 i"))
+  assert parts.filter(|p| p.matched).map(|p| p.text).equals(["K", "Claim", "EXPIRY", "日本語", "İ"])
+  assert parts.map(|p| p.text).join("") == "K Claim EXPIRY 日本語クイックスタート İ"
+  assert search_parts("aaaa", search.tokenize("aaa")).filter(|p| p.matched).map(|p| p.text).equals(["aaaa"])
+  assert search_parts("untouched", []).map(|p| p.text).equals(["untouched"])
+  assert search_parts("", ["empty"]).is_empty()
+}
+
+#[test]
+fn search_highlights_escape_text_in_both_html_surfaces_and_keep_raw() {
+  let q = "<script>"
+  let hits = [
+    SearchHitVM { card: CardVM { key: "TST-1", title: "<script>hello</script>", .. }, snippets: [search.Snippet { label: "description", lines: ["> <script>hello</script>"] }], .. },
+    SearchHitVM { doc: DocHitVM { slug: "test", title: "A SCRIPT example", url: "/t/TST/doc/test", .. }, .. },
+  ]
+  let before = SearchVM { team_key: "TST", q, results: hits }
+  let after = SearchVM { team_key: "TST", q, results: hits.map(|h| highlight_hit(h, search.tokenize(q))) }
+  let assert Ok(page) = render("search-results", after)
+  let assert Ok(palette) = render("cmdk-results", after)
+  for html in [page, palette] {
+    assert html.contains("&lt;<mark>script</mark>&gt;hello&lt;/<mark>script</mark>&gt;")
+    assert html.contains("A <mark>SCRIPT</mark> example")
+    assert !html.contains("<script>")
+  }
+  assert page.contains("&gt; &lt;<mark>script</mark>&gt;hello")
+  assert search_raw(after) == search_raw(before)
 }
