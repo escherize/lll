@@ -1415,6 +1415,8 @@ input:focus, textarea:focus, select:focus {
 .itbl-bar label:first-of-type { margin-left: 0; }
 .itbl-bar select { min-width: 0; max-width: 100%; text-overflow: ellipsis; font-size: 12.5px; padding: 3px 6px; }
 .itbl-bar .btn { font-size: 12.5px; padding: 3px 10px; margin-left: 4px; }
+/* The bar wraps on a phone, and what starts a line starts at the gutter. */
+@media (max-width: 720px) { .itbl-bar label, .itbl-bar .btn { margin-left: 0; } }
 .itbl-clear {
   color: var(--text-3);
   font-size: 11.5px;

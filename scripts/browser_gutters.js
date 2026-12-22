@@ -3,16 +3,30 @@
 // from the left edge of the main area.
 async page => {
   const origin = await page.evaluate(() => location.origin);
+  // Each page, with the rows that must be on it and on the gutter. A selector
+  // that matches nothing is an error, so a renamed class cannot hide its row.
   const pages = {
-    list: ['/t/__TEAM__/', '/t/__TEAM__/issues', '/t/__TEAM__/projects', '/t/__TEAM__/docs', '/t/__TEAM__/search?q=__WORD__', '/t/NOSUCHTEAM/'],
-    read: ['/issue/__KEY__', '/t/__TEAM__/doc/__SLUG__', '/settings', '/permissions'],
+    list: {
+      '/t/__TEAM__/': ['.column'],
+      '/t/__TEAM__/issues': ['.itbl-bar', '.itbl tbody tr'],
+      '/t/__TEAM__/projects': ['.pj-group-toggle'],
+      '/t/__TEAM__/docs': ['.itbl-bar', '.dl-row'],
+      '/t/__TEAM__/search?q=__WORD__': ['.sr'],
+      '/t/NOSUCHTEAM/': ['.flash'],
+    },
+    read: {
+      '/issue/__KEY__': ['.issue-main', '.issue-desc', '.thread > h2', '.composer'],
+      '/t/__TEAM__/doc/__SLUG__': ['.issue-main', '.issue-desc'],
+      '/settings': ['.set-nav h2', '.set-nav a'],
+      '/permissions': ['.perm-heading'],
+    },
   };
   const report = [], wrong = [];
   for (const width of [1720, 1280, 390]) {
     await page.setViewportSize({width, height: 900});
-    for (const [kind, paths] of Object.entries(pages)) for (const path of paths) {
+    for (const [kind, paths] of Object.entries(pages)) for (const [path, selectors] of Object.entries(paths)) {
       await page.goto(origin + path);
-      const seen = await page.evaluate(kind => {
+      const seen = await page.evaluate(([kind, selectors]) => {
         const main = document.getElementById('main-content');
         const left = main.getBoundingClientRect().left;
         const skip = '.topbar, dialog, script, style, option, [hidden], .perm-hidden-label';
@@ -28,16 +42,27 @@ async page => {
         }
         for (const el of main.querySelectorAll('svg, input, select, textarea, button, .btn, .column, .flash, .set-nav-mark')) add(el, el.getBoundingClientRect());
         const first = root => Math.min(...seen.filter(([, el]) => root.contains(el)).map(([x]) => x));
-        // Rows sit on the gutter too, not only the bar or heading above them.
+        const want = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--gutter-${kind}`));
+        // A wrapped bar starts a new line with whichever control came next.
+        const lines = bar => {
+          const starts = new Map();
+          for (const el of bar.children) {
+            const box = el.getBoundingClientRect();
+            const y = Math.round((box.top + box.height / 2) / 8);
+            if (box.width && !starts.has(y)) starts.set(y, Math.round(box.left - left));
+          }
+          return [...starts.values()];
+        };
         const rows = {};
-        for (const row of ['.itbl tr:not(.itbl-empty)', '.pj-group-toggle', '.dl-row', '.sr', '.set-nav a', '.set-nav h2', '.thread > h2', '.issue-desc', '.composer', '.perm-heading', '.perm-section']) {
-          const found = [...main.querySelectorAll(row)].map(first).filter(Number.isFinite);
-          // On a phone the settings nav is one sideways strip: only its first item is at the edge.
-          if (found.length) rows[row] = row.startsWith('.set-nav') ? Math.min(...found) : found.find(x => x !== Math.min(...found)) ?? found[0];
+        for (const row of selectors) {
+          let found = [...main.querySelectorAll(row)];
+          // The columns, and the settings nav on a phone, are one sideways strip: only its first item is at the edge.
+          if (row === '.column' || row.startsWith('.set-nav')) found = found.slice(0, 1);
+          found = found.flatMap(el => row === '.itbl-bar' ? lines(el) : [first(el)]).filter(Number.isFinite);
+          rows[row] = found.length ? found.find(x => x !== want) ?? want : 'missing';
         }
-        const token = getComputedStyle(document.documentElement).getPropertyValue(`--gutter-${kind}`);
-        return {first: first(main), rows, want: parseFloat(token)};
-      }, kind);
+        return {first: first(main), rows, want};
+      }, [kind, selectors]);
       const line = `${width} ${kind} ${path}: ${seen.first} ${JSON.stringify(seen.rows)} (gutter ${seen.want})`.replaceAll('"', '');
       report.push(line);
       if ([seen.first, ...Object.values(seen.rows)].some(x => x !== seen.want)) wrong.push(line);
