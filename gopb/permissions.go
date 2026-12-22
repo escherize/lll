@@ -367,6 +367,7 @@ func (proof *writableMembership) execute(preview bool) (permissionPlan, error) {
 }
 
 func registerPermissionRoutes(routes *router.Router[*core.RequestEvent]) {
+	registerPermissionBotDisable(routes)
 	routes.GET("/api/lll/permissions/support", func(re *core.RequestEvent) error {
 		return re.JSON(http.StatusOK, map[string]any{"supported": true, "version": 2})
 	})
