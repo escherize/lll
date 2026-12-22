@@ -84,7 +84,7 @@ fn web_base(ctx: pb.Client) -> Result<string, pb.CliError> {
   let web_url = board_web_url(cfg.web_url, src.web_url, home.web_url)
   if web_url == "" && cfg.web_url != "" {
     let who = match src.web_url {
-      Some(config.Source.RepoFile(path)) | Some(config.Source.HomeFile(path)) => path,
+      Some(config.Source.RepoFile(path)) | Some(config.Source.HomeFile(path)) | Some(config.Source.Bot(path)) => path,
       Some(config.Source.Env(name)) | Some(config.Source.Flag(name)) => name,
       Some(config.Source.Default) | None => "the configuration",
     }

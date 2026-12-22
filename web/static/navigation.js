@@ -53,6 +53,63 @@ document.addEventListener('submit', async (event) => {
   }
 });
 
+// LLL-1005: say when the page has stopped receiving live updates. <body> owns
+// the stream; the datastar-fetch listener below (LLL-1007) hands its events
+// to streamEvent and keeps every other element's for itself.
+let streamEvent = () => {};
+const streamStatus = document.getElementById('stream-status');
+if (streamStatus) {
+  const [message, reload] = streamStatus.children;
+  let stream = 'live'; // or 'retrying', or 'stopped', which only a reload ends
+  let grace = 0;
+  const say = (text) => {
+    streamStatus.hidden = !text;
+    reload.hidden = stream !== 'stopped';
+    if (message.textContent !== text) message.textContent = text;
+  };
+  const paused = () => say('Live updates paused. Reconnecting.');
+  // Most reconnects take about a second; only a longer one is worth saying.
+  const pausedSoon = () => {
+    clearTimeout(grace);
+    grace = setTimeout(() => { if (!document.hidden) paused(); }, 3000);
+  };
+  reload.addEventListener('click', () => location.reload());
+  streamEvent = (type) => {
+    if (stream === 'stopped') return;
+    if (type === 'datastar-patch-elements') {
+      stream = 'live';
+      clearTimeout(grace);
+      say('');
+    } else if (type === 'retrying' && stream === 'live') {
+      stream = 'retrying';
+      pausedSoon();
+    } else if (type === 'retries-failed' || type === 'finished') {
+      // Datastar closes a hidden tab's stream without 'finished', so this is
+      // always the end.
+      stream = 'stopped';
+      clearTimeout(grace);
+      say('Live updates stopped.');
+    }
+  };
+  // Showing a tab reopens its stream at once. Start the wait again, so coming
+  // back to a page that recovers does not flash the strip.
+  document.addEventListener('visibilitychange', () => {
+    if (stream === 'stopped') return;
+    clearTimeout(grace);
+    if (document.hidden) say('');
+    else if (stream === 'retrying') pausedSoon();
+  });
+  // A board on this machine still answers with no network, so ask it first.
+  window.addEventListener('offline', () => {
+    fetch('/static/navigation.js', {method: 'HEAD', cache: 'no-store'}).catch(() => {
+      if (stream !== 'stopped' && !document.hidden) paused();
+    });
+  });
+  window.addEventListener('online', () => {
+    if (stream === 'live') say('');
+  });
+}
+
 // LLL-447: the ⌘K palette's keyboard half. The markup is rendered with every
 // rail (shell.html) and the search half arrives from the server; what is left
 // is opening, filtering the static Go-to rows, and moving a selection. Plain
@@ -64,12 +121,26 @@ if (palette && typeof palette.showModal === 'function') {
   const goTo = document.getElementById('cmdk-goto');
   const none = document.getElementById('cmdk-none');
   const results = document.getElementById('cmdk-results');
+  const defaultNoneText = none ? none.textContent : '';
+  const failedShortText = 'Search did not answer.';
+  const failedNoneText = 'Search did not answer. Enter tries the search page.';
+  let searchFailed = false;
   // The server's answer says its own empty case ("no issue matches x"), so
   // this line is only for the case it cannot cover: nothing typed matches a
   // destination and no answer has arrived, including when the fetch never
-  // happens at all.
+  // happens at all, or when the search request failed. Keep the Enter-to-search
+  // hint visible only when no selectable row is shown, so it never contradicts
+  // what Enter actually opens.
   const sayNone = () => {
-    if (none) none.hidden = shown().length > 0 || results.childElementCount > 0;
+    const hasRows = shown().length > 0;
+    for (const hint of results.querySelectorAll('[data-cmdk-enter-hint]')) {
+      hint.hidden = hasRows;
+    }
+    if (!none) return;
+    none.textContent = searchFailed
+      ? (hasRows ? failedShortText : failedNoneText)
+      : defaultNoneText;
+    none.hidden = !searchFailed && (hasRows || results.childElementCount > 0);
   };
   const shown = () => [...palette.querySelectorAll('[data-cmdk-item]')]
     .filter((el) => el.offsetParent !== null);
@@ -120,6 +191,7 @@ if (palette && typeof palette.showModal === 'function') {
   const ask = () => {
     const q = field.value.trim();
     if (!q) {
+      searchFailed = false;
       results.innerHTML = '';
       sayNone();
       return;
@@ -127,13 +199,19 @@ if (palette && typeof palette.showModal === 'function') {
     const request = new AbortController();
     pending = request;
     fetch(endpoint + '&q=' + encodeURIComponent(q), {signal: request.signal})
-      .then((res) => (res.ok ? res.text() : ''))
+      .then((res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        return res.text();
+      })
       .then((html) => {
         if (request.signal.aborted) return;
         // The server answers with the whole #cmdk-results element; keep this
         // page's node and take its children, so the id survives.
         const parsed = new DOMParser().parseFromString(html, 'text/html');
-        results.innerHTML = parsed.getElementById('cmdk-results')?.innerHTML ?? '';
+        const fragment = parsed.getElementById('cmdk-results');
+        if (!fragment) throw new Error('missing #cmdk-results');
+        searchFailed = false;
+        results.innerHTML = fragment.innerHTML;
         // The list changed, so where the old selection sat means nothing:
         // take the top of the new one. Enter has to follow the best match,
         // not whichever destination happened to be selected while the
@@ -141,11 +219,18 @@ if (palette && typeof palette.showModal === 'function') {
         select(shown()[0]);
         sayNone();
       })
-      .catch(() => {});
+      .catch(() => {
+        if (request.signal.aborted) return;
+        searchFailed = true;
+        results.innerHTML = '';
+        select(shown()[0]);
+        sayNone();
+      });
   };
   field.addEventListener('input', () => {
     // Invalidate immediately, including a response already reading its body.
     if (pending) pending.abort();
+    searchFailed = false;
     results.innerHTML = '';
     filter();
     clearTimeout(timer);
@@ -159,10 +244,18 @@ if (palette && typeof palette.showModal === 'function') {
       event.preventDefault();
       move(-1);
     } else if (event.key === 'Enter') {
-      const target = palette.querySelector('.cmdk-sel') || shown()[0];
+      const items = shown();
+      const target = items.find((el) => el.classList.contains('cmdk-sel')) || items[0];
       if (target) {
         event.preventDefault();
         target.click();
+      } else {
+        const q = field.value.trim();
+        const searchHref = goTo.querySelector('[data-cmdk-search-page]')?.getAttribute('href');
+        if (q && searchHref) {
+          event.preventDefault();
+          window.location.assign(searchHref + '?q=' + encodeURIComponent(q));
+        }
       }
     }
   });
@@ -249,4 +342,32 @@ document.addEventListener('click', async event => {
   button.textContent = copied ? 'Copied' : 'Copy failed';
   clearTimeout(state.restore);
   state.restore = setTimeout(() => { button.textContent = state.label; }, 1600);
+});
+
+// LLL-1007: say when a write does not reach the server. Datastar sends a
+// dropped request again for about three minutes before it gives up, so the
+// first message comes after 3 seconds of trying. Refusals from the board
+// itself arrive as flash patches, not here. The live stream belongs to the
+// body and is not a write: its events go to the status strip.
+const stillTrying = 'The change has not reached the server yet. Still trying.';
+const stalledWrites = new Map(); // element that sent the write -> its timer
+document.addEventListener('datastar-fetch', ({detail: {type, el}}) => {
+  if (el === document.body) return streamEvent(type);
+  // The create dialog shows its errors inside itself, above the page's shade.
+  const target = el.closest('form')?.elements.flash_target?.value || 'flash';
+  const say = (text) => {
+    const flash = document.getElementById(target);
+    if (!flash) return;
+    flash.textContent = text;
+    flash.hidden = !text;
+  };
+  if (type === 'retrying') {
+    if (!stalledWrites.has(el)) stalledWrites.set(el, setTimeout(say, 3000, stillTrying));
+  } else if (type === 'error' || type === 'retries-failed') {
+    say('The change did not reach the server. Try again.');
+  } else if (type === 'finished') {
+    clearTimeout(stalledWrites.get(el));
+    stalledWrites.delete(el);
+    if (!stalledWrites.size && document.getElementById(target)?.textContent === stillTrying) say('');
+  }
 });

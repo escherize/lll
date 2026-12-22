@@ -5,6 +5,7 @@ response. Pasted into a fresh shell, the prompt lists the owner's teams only.
 The token never appears again: not on a reload, not on the live stream, not
 in the server log. Read-only, team-link, board-token and bot viewers cannot
 mint, and a viewer cannot mint for a team it cannot see."""
+from concurrent.futures import ThreadPoolExecutor
 import html
 import json
 import os
@@ -199,6 +200,14 @@ with tempfile.TemporaryDirectory(prefix='lll-546-') as directory:
         assert set(members()) == before, set(members()) ^ before
         assert call(api, '/api/collections/issues/records?perPage=1', token=bot_tok)[0] == 200, \
             'a refused re-mint rotated the existing bot token'
+
+        # LLL-1035: the form delivered twice at once makes one bot and shows
+        # one token. The name is unique, so the other copy is refused.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            copies = list(pool.map(lambda _: post(rw_tok, {'name': 'twice', 'team': 'ALPHA'}), range(2)))
+        assert set(members()) == before | {'bot-twice'}, set(members()) ^ before
+        assert sum(bool(TOKEN.search(html.unescape(str(body)))) for _, body in copies) == 1, copies
+        before = set(members())
 
         # A team key or url outside the prompt allowlist is refused on both
         # paths before any bot exists (LLL-546 review; the server never

@@ -30,6 +30,16 @@ pub fn create_comment_once(
   ctx.post_idempotent(collection_path("comments"), body, key)
 }
 
+/// create_comment from the board's composer: create_issue_from_form's rules.
+pub fn create_comment_from_form(
+  ctx: pb.Client,
+  caller: pb.Caller,
+  comment: models.NewComment,
+  key: string,
+) -> Result<string, pb.CliError> {
+  ctx.post_idempotent_as(caller, collection_path("comments"), encode(comment, "comment")?, key)
+}
+
 #[json]
 struct CommentBody { body: string }
 

@@ -300,7 +300,7 @@ fn superuser_auth_failed(ctx: pb.Client, e: pb.CliError) -> pb.CliError {
 were almost certainly sent to the wrong server. Name it: --url <your server url>",
     Some(config.Source.Flag(spelling)) => wrong_server(spelling),
     Some(config.Source.Env(name)) => wrong_server(name),
-    Some(config.Source.RepoFile(path)) | Some(config.Source.HomeFile(path)) => wrong_server(path),
+    Some(config.Source.RepoFile(path)) | Some(config.Source.HomeFile(path)) | Some(config.Source.Bot(path)) => wrong_server(path),
     None => wrong_server("--url"),
   }
   e.with_message(f"{msg}\n{line}")
@@ -433,9 +433,12 @@ fn bot_create(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   // Resolved before anything is created or minted, so a refusal leaves the
   // bot and its current token as they were.
   let (limit, keys) = bot_limit(ctx, tok, p)?
+  // LLL-1003: a bot limited to one team gets LLL_TEAM in its --env lines,
+  // so sourcing the file (or `lll --bot`) also fixes the team, and a shell's
+  // inherited LLL_TEAM cannot send it to a team it cannot see.
   let team = if keys.is_empty() {
     prompt_team(ctx, tok, format, "")?
-  } else if format == BotFormat.Env { "" } else { keys[0] }
+  } else if format == BotFormat.Env && keys.length() > 1 { "" } else { keys[0] }
   let url = ctx.settings.config().map_err(pb.failed)?.url
   tokens.check_prompt_values(url, team, name)?
   let existing = records.find_member_as(ctx, tok, name)?
@@ -573,7 +576,7 @@ fn bot_create_spec() -> Slice<flags.Flag> {
   spec = spec.append(
     flags.Flag {
       name: "--env",
-      help: "print only the two export lines (LLL_URL, LLL_TOKEN), e.g. > agent.env",
+      help: "print only the export lines (LLL_URL, LLL_TOKEN, and LLL_TEAM when\nthe bot has exactly one --team), e.g. > bot-NAME.env for 'lll --bot NAME'",
       ..,
     },
   )
@@ -689,7 +692,7 @@ fn bot_credential(
   if !regexp.MustCompile("^[A-Za-z0-9._-]+$").MatchString(tok) {
     return Err(pb.failed("the minted token contains characters lll cannot paste safely into a shell; nothing was printed"))
   }
-  if format == BotFormat.Env { return Ok(output.env(tokens.agent_env(url, tok))) }
+  if format == BotFormat.Env { return Ok(output.env(tokens.agent_env_for_team(url, tok, team))) }
   if format == BotFormat.Json {
     return json_value(BotCredentialPacket { name, url, token: tok, team }, "bot credentials")
   }
