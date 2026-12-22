@@ -1608,11 +1608,20 @@ $_out"
   printf 'url = "%s"\ntoken = "%s"\nagents = "allow"\n' "$LLL_URL" "$LLL_TOKEN" > "$ASK_HOME/lll/lll.toml"
   chmod 600 "$ASK_HOME/lll/lll.toml"
   env -u LLL_TOKEN LLL_CONFIG_HOME="$ASK_HOME" "$LIN" issue ask ASKB-1 "Ship behind a flag?" --agent wt-a >/dev/null
+  # LLL-1016: the reload-only table and its raw output mark the same issue.
+  assert_contains "$(wcurl -sf "$WEB/t/ASKB/issues")" 'class="card-ask" title="Ship behind a flag?">Needs human' "issues table shows open ask"
+  assert_contains "$(wcurl -sf "$WEB/t/ASKB/issues?raw")" 'Needs a human browser · Needs human' "raw table shows open ask"
   asks_browser=$(pw_step "browser: asks (browser_asks.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_asks.js)")
   assert_contains "$asks_browser" "Asks browser passed" "asks browser result"
   assert_not_contains "$asks_browser" "### Error" "asks browser errors"
   "$LIN" issue view ASKB-1 --json | python3 -c 'import json,sys; row=json.load(sys.stdin); assert row["needs_human"] is False and row["open_asks"] == [] and row["state"] == "in-review", row'
   "$LIN" issue ask ASKB-1 --json | python3 -c 'import json,sys; ask=json.load(sys.stdin)["items"][0]; assert ask["status"] == "answered" and ask["answer"] == "Ship behind the flag." and ask["answered_by"], ask'
+  answered_table=$(wcurl -sf "$WEB/t/ASKB/issues")
+  assert_contains "$answered_table" 'Needs a human browser' "answered issue stays in issues table"
+  assert_not_contains "$answered_table" 'class="card-ask"' "answered ask no longer marked in issues table"
+  answered_raw=$(wcurl -sf "$WEB/t/ASKB/issues?raw")
+  assert_contains "$answered_raw" 'Needs a human browser' "answered issue stays in raw table"
+  assert_not_contains "$answered_raw" '· Needs human' "answered ask no longer marked in raw table"
 
 
   # LLL-1006: a create whose connection drops is sent again, and stored once.

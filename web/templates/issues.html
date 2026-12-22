@@ -74,7 +74,7 @@
 <tbody>
 {{range .Rows}}<tr id="issue-{{.Id}}">
 <td class="c-id"><a href="/issue/{{.Key}}">{{.Key}}</a></td>
-<td class="c-title"><a href="/issue/{{.Key}}">{{.Title}}</a>{{if .Emoji}}<span class="emoji">{{.Emoji}}</span>{{end}}</td>
+<td class="c-title"><a href="/issue/{{.Key}}">{{.Title}}</a>{{if .Emoji}}<span class="emoji">{{.Emoji}}</span>{{end}}{{if .Ask}}<span class="card-ask" title="{{.Ask}}">Needs human</span>{{end}}</td>
 <td class="c-state">{{template "state-icon" .State}}<span>{{.StateLabel}}</span></td>
 <td class="c-prio"><span class="pri-slot">{{template "priority-icon" .Prio}}</span><span>{{.PrioLabel}}</span></td>
 <td class="c-labels">{{range .Labels}}<span class="chip"><span class="dot" style="background:{{if .Color}}{{.Color}}{{else}}var(--text-3){{end}}"></span>{{.Name}}</span>{{end}}</td>
