@@ -110,9 +110,16 @@
      below, and the reason both sit outside the issue morph boundary.
 
      cmd/ctrl+enter sends. Enter alone must stay a newline - comments are
-     markdown and multi-line by default. */}}
-{{define "comment-composer"}}<form id="comment-form" class="composer">
+     markdown and multi-line by default.
+
+     idempotency_key names one comment, so a send the network repeats stores
+     it once (LLL-1006). Editing the text makes a new key, because the server
+     refuses changed text under a used one; a successful send replaces this
+     form, which makes a new key too. getRandomValues, not randomUUID: that
+     one is missing on a plain-HTTP board. */}}
+{{define "comment-composer"}}<form id="comment-form" class="composer" data-on:input="el.elements.idempotency_key.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
 <input type="hidden" name="key" value="{{.}}">
+<input type="hidden" name="idempotency_key" data-init="el.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
 <textarea name="body" placeholder="Leave a comment…" data-on:keydown="(evt.metaKey || evt.ctrlKey) &amp;&amp; evt.key === 'Enter' &amp;&amp; (evt.preventDefault(), @post('/comment', {contentType: 'form'}))"></textarea>
 <button type="button" class="btn primary" data-on:click="@post('/comment', {contentType: 'form'})">Comment</button>
 </form>{{end}}

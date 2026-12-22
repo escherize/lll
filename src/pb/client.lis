@@ -175,6 +175,19 @@ impl Client {
     self.send_content_options("POST", path, payload, "application/json", "", key, Budget.Request)
   }
 
+  /// post_idempotent as `caller` (LLL-1006): a board viewer's keyed create
+  /// rides the viewer's token. key "" sends no header, a plain create.
+  pub fn post_idempotent_as(self, caller: Caller, path: string, payload: string, key: string) -> Result<string, CliError> {
+    match caller {
+      Caller.Process => self.post_idempotent(path, payload, key),
+      Caller.Member(tok) => {
+        self.check_board()?
+        let (cfg, src) = self.settings.traced().map_err(failed)?
+        request_options(cfg.url, "POST", path, payload, bearer(tok), src.url, "application/json", "", key, Budget.Request, "")
+      },
+    }
+  }
+
   /// PATCH a JSON payload to a path and return the response body.
   pub fn patch(self, path: string, payload: string) -> Result<string, CliError> {
     self.send("PATCH", path, payload)

@@ -59,6 +59,7 @@ MAP = re.compile(r'\bMap\b')
 STATE_TYPES_ALLOWED = {
     ('models.NewIssue', 'create_issue'): 'the create path: a new issue starts in a state, with no claim to transition',
     ('models.NewIssue', 'create_issue_once'): 'the create path, with an idempotency key',
+    ('models.NewIssue', 'create_issue_from_form'): 'the create path from a board form, with the key the page sent (LLL-1006)',
     ('models.Issue', 'update_issue'): 'the record as read; the update sends IssueFields, never the record',
     ('models.Issue', 'reread'): 'decoded from the server after a 412, never encoded',
 }

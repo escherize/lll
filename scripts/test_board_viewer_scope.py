@@ -257,6 +257,20 @@ with tempfile.TemporaryDirectory(prefix='lll-545-') as directory:
         flash('/create', rw_tok, {'team': 'ALPHA', 'title': 'created by the viewer'})
         made = call(api, '/api/collections/issues/records?perPage=200', token=su)[1]['items']
         assert next(i for i in made if i['title'] == 'created by the viewer')['creator'] == rw_rec['id']
+        # LLL-1006: one form delivered twice stores once, as the viewer; a new
+        # key, or no key, stores again.
+        for tok, author in [(rw_tok, rw_rec['id']), (full, None)]:
+            for path, form, table, field, owner in [
+                    ('/comment', {'key': 'ALPHA-1', 'body': f'keyed {author}'}, 'comments', 'body', 'author'),
+                    ('/create', {'team': 'ALPHA', 'title': f'keyed {author}'}, 'issues', 'title', 'creator')]:
+                def rows():
+                    found = call(api, f'/api/collections/{table}/records?perPage=200', token=su)[1]['items']
+                    return [r for r in found if r[field] == f'keyed {author}']
+                for key, want in [(f'k1 {author}', 1), (f'k1 {author}', 1), (f'k2 {author}', 2), ('', 3), ('', 4)]:
+                    code, text = flash(path, tok, dict(form, idempotency_key=key))
+                    assert code == 200 and ' hidden role="alert"' in text, (path, key, text)
+                    assert len(rows()) == want, (path, key, rows())
+                assert author is None or {r[owner] for r in rows()} == {author}, rows()
         flash('/claim', rw_tok, {'key': 'ALPHA-1', 'member_id': 'whatever-the-button-said'})
         claims = call(api, '/api/collections/claims/records', token=su)[1]['items']
         assert [c['member'] for c in claims if c['issue'] == ia['id']] == [rw_rec['id']], claims

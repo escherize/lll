@@ -1599,6 +1599,13 @@ $_out"
   "$LIN" issue ask ASKB-1 --json | python3 -c 'import json,sys; ask=json.load(sys.stdin)["items"][0]; assert ask["status"] == "answered" and ask["answer"] == "Ship behind the flag." and ask["answered_by"], ask'
 
 
+  # LLL-1006: a create whose connection drops is sent again, and stored once.
+  "$LIN" team create --key KEYW -n "Keyed writes browser" >/dev/null
+  "$LIN" issue create --team KEYW -t "Keyed writes browser" >/dev/null
+  keyed_writes=$(pw_step "browser: keyed writes (browser_keyed_writes.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_keyed_writes.js)")
+  assert_contains "$keyed_writes" 'keyed writes passed' "browser: a resent create is stored once"
+  assert_not_contains "$keyed_writes" "### Error" "keyed writes browser errors"
+
   # LLL-101: save/reorder one row while other rows have unsaved drafts.
   for suffix in A B; do
     "$LIN" label create -n "Draft label $suffix" >/dev/null
