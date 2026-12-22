@@ -54,6 +54,18 @@ class CIParts(unittest.TestCase):
         self.assertIn('depends = ["build", "test", "e2e"]', mise)
         self.assertIn('. scripts/task_env.sh; bash scripts/e2e.sh"', mise)
 
+    def test_binary_artifacts_are_main_only_and_cover_release_platforms(self):
+        workflow = (ROOT / ".github" / "workflows" / "gate.yml").read_text()
+        binary_job = workflow.split("\n  binaries:\n", 1)[1].split("\n  #", 1)[0]
+        self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", binary_job)
+        self.assertIn("needs: context", binary_job)
+        self.assertEqual(
+            set(re.findall(r"os: (\w+), arch: (\w+)", binary_job)),
+            {("darwin", "arm64"), ("linux", "amd64"), ("linux", "arm64")},
+        )
+        self.assertIn("lll-${{ matrix.os }}-${{ matrix.arch }}-${{ github.sha }}", binary_job)
+        self.assertIn("scripts/build-ci-binary.sh", binary_job)
+
 
 if __name__ == "__main__":
     unittest.main()
