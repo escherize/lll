@@ -69,7 +69,7 @@ fn fetch_issue_rows(
   rows: query.IssueFilter,
   sort: string,
 ) -> Result<models.IssueList, pb.CliError> {
-  let mut path = f"/api/collections/issues/records?perPage={table_page_size()}&expand=team,assignee,labels&sort={url.QueryEscape(sort)}"
+  let mut path = f"/api/collections/issues/records?perPage={table_page_size()}&expand=team,assignee,labels,{records.asks_expand()}&sort={url.QueryEscape(sort)}"
   let filter = query.filter(rows)
   if filter != "" { path = f"{path}&filter={url.QueryEscape(filter)}" }
   let mut issues = models.IssueList { .. }
