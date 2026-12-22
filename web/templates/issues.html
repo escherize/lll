@@ -41,6 +41,8 @@
       <input type="hidden" name="sort" value="{{.Page.Sort}}">
       <label for="f-state">State</label>
       <select id="f-state" name="state"><option value="">Any</option>{{range .Page.States}}<option value="{{.Value}}"{{if eq .Value $.Page.State}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      <label for="f-prio">Priority</label>
+      <select id="f-prio" name="prio"><option value="">Any</option>{{range .Page.Prios}}<option value="{{.Value}}"{{if eq .Value $.Page.Prio}} selected{{end}}>{{.Label}}</option>{{end}}</select>
       <label for="f-assignee">Assignee</label>
       <select id="f-assignee" name="assignee"><option value="">Anyone</option>{{range .Page.Members}}<option value="{{.}}"{{if eq . $.Page.Assignee}} selected{{end}}>{{.}}</option>{{end}}</select>
       <label for="f-label">Label</label>
@@ -48,7 +50,7 @@
       <label for="f-project">Project</label>
       <select id="f-project" name="project"><option value="">Any</option>{{range .Page.ProjectNames}}<option value="{{.}}"{{if eq . $.Page.Project}} selected{{end}}>{{.}}</option>{{end}}</select>
       <button type="submit" class="btn">Filter</button>
-      {{if or .Page.State .Page.Assignee .Page.Label .Page.Project}}<a class="itbl-clear" href="{{.Page.ClearHref}}">Clear</a>{{end}}
+      {{if or .Page.State .Page.Assignee .Page.Label .Page.Project .Page.Prio}}<a class="itbl-clear" href="{{.Page.ClearHref}}">Clear</a>{{end}}
     </form>
     {{template "issues-table" .Page}}
   </div>

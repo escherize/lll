@@ -569,7 +569,7 @@ password in its own data directory's .lll-admin.json."),
     Some(n) => (share_lines(n.links, chosen, ctx.settings.board_token()), n.also_listen),
     None => ([], []),
   }
-  streamed(serve.run_server(ctx, chosen, also, refresh, p.given("--admin-ui"), capabilities, shared.append(agent...)))
+  streamed(serve.run_server(ctx, chosen, also, refresh, p.given("--admin-ui"), capabilities, shared.append(agent...), scratch))
 }
 
 /// Pure. The warning for an API that started on another port than the

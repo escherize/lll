@@ -1,0 +1,28 @@
+import "go:strings"
+
+// LLL-1047: the page is only worth comparing against if every template
+// renders with the stress data in it, and no id names two elements.
+#[test]
+fn design_page_renders_every_specimen_with_unique_ids() {
+  let Ok(vm) = design_vm() else { panic("a specimen failed to render") };
+  let Ok(html) = render("design-page", PageVM { rail: RailVM { .. }, page: vm }) else { panic("design page failed") };
+  // The fixtures decode: a broken record would render as an empty one.
+  let issue = design_stress_issue()
+  assert issue.labels.length() == 12 && issue.expand.labels.all(|l| l.name != "")
+  assert issue.state().map_or("", |s| s.wire()) == "in-progress" && issue.expand.assignee.owner == "dm-person"
+  assert html.contains(DESIGN_PERSON) && html.contains("DESIGN-1")
+  for group in vm.groups {
+    assert group.specimens.all(|s| strings.TrimSpace(s.html as string) != "")
+  }
+  let mut seen = Map.new<string, bool>()
+  for part in html.split(" id=\"")[1..] {
+    let id = strings.SplitN(part, "\"", 2)[0]
+    if seen.get(id).is_some() { panic(f"two elements have the id {id}") }
+    seen[id] = true
+  }
+  let Ok(card) = render("card-body", board_card(design_stress_issue(), design_claims())) else { panic("card failed") };
+  assert strings.Count(card, "class=\"chip\"") == 12
+  for want in [DESIGN_TITLE, DESIGN_PERSON, DESIGN_BOT, DESIGN_AGENT, "Needs human", "No issues match this filter.", "No projects yet.", "No docs yet.", "was deleted.", "class=\"flash flash-ok\"", "src=\"/t/NOSUCHTEAM/\""] {
+    assert html.contains(want)
+  }
+}

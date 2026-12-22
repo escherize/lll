@@ -275,6 +275,8 @@ assert_contains "$(column "$board" in-progress)" "ENG-2" "ENG-2 in in-progress c
 assert_contains "$board" 'id="new-issue"' "board has new-issue form"
 assert_contains "$board" "datastar" "board loads Datastar"
 wcurl -sf "$WEB/static/theme.css" >/dev/null || fail "static css served"
+# LLL-1047: the design specimens exist on `lll up --scratch` only.
+[ "$(wcurl -s -o /dev/null -w '%{http_code}' "$WEB/_design")" = "404" ] || fail "a normal board serves /_design"
 
 # LLL-1023: content validators revalidate assets without bypassing login.
 for asset in theme.css datastar.js mermaid.min.js; do

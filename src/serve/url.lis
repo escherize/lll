@@ -8,8 +8,8 @@ import "pb"
 // and the /issues table (TASK-94 AC#3). One param per dimension, values are
 // the names and slugs the rest of lll speaks, several values in one dimension
 // are comma-joined ("state=todo,done"), and parts are emitted in a fixed
-// order so the same view always builds the same URL. `prio` and `hide`
-// (hidden lanes) are board-only today, but they ride the same struct and the
+// order so the same view always builds the same URL. `hide`
+// (hidden lanes) is board-only, but it rides the same struct and the
 // same encoder so /issues can never grow a second dialect.
 
 /// View state as the URL carries it: raw, still comma-joined, unvalidated.

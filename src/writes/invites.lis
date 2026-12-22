@@ -1,0 +1,36 @@
+import "go:encoding/json"
+import "go:net/url"
+import "pb"
+
+#[json]
+pub struct OutstandingInvite {
+  pub id: string,
+  pub creator: string,
+  pub teams: Slice<string>,
+  pub mode: string,
+  pub expires: string,
+}
+
+pub fn outstanding_invites(ctx: pb.Client) -> Result<Slice<OutstandingInvite>, pb.CliError> {
+  require_invite_management(ctx)?
+  let raw = ctx.get("/api/lll/invites")?
+  let mut invites: Slice<OutstandingInvite> = []
+  json.Unmarshal(raw.bytes(), &invites).map_err(|e| pb.failed(f"decoding invites: {e}"))?
+  Ok(invites)
+}
+
+#[json]
+struct CancelInviteResponse { cancelled: bool }
+
+pub fn cancel_invite(ctx: pb.Client, id: string) -> Result<(), pb.CliError> {
+  require_invite_management(ctx)?
+  let raw = ctx.post(f"/api/lll/invites/{url.PathEscape(id)}/cancel", "{}")?
+  let mut reply = CancelInviteResponse { .. }
+  json.Unmarshal(raw.bytes(), &reply).map_err(|e| pb.failed(f"decoding invite cancellation: {e}"))?
+  if !reply.cancelled { return Err(pb.failed("the server did not confirm the cancellation")) }
+  Ok(())
+}
+
+fn require_invite_management(ctx: pb.Client) -> Result<(), pb.CliError> {
+  require_capability(ctx, "invites.manage", "/api/lll/invites/support", "invite management; upgrade the server before retrying")
+}

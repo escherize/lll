@@ -9,6 +9,7 @@ import "models"
 import "output"
 import "pb"
 import "records"
+import "writes"
 
 // `lll invite create` (LLL-544; doc scoped-access-invites): a single-use,
 // expiring link that lets one person join with the named teams and mode.
@@ -18,6 +19,23 @@ import "records"
 
 pub fn invite_commands() -> Slice<flags.Command> {
   [
+    flags.Command {
+      name: "list",
+      access: flags.Access.Read,
+      summary: "list outstanding invites",
+      spec: [flags.Flag { name: "--json", help: "print invites as JSON", .. }],
+      run: invite_list,
+      ..,
+    },
+    flags.Command {
+      name: "cancel",
+      access: flags.Access.Write,
+      summary: "cancel an outstanding invite by ID",
+      spec: [flags.Flag { name: "--json", help: "print the cancellation receipt as JSON", .. }],
+      positional: "ID",
+      run: invite_cancel,
+      ..,
+    },
     flags.Command {
       name: "create",
       access: flags.Access.Write,
@@ -34,9 +52,9 @@ fn invite_intro() -> string {
 form for new visitors; a signed-in person accepts into their existing account.
 Acceptance adds the invited teams while keeping their current login and teams. The link works once and expires after 7 days.
 
-Only a person with read-write access to every team, or a superuser, can
-create invites. A team-scoped or read-only member, a bot, and a member with
-an owner are refused: ask a full member to create the link.
+A workspace Admin, a person with a retained all-team read-write grant, or a
+superuser can create, list and cancel invites. Run lll invite list to find
+outstanding invites, then lll invite cancel ID to cancel one.
 
 For a group, repeat --for: lll invite create --team ENG --for Sloan --for Maksym.\nIt prints one message to send, with a separate single-use link per person. Labels\nare for the sender; each person chooses their own name when joining. On a partial\nfailure, keep the links printed and retry only the pending names.\n\nLink-based members use the token login shown after joining, not a password.\nTo give a colleague an email and password login for the CLI instead, use
 'lll member invite NAME --email EMAIL'."
@@ -303,4 +321,22 @@ fn shareable_invite_base(api: string, candidate: string) -> Result<string, pb.Cl
     ))
   }
   Ok(board)
+}
+
+fn invite_list(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
+  let invites = writes.outstanding_invites(input.ctx)?
+  if input.parsed.given("--json") { return json_value(invites, "invites") }
+  let rows = invites.map(|i| f"{i.id}  {i.creator}  {strings.Join(i.teams, ", ")}  {i.mode}  {i.expires}")
+  Ok(output.text(strings.Join(["ID  CREATOR  TEAMS  MODE  EXPIRES"].append(rows...), "\n") + "\n"))
+}
+
+#[json]
+struct InviteCancellation { id: string, cancelled: bool }
+
+fn invite_cancel(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
+  let id = input.parsed.first()
+  if id == "" { return Err(flags.usage_error(f"usage: {input.usage}")) }
+  writes.cancel_invite(input.ctx, id)?
+  if input.parsed.given("--json") { return json_value(InviteCancellation { id, cancelled: true }, "invite cancellation") }
+  Ok(output.line(f"Cancelled invite {id}"))
 }

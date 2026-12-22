@@ -91,6 +91,9 @@ for flag in ('--scratch',):
                 urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
             with opener.open(login, timeout=3) as response:
                 assert response.status == 200 and 'board_token' not in response.url
+            # LLL-1047: a scratch board serves the design specimens.
+            with opener.open(f'http://127.0.0.1:{web}/_design', timeout=3) as response:
+                assert 'Design specimens' in response.read().decode()
         finally:
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGTERM)

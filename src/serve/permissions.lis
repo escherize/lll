@@ -71,6 +71,8 @@ pub struct PermissionsVM {
   // The overview: every member against every team. Shown when no member is
   // chosen, so "who is Admin" and "who can edit PAY" are one look.
   pub overview: bool,
+  pub invites: Slice<writes.OutstandingInvite>,
+  pub invites_error: string,
   pub columns: Slice<PermissionColumnVM>,
   pub rows: Slice<PermissionRowVM>,
   pub query: string,
@@ -293,7 +295,12 @@ fn permissions_page(w: http.ResponseWriter, r: Ref<http.Request>, view: Viewing)
   }
   let wanted = query_param(r, "member")
   if wanted == "" && !wants_raw(w, r) {
-    permission_page_render(w, view, permissions_overview(index, query_param(r, "q")), 200)
+    let mut vm = permissions_overview(index, query_param(r, "q"))
+    match writes.outstanding_invites(view.reads) {
+      Ok(invites) => vm.invites = invites,
+      Err(error) => vm.invites_error = error.message,
+    }
+    permission_page_render(w, view, vm, 200)
     return
   }
   let mut vm = match permissions_vm(index, wanted) {
@@ -484,4 +491,13 @@ fn permissions_change(
   vm.workspace_after = permission_label(reply.after.workspace_role)
   vm.request = requested
   permission_page_render(w, view, vm, 200)
+}
+
+fn permissions_cancel_invite(w: http.ResponseWriter, r: Ref<http.Request>, view: Viewing) {
+  let mut form = r.Clone(r.Context())
+  if let Some(body) = form.Body { form.Body = Some(http.MaxBytesReader(Some(w), body, 4096)) }
+  match writes.cancel_invite(view.reads, form.PostFormValue("id")) {
+    Ok(_) => http.Redirect(w, r, "/permissions", 303),
+    Err(error) => permission_page_error(w, view, error),
+  }
 }
