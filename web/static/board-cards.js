@@ -1,4 +1,6 @@
-// Board card behaviors (LLL-1048): highlight any card moved by a live update.
+// Board card behaviors:
+// - LLL-1048: highlight any card moved by a live update.
+// - LLL-1052: safe card actions menu (keyboard + touch) on each card.
 (() => {
   const board = document.getElementById('board');
   if (!board) return;
@@ -139,6 +141,257 @@
     }
   };
 
+  // --- LLL-1052: safe card actions menu ---
+  const menu = document.getElementById('card-menu');
+  const statusEl = document.getElementById('card-menu-status');
+  let activeKey = '';
+  let activeHref = '';
+  let statusTimer = 0;
+
+  const menuItems = () => (menu ? [...menu.querySelectorAll('[role="menuitem"]')] : []);
+
+  const triggerForKey = (key) => {
+    if (!key) return null;
+    return document.querySelector(`#board .card-menu-btn[data-card-menu="${CSS.escape(key)}"]`);
+  };
+
+  const teamOfKey = (key) => {
+    const dash = key.lastIndexOf('-');
+    return dash > 0 ? key.slice(0, dash) : '';
+  };
+
+  const issueUrlFor = (key, href) => {
+    const team = teamOfKey(key);
+    if (team) return `${location.origin}/t/${team}/issue/${key}`;
+    return new URL(href || `/issue/${key}`, location.origin).href;
+  };
+
+  const agentInstructionsFor = (key, href) => {
+    const issueUrl = issueUrlFor(key, href);
+    const section = [
+      '',
+      `## Your issue: ${key}`,
+      '',
+      issueUrl,
+      '',
+      `    lll issue view ${key} --raw    # read it fully first`,
+      `    lll issue claim ${key}         # before you edit anything`,
+    ].join('\n');
+    const base = document.getElementById('agent-text')?.textContent || '';
+    if (base) {
+      const marker = '\n\n## Install the CLI';
+      const idx = base.indexOf(marker);
+      if (idx >= 0) return base.slice(0, idx) + '\n' + section + base.slice(idx);
+      return base.trimEnd() + '\n' + section + '\n';
+    }
+    const team = teamOfKey(key) || 'KEY';
+    return [
+      `# lll board at ${location.origin}`,
+      '',
+      `You're on lll team ${team} at ${location.origin}.`,
+      `Run \`lll attach --key ${team}\` in your working directory first.`,
+      section.trimStart(),
+      '',
+    ].join('\n');
+  };
+
+  const copyText = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.append(area);
+      area.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+      area.remove();
+      return ok;
+    }
+  };
+
+  const showStatus = (text) => {
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.hidden = false;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => {
+      statusEl.hidden = true;
+      statusEl.textContent = '';
+    }, 1600);
+  };
+
+  const setExpanded = (key, expanded) => {
+    const btn = triggerForKey(key);
+    if (!btn) return;
+    btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    btn.closest('.card-slot')?.classList.toggle('menu-open', expanded);
+  };
+
+  const positionMenu = (btn) => {
+    if (!menu || !btn) return;
+    const rect = btn.getBoundingClientRect();
+    const mw = menu.offsetWidth || 196;
+    const mh = menu.offsetHeight || 136;
+    const left = Math.max(8, Math.min(rect.right - mw, window.innerWidth - mw - 8));
+    let top = rect.bottom + 4;
+    if (top + mh > window.innerHeight - 8) {
+      top = Math.max(8, rect.top - mh - 4);
+    }
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  };
+
+  const closeMenu = (restoreFocus = false) => {
+    if (!menu || menu.hidden) return;
+    const key = activeKey;
+    setExpanded(key, false);
+    menu.hidden = true;
+    activeKey = '';
+    activeHref = '';
+    if (restoreFocus) triggerForKey(key)?.focus();
+  };
+
+  const openMenu = (btn, focusWhich = 'first') => {
+    if (!menu || !btn) return;
+    const key = btn.dataset.cardMenu || '';
+    const href = btn.dataset.cardHref || `/issue/${key}`;
+    if (!key) return;
+    if (!menu.hidden && activeKey === key) {
+      closeMenu(true);
+      return;
+    }
+    if (!menu.hidden) setExpanded(activeKey, false);
+    activeKey = key;
+    activeHref = href;
+    const openLink = menu.querySelector('[data-card-action="open"]');
+    if (openLink) openLink.setAttribute('href', href);
+    menu.setAttribute('aria-label', `Card actions for ${key}`);
+    menu.hidden = false;
+    setExpanded(key, true);
+    positionMenu(btn);
+    const items = menuItems();
+    if (items.length) {
+      (focusWhich === 'last' ? items[items.length - 1] : items[0]).focus();
+    }
+  };
+
+  const syncMenuAfterMorph = () => {
+    if (!menu || menu.hidden || !activeKey) return;
+    const btn = triggerForKey(activeKey);
+    if (!btn) {
+      closeMenu(false);
+      return;
+    }
+    setExpanded(activeKey, true);
+    positionMenu(btn);
+  };
+
+  if (menu) {
+    document.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+      const btn = target?.closest?.('.card-menu-btn');
+      if (btn) {
+        event.preventDefault();
+        event.stopPropagation();
+        openMenu(btn, 'first');
+        return;
+      }
+      if (!menu.hidden && !menu.contains(target)) {
+        closeMenu(false);
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const btn = target?.closest?.('.card-menu-btn');
+      if (btn) {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          openMenu(btn, 'first');
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          openMenu(btn, 'last');
+        } else if (event.key === 'Escape' && !menu.hidden) {
+          event.preventDefault();
+          closeMenu(true);
+        }
+        return;
+      }
+      if (!menu.hidden && event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeMenu(true);
+      }
+    });
+
+    menu.addEventListener('keydown', (event) => {
+      const items = menuItems();
+      if (!items.length) return;
+      const idx = items.indexOf(document.activeElement);
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        event.stopPropagation();
+        items[(idx + 1 + items.length) % items.length].focus();
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        event.stopPropagation();
+        items[(idx - 1 + items.length) % items.length].focus();
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        event.stopPropagation();
+        items[0].focus();
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        event.stopPropagation();
+        items[items.length - 1].focus();
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeMenu(true);
+      } else if (event.key === 'Tab') {
+        closeMenu(false);
+      }
+    });
+
+    menu.addEventListener('click', async (event) => {
+      const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+      const item = target?.closest?.('[data-card-action]');
+      if (!item || !activeKey) return;
+      const action = item.dataset.cardAction;
+      if (action === 'open') {
+        closeMenu(false);
+        return;
+      }
+      event.preventDefault();
+      const key = activeKey;
+      const href = activeHref;
+      let ok = false;
+      let msg = '';
+      if (action === 'copy-key') {
+        ok = await copyText(key);
+        msg = ok ? `Copied ${key}` : 'Copy failed';
+      } else if (action === 'copy-link') {
+        ok = await copyText(issueUrlFor(key, href));
+        msg = ok ? `Copied link for ${key}` : 'Copy failed';
+      } else if (action === 'copy-agent') {
+        ok = await copyText(agentInstructionsFor(key, href));
+        msg = ok ? `Copied agent instructions for ${key}` : 'Copy failed';
+      }
+      closeMenu(true);
+      if (msg) showStatus(msg);
+    });
+
+    window.addEventListener('resize', () => closeMenu(false));
+    document.addEventListener('scroll', (event) => {
+      if (!menu.hidden && !menu.contains(event.target)) closeMenu(false);
+    }, true);
+  }
+
   let previous = snapshotBoard(board);
   let scheduled = false;
 
@@ -151,6 +404,7 @@
     previous = next;
     reapplyActiveHighlights();
     for (const id of moved) highlightCard(id);
+    syncMenuAfterMorph();
   };
 
   document.addEventListener('datastar-fetch', ({ detail }) => {

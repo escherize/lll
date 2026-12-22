@@ -94,6 +94,7 @@ provenance.
     {{end}}{{template "filterbar" .}}
     {{if not .Page.ReadOnly}}{{template "new-issue-dialog" .Page}}{{end}}
     {{template "board" .Page}}
+    {{template "card-menu"}}
   </div>
 </div>
 </body>
@@ -142,13 +143,23 @@ provenance.
 
 {{define "column-head"}}<h2>{{template "state-icon" .State}} {{.Label}} <span class="count" data-class:dim="$search != '' || $flt.length > 0">{{.Total}}</span><span class="hspace"></span><button type="button" class="col-hide" title="Hide column" aria-label="Hide {{.Label}} column" data-on:click="const u = new URL(location.href); const cur = (u.searchParams.get('hide') ?? $vhide).split(',').filter(s => s); if (!cur.includes('{{.State}}')) cur.push('{{.State}}'); u.searchParams.set('hide', cur.join(',')); location.assign(u)"><svg width="14" height="14"><use href="#ic-eye-off"/></svg></button></h2>{{end}}
 
-{{define "card"}}<a class="card" id="issue-{{.Id}}" href="/issue/{{.Key}}" draggable="true" data-attr:draggable="$ro ? 'false' : 'true'" data-search="{{.Key}} {{.Title}}{{range .Labels}} {{.Name}}{{end}}{{if .Assignee}} {{.Assignee}}{{end}}" data-fkeys="|state:{{.State}}|prio:{{.Prio}}{{if .Assignee}}|assignee:{{.Assignee}}{{end}}{{range .Labels}}|label:{{.Name}}{{end}}{{if .ProjectId}}|project:{{.ProjectId}}{{end}}|" data-show="(!$search || el.dataset.search.toLowerCase().includes($search.toLowerCase())) && $flt.every(f => el.dataset.fkeys.includes('|' + f + '|'))" data-on:dragstart="if ($ro) { evt.preventDefault(); return } evt.dataTransfer.setData('text/plain', '{{.Key}}'); evt.dataTransfer.effectAllowed = 'move'" data-on:dragend="document.querySelectorAll('.card.drop-before').forEach(c => c.classList.remove('drop-before')); document.querySelectorAll('.column.drop-end').forEach(c => c.classList.remove('drop-end')); document.querySelectorAll('.column.drop-append').forEach(c => c.classList.remove('drop-append'))">
+{{define "card"}}<div class="card-slot" id="slot-{{.Id}}" data-search="{{.Key}} {{.Title}}{{range .Labels}} {{.Name}}{{end}}{{if .Assignee}} {{.Assignee}}{{end}}" data-fkeys="|state:{{.State}}|prio:{{.Prio}}{{if .Assignee}}|assignee:{{.Assignee}}{{end}}{{range .Labels}}|label:{{.Name}}{{end}}{{if .ProjectId}}|project:{{.ProjectId}}{{end}}|" data-show="(!$search || el.dataset.search.toLowerCase().includes($search.toLowerCase())) && $flt.every(f => el.dataset.fkeys.includes('|' + f + '|'))"><a class="card" id="issue-{{.Id}}" href="/issue/{{.Key}}" draggable="true" data-attr:draggable="$ro ? 'false' : 'true'" data-on:dragstart="if ($ro) { evt.preventDefault(); return } evt.dataTransfer.setData('text/plain', '{{.Key}}'); evt.dataTransfer.effectAllowed = 'move'" data-on:dragend="document.querySelectorAll('.card.drop-before').forEach(c => c.classList.remove('drop-before')); document.querySelectorAll('.column.drop-end').forEach(c => c.classList.remove('drop-end')); document.querySelectorAll('.column.drop-append').forEach(c => c.classList.remove('drop-append'))">
 {{template "card-body" .}}
-</a>{{end}}
+</a><button type="button" class="card-menu-btn" aria-label="Card actions for {{.Key}}" title="Card actions" aria-haspopup="menu" aria-expanded="false" aria-controls="card-menu" data-card-menu="{{.Key}}" data-card-href="/issue/{{.Key}}">···</button></div>{{end}}
 
-{{define "card-ro"}}<a class="card" id="issue-{{.Id}}" href="/issue/{{.Key}}" draggable="false" data-search="{{.Key}} {{.Title}}{{range .Labels}} {{.Name}}{{end}}{{if .Assignee}} {{.Assignee}}{{end}}" data-fkeys="|state:{{.State}}|prio:{{.Prio}}{{if .Assignee}}|assignee:{{.Assignee}}{{end}}{{range .Labels}}|label:{{.Name}}{{end}}{{if .ProjectId}}|project:{{.ProjectId}}{{end}}|" data-show="(!$search || el.dataset.search.toLowerCase().includes($search.toLowerCase())) && $flt.every(f => el.dataset.fkeys.includes('|' + f + '|'))">
+{{define "card-ro"}}<div class="card-slot" id="slot-{{.Id}}" data-search="{{.Key}} {{.Title}}{{range .Labels}} {{.Name}}{{end}}{{if .Assignee}} {{.Assignee}}{{end}}" data-fkeys="|state:{{.State}}|prio:{{.Prio}}{{if .Assignee}}|assignee:{{.Assignee}}{{end}}{{range .Labels}}|label:{{.Name}}{{end}}{{if .ProjectId}}|project:{{.ProjectId}}{{end}}|" data-show="(!$search || el.dataset.search.toLowerCase().includes($search.toLowerCase())) && $flt.every(f => el.dataset.fkeys.includes('|' + f + '|'))"><a class="card" id="issue-{{.Id}}" href="/issue/{{.Key}}" draggable="false">
 {{template "card-body" .}}
-</a>{{end}}
+</a><button type="button" class="card-menu-btn" aria-label="Card actions for {{.Key}}" title="Card actions" aria-haspopup="menu" aria-expanded="false" aria-controls="card-menu" data-card-menu="{{.Key}}" data-card-href="/issue/{{.Key}}">···</button></div>{{end}}
+
+{{/* LLL-1052: single shared card actions menu rendered once outside #board so
+     SSE morphs never duplicate or close it. Safe read-only actions only. */}}
+{{define "card-menu"}}<div id="card-menu" class="card-menu" role="menu" aria-label="Card actions" hidden>
+  <button type="button" role="menuitem" data-card-action="copy-key">Copy key</button>
+  <button type="button" role="menuitem" data-card-action="copy-link">Copy link</button>
+  <a role="menuitem" data-card-action="open" href="/">Open issue</a>
+  <button type="button" role="menuitem" data-card-action="copy-agent">Copy agent instructions</button>
+</div>
+<div id="card-menu-status" class="card-menu-status" role="status" aria-live="polite" hidden></div>{{end}}
 
 {{define "card-body"}}<span class="row1">{{.Key}}{{if .Emoji}}<span class="emoji">{{.Emoji}}</span>{{end}}<span class="flex"></span>{{template "priority-icon" .Prio}}</span>
 <span class="title">{{.Title}}</span>

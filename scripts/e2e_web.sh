@@ -1835,6 +1835,16 @@ $_out"
   "$LIN" issue delete "$MOVE_A_KEY" --yes >/dev/null
   "$LIN" issue delete "$MOVE_B_KEY" --yes >/dev/null
 
+  # LLL-1052: each card has a ··· safe actions menu (keyboard + touch), and
+  # the issue page has a Copy key button.
+  MENU_PROBE=$("$LIN" issue create -t "Card menu probe" --json)
+  MENU_KEY=$(printf '%s' "$MENU_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
+  menu_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__TEAM__|$LLL_TEAM|" -e "s|__KEY__|$MENU_KEY|" \
+    "$REPO_ROOT"/scripts/browser_card_menu.js)
+  menu_browser=$(pw_step "browser: card menu and Copy key (browser_card_menu.js)" run-code "$menu_js")
+  assert_contains "$menu_browser" 'card menu browser passed' "browser: card ··· menu (keyboard + touch) and issue Copy key button"
+  "$LIN" issue delete "$MENU_KEY" --yes >/dev/null
+
   playwright-cli -s="$BROWSER_SESSION" close >/dev/null 2>&1 || true
   echo "e2e_web: browser-level realtime check passed"
   echo "e2e_web: browser-level /search live-typing check passed"
