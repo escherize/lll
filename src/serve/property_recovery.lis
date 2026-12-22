@@ -18,6 +18,6 @@ fn property_recovery(ctx: pb.Client, key: string) -> string {
 /// far as the viewer may see them.
 fn current_properties(ctx: pb.Client, key: string) -> Result<string, pb.CliError> {
   let issue = shown_refs(records.fetch_issue(ctx, key)?)
-  let vm = issue_fields_vm(ctx, issue, [], read_roster(ctx)?)?
+  let vm = issue_fields_vm_with(ctx, issue, [], read_roster(ctx)?, false)?
   render("issue-properties", vm)
 }

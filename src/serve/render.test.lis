@@ -1,8 +1,11 @@
 import "go:encoding/json"
+import "go:github.com/escherize/lll/web"
 import "go:strings"
 import "go:time"
+import "config"
 import "display"
 import "models"
+import "pb"
 import "records"
 
 #[test]
@@ -390,8 +393,19 @@ fn video_attachment_detection_and_markup_require_matching_mime() {
     ],
     ..
   })
-  assert html.contains(f"<video id=\"att-video-{mp4_id}\" data-ignore-morph controls playsinline preload=\"metadata\" src=\"/attachments/file?key=ENG-9&amp;file=demo.mp4\"></video>")
+  assert html.contains(f"<video id=\"att-video-{mp4_id}\" data-ignore-morph controls playsinline preload=\"metadata\" aria-label=\"demo.mp4\" src=\"/attachments/file?key=ENG-9&amp;file=demo.mp4\"></video>")
   assert html.contains("href=\"/attachments/file?key=ENG-9&amp;file=demo.mp4&amp;download=1\"")
   assert html.contains("href=\"/attachments/file?key=ENG-9&amp;file=x.mp4&amp;download=1\"")
   assert strings.Count(html, "<video ") == 1
+
+  // Cached detection survives even when the storage client cannot be reached,
+  // so a transient read error on live refresh never drops a playing video, and
+  // callers that pass probe_videos=false never probe uncached files.
+  let unreachable = pb.Client.new(config.given(config.Config { url: "http://127.0.0.1:1", .. }, config.Sources { .. }, config.Env { .. }))
+  let mut vid_issue = models.Issue { id: "vid-cache-1", number: 9, attachments: ["cached.mp4", "uncached.mp4"], .. }
+  vid_issue.expand.team.key = "ENG"
+  web.CacheVideoKind("vid-cache-1", "cached.mp4", true)
+  let vms_no_probe = attachment_vms(unreachable, vid_issue, false)
+  assert vms_no_probe[0].video
+  assert !vms_no_probe[1].video
 }

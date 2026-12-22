@@ -293,6 +293,14 @@ impl Client {
     self.send_content_options("GET", path, "", "application/json", "", "", Budget.Transfer)
   }
 
+  /// GET at most `max_bytes` bytes with a Range header and the bounded Request
+  /// budget (LLL-1031), used for MIME sniffing without downloading whole files.
+  pub fn download_head(self, path: string, max_bytes: int64) -> Result<string, CliError> {
+    self.check_board()?
+    let (cfg, src) = self.settings.traced().map_err(failed)?
+    request_head(cfg.url, path, bearer(self.token()), src.url, max_bytes)
+  }
+
   fn send_as_within(
     self,
     caller: Caller,
@@ -1231,6 +1239,37 @@ fn request_options(
     Err(e) => return Err(unreachable_hint(base, url_origin, e)),
   }
   read_body(resp, base, f"{method} {base}{path}", budget)
+}
+
+fn request_head(
+  base: string, path: string, auth: string, url_origin: Option<config.Source>, max_bytes: int64,
+) -> Result<string, CliError> {
+  let mut req = match http.NewRequest("GET", base + path, None) {
+    Ok(r) => r,
+    Err(e) => return Err(fail(ErrorKind.Network, f"GET {base}{path}: {e}")),
+  }
+  if let Some(h) = req.Header {
+    let mut h = h
+    if max_bytes > 0 { h.Set("Range", f"bytes=0-{max_bytes - 1}") }
+    if let Ok(host) = os.Hostname() { h.Set("X-LLL-Origin-Host", host) }
+  }
+  authorize(req, base, auth)?
+  let resp = match http_client(Budget.Request).Do(req) {
+    Ok(r) => r,
+    Err(e) => return Err(unreachable_hint(base, url_origin, e)),
+  }
+  let Some(stream) = resp.Body else {
+    return Err(fail(ErrorKind.Network, f"GET {base}{path}: empty response body"))
+  }
+  defer stream.Close()
+  let body = match io.ReadAll(io.LimitReader(stream, max_bytes)) {
+    Partial.Ok(b) => b,
+    Partial.Both(_, e) | Partial.Err(e) => return Err(fail(ErrorKind.Network, f"GET {base}{path}: reading response: {e}")),
+  }
+  if resp.StatusCode >= 300 {
+    return Err(http_error(f"GET {base}{path}", resp.StatusCode, resp.Status, body as string))
+  }
+  Ok(body as string)
 }
 
 /// How long one request may take (LLL-623). Go's default client has no

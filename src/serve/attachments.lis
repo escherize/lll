@@ -5,10 +5,12 @@ import "records"
 import "go:bytes"
 import "go:crypto/sha256"
 import "go:fmt"
+import "go:github.com/escherize/lll/web"
 import "go:io"
 import "go:mime"
 import "go:net/http"
 import "go:net/url"
+import "go:os"
 import "go:path/filepath"
 import "go:strings"
 import "go:time"
@@ -37,19 +39,34 @@ fn attachment_dom_id(name: string) -> string {
   sum.substring(0..16)
 }
 
-fn attachment_vms(ctx: pb.Client, issue: models.Issue) -> Slice<AttachmentVM> {
+/// Determine whether a `.mp4`/`.webm` attachment matches its sniffed content
+/// type, caching per immutable (issue id, stored filename) so renders and live
+/// SSE refreshes read at most the first 512 bytes once (LLL-1031).
+fn resolve_video_attachment(ctx: pb.Client, issue: models.Issue, name: string, probe_videos: bool) -> bool {
+  if video_mime_for_ext(name) == "" { return false }
+  if let Some(cached) = web.CachedVideoKind(issue.id.string(), name) {
+    return cached
+  }
+  if !probe_videos { return false }
+  match attachments.read_file_head(ctx, issue, name, 512) {
+    Ok(head) => {
+      let ok = is_video_attachment(name, http.DetectContentType(head.bytes()))
+      web.CacheVideoKind(issue.id.string(), name, ok)
+      ok
+    },
+    Err(e) => {
+      let _ = fmt.Fprintln(os.Stderr, f"attachments: probing video {issue.id}/{name} failed: {e.message}")
+      false
+    },
+  }
+}
+
+fn attachment_vms(ctx: pb.Client, issue: models.Issue, probe_videos: bool) -> Slice<AttachmentVM> {
   let key = f"{issue.expand.team.key}-{issue.number}"
   issue.attachments.map(|name| {
     let ext = strings.ToLower(filepath.Ext(name))
     let preview = [".png", ".jpg", ".jpeg", ".gif", ".webp"].contains(ext)
-    let video = if video_mime_for_ext(name) != "" {
-      match attachments.read_file(ctx, issue, name) {
-        Ok(data) => is_video_attachment(name, http.DetectContentType(data.bytes())),
-        Err(_) => false,
-      }
-    } else {
-      false
-    }
+    let video = resolve_video_attachment(ctx, issue, name, probe_videos)
     AttachmentVM {
       name,
       href: f"/attachments/file?key={url.QueryEscape(key)}&file={url.QueryEscape(name)}",
@@ -98,14 +115,19 @@ fn attachment_download(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Reque
   // `ctx` is the viewer's read client (LLL-658): the issue, the file token
   // and the file are all read as the viewer, so PocketBase refuses another
   // team's attachment the way it refuses the issue.
-  let result = records.fetch_issue(ctx, key).and_then(|issue| attachments.read_file(ctx, issue, filename))
-  let data = match result {
+  let issue = match records.fetch_issue(ctx, key) {
+    Ok(issue) => issue,
+    Err(e) => { http.Error(w, e.message, 404); return },
+  }
+  let data = match attachments.read_file(ctx, issue, filename) {
     Ok(data) => data,
     Err(e) => { http.Error(w, e.message, 404); return },
   }
   let content_type = http.DetectContentType(data.bytes())
   let inline = if video_mime_for_ext(filename) != "" {
-    is_video_attachment(filename, content_type)
+    let ok = is_video_attachment(filename, content_type)
+    web.CacheVideoKind(issue.id.string(), filename, ok)
+    ok
   } else {
     ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(content_type)
   }

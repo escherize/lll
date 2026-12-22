@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from browser_session import new_session, open_session, require_result, require_browser
 import sys
@@ -181,6 +182,19 @@ with tempfile.TemporaryDirectory(prefix='lll-35-files-') as directory:
             assert rstatus == 206 and rpiece == raw_bytes[:16], (stored, rstatus, len(rpiece))
         else:
             assert headers['Content-Disposition'].startswith('attachment;'), (stored, headers['Content-Disposition'])
+    # A member scoped to another team gets 404 for the video attachment (LLL-1031).
+    cli('team', 'create', '--key', 'ATTOTHER', '-n', 'Other team for attachment scope')
+    invite_out = cli('member', 'invite', 'att-outsider', '--email', 'att-outsider@local.invalid', '--team', 'ATTOTHER')
+    outsider_pw = re.search(r'temporary password: (\S+)', invite_out).group(1)
+    auth_status, _, auth_body = request(
+        api + '/api/collections/members/auth-with-password',
+        data=json.dumps({'identity': 'att-outsider@local.invalid', 'password': outsider_pw}).encode(),
+        headers={'Content-Type': 'application/json'},
+    )
+    assert auth_status == 200, (auth_status, auth_body)
+    outsider_tok = json.loads(auth_body.decode())['token']
+    mp4_url = board + '/attachments/file?' + urllib.parse.urlencode(dict(key=key, file=mp4_stored))
+    assert request(mp4_url, headers={'Cookie': 'lll_board=' + outsider_tok})[0] == 404, 'other-team member accessed video'
     limited = json.loads(cli('issue', 'create', 'Attachment count limit', '--json'))
     limit_key = f"ATT35-{limited['number']}"
     for _ in range(20):

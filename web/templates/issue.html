@@ -105,7 +105,7 @@
 {{define "issue-attachments"}}{{if .Attachments}}<section id="issue-attachments" class="issue-attachments" aria-label="Attachments">
 <h2>Attachments <span class="count">{{len .Attachments}}</span></h2>
 {{range .Attachments}}<div class="attachment-item" id="att-{{.DomId}}">
-{{if .Preview}}<a href="{{.Href}}" target="_blank" rel="noopener"><img src="{{.Href}}" alt="{{.Name}}" loading="lazy"></a>{{else if .Video}}<video id="att-video-{{.DomId}}" data-ignore-morph controls playsinline preload="metadata" src="{{.Href}}"></video>{{end}}
+{{if .Preview}}<a href="{{.Href}}" target="_blank" rel="noopener"><img src="{{.Href}}" alt="{{.Name}}" loading="lazy"></a>{{else if .Video}}<video id="att-video-{{.DomId}}" data-ignore-morph controls playsinline preload="metadata" aria-label="{{.Name}}" src="{{.Href}}"></video>{{end}}
 <div class="attachment-actions"><a href="{{.Href}}&amp;download=1" download><svg width="14" height="14" aria-hidden="true"><use href="#ic-paperclip"/></svg> {{.Name}}</a>
 {{if not $.ClaimReadOnly}}<form><input type="hidden" name="key" value="{{$.Key}}"><input type="hidden" name="file" value="{{.Name}}"><button type="button" class="btn" aria-label="Remove {{.Name}}" data-on:click="confirm('Remove this attachment?') && @post('/attachments/remove', {contentType: 'form'})">Remove</button></form>{{end}}</div>
 </div>{{end}}</section>{{end}}{{end}}
