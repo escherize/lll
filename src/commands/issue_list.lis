@@ -336,6 +336,13 @@ fn issue_next_spec() -> Slice<flags.Flag> {
   let shared = filter_spec(FilterUse.List).filter(|f| f.name == "--project" || f.name == "--label")
   flags.with_team(shared.append([
     flags.Flag {
+      name: "--from",
+      value: true,
+      hint: "NAME[,NAME]",
+      help: "offer only issues created by these members; defaults to every creator",
+      ..,
+    },
+    flags.Flag {
       name: "--exclude-label",
       value: true,
       hint: "name",
@@ -410,7 +417,7 @@ fn issue_next(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
 /// `issue next --wait` (LLL-820) repeats it; every other caller runs it once.
 fn issue_next_once(ctx: pb.Client, p: flags.Parsed) -> Result<output.Output, pb.CliError> {
   let agent = if p.given("--claim") { agent_label(ctx, p)? } else { "" }
-  // Only --label and --project: state and assignee are fixed by "ready,
+  // State and assignee are fixed by "ready,
   // unclaimed", so next does not declare them (LLL-684).
   let filters = query.Filters { label: p.all("--label"), project: p.one("--project"), .. }.parse()?
   let scope = configured_scope(ctx)?
@@ -420,8 +427,17 @@ fn issue_next_once(ctx: pb.Client, p: flags.Parsed) -> Result<output.Output, pb.
   for name in p.all("--exclude-label") {
     excluded = excluded.append(records.label_ids(ctx, scope, name)?...)
   }
+  let mut creators: Slice<models.MemberId> = []
+  if p.given("--from") {
+    for raw in strings.Split(p.one("--from"), ",") {
+      let name = strings.TrimSpace(raw)
+      if name == "" { return Err(flags.usage_error("--from requires one or more member names")) }
+      creators = creators.append(records.resolve_member(ctx, name)?.id)
+    }
+  }
   let matched = matching_issues(ctx, resolve_filter_query(ctx, scope, filters)?)?
     .filter(|i| !i.labels.any(|l| excluded.contains(l)))
+    .filter(|i| creators.is_empty() || creators.contains(i.creator))
   let unblocks = unblocks_map(ctx, scope)?
   let ordered = ready_agenda(matched, unblocks)
   // A claimed ready issue is someone's work in progress, not an invitation -
