@@ -597,7 +597,9 @@ may have committed, so creation retries are not idempotent. See
 `invite list --json` returns an array of objects with `id`, `creator` (display
 name), `teams` (team keys), `mode` (`ro` or `rw`) and `expires` (UTC timestamp).
 The list contains no link or code. `invite cancel ID` cancels an outstanding
-invitation. The server must advertise `invites.manage` or confirm support
+invitation. `invite cancel ID --json` returns `{"id":"ID","cancelled":true}`
+when cancellation succeeds, including a repeated cancellation. The server must
+advertise `invites.manage` or confirm support
 through its support route. See [Inviting people and agents](inviting.md).
 
 ## Project cascade
