@@ -165,6 +165,18 @@ with tempfile.TemporaryDirectory(prefix='lll-545-') as directory:
             assert 'Bravo' not in str(body) and 'zebra' not in str(body), (path, body)
         hidden_body = page('/t/BETA/', rw_tok)[1].replace('BETA', 'NOPE')
         assert hidden_body == missing[1] and missing[0] == 404, 'a hidden team answers differently from a missing one'
+        # LLL-1018: browser error pages preserve the same hiding contract.
+        browser_headers = dict(as_cookie(rw_tok), Accept='text/html')
+        for hidden_path, missing_path, hidden_key, missing_key in [
+                ('/t/BETA/', '/t/NOPE/', 'BETA', 'NOPE'),
+                ('/t/ALPHA/issue/BETA-1', '/t/ALPHA/issue/BETA-9999', 'BETA-1', 'BETA-9999'),
+                ('/issue/BETA-1', '/issue/BETA-9999', 'BETA-1', 'BETA-9999')]:
+            code, body, _ = call(board, hidden_path, headers=browser_headers)
+            absent, missing_html, _ = call(board, missing_path, headers=browser_headers)
+            assert code == absent == 404, (hidden_path, code, absent)
+            assert 'id="rail"' in body and 'Back to the board' in body, hidden_path
+            assert 'Bravo Hidden Team' not in body and 'zebra hidden plan' not in body, hidden_path
+            assert body.replace(hidden_key, missing_key) == missing_html, hidden_path
         for path in ['/t/ALPHA/settings/identity', '/t/ALPHA/settings/access', '/search?q=zebra']:
             assert page(path, rw_tok)[0] == 403, path
         assert page('/', rw_tok)[0] == 303 and page('/', rw_tok)[2]['Location'] == '/t/ALPHA/'

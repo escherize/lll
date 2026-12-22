@@ -1,0 +1,22 @@
+{{define "error-page"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>lll · {{.Page.Status}} {{.Page.Reason}}</title>
+<link rel="stylesheet" href="/static/theme.css">
+{{template "accent-head" .Rail}}
+</head>
+<body>
+{{template "icons"}}
+<div class="app">
+  {{if .Page.ShowRail}}{{template "rail" .Rail}}{{end}}
+  <main class="main">
+    <header class="topbar"><div class="crumbs"><span class="here">{{.Page.Status}} {{.Page.Reason}}</span></div></header>
+    <p class="flash" role="alert">{{.Page.Message}}</p>
+    <section class="search-body">
+      <p><a class="btn" href="{{.Rail.BoardBase}}">Back to the board</a> <a class="btn" href="{{.Rail.BoardBase}}search">Search issues and docs</a></p>
+    </section>
+  </main>
+</div>
+</body>
+</html>{{end}}

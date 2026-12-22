@@ -41,7 +41,7 @@ fn search_page(
     match search_hits(ctx, team, q, viewer_is_scoped(viewer)) {
       Ok(hits) => results = hits,
       Err(e) => {
-        http.Error(w, e.message, 500)
+        page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team))
         return
       },
     }
@@ -72,7 +72,7 @@ fn search_page(
     let frag = match render("search-update", page) {
       Ok(h) => h,
       Err(e) => {
-        http.Error(w, e.message, 500)
+        page_error(w, r, e.message, 500, || rail_for(ctx, viewer, "", me, team))
         return
       },
     }
@@ -82,7 +82,7 @@ fn search_page(
     return
   }
   let vm = PageVM { rail: rail_for(ctx, viewer, "search", me, team), page }
-  render_html(w, "search-page", vm)
+  render_page(w, r, "search-page", vm)
 }
 
 /// The team's issues, comments and docs ranked for `q` by the same engine
