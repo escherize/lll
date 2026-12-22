@@ -22,16 +22,16 @@
 <button id="nav-toggle" class="nav-toggle" type="button" aria-controls="rail" aria-expanded="false">Navigation</button>
 <nav id="rail" class="rail" aria-label="Workspace">
 <div class="workspace"><span class="mark">L</span> lll</div>
-{{if or .TeamKey .Teams}}<a data-g="b" href="{{.BoardBase}}"{{if eq .Active "board"}} class="active"{{end}}><svg width="14" height="14"><use href="#ic-board"/></svg> Board</a>
-<a data-g="i" href="{{.BoardBase}}issues"{{if eq .Active "issues"}} class="active"{{end}}><svg width="14" height="14"><use href="#ic-issues"/></svg> All issues</a>
-{{if .Me}}<a data-g="m" href="{{.BoardBase}}?assignee={{.Me}}" title="Issues assigned to {{.Me}}"{{if eq .Active "mine"}} class="active"{{end}}><svg width="14" height="14"><use href="#ic-me"/></svg> My issues</a>
-{{end}}<a data-g="p" href="{{.BoardBase}}projects"{{if eq .Active "projects"}} class="active"{{end}}><svg width="14" height="14"><use href="#ic-project"/></svg> Projects</a>
-<a data-g="d" href="{{.BoardBase}}docs"{{if eq .Active "docs"}} class="active"{{end}}><svg width="14" height="14"><use href="#ic-doc"/></svg> Docs</a>
-<a data-g="s" href="{{.BoardBase}}search"{{if eq .Active "search"}} class="active"{{end}}><svg width="14" height="14"><use href="#ic-search"/></svg> Search{{/* The palette's only advertisement. A shortcut nobody is told about is a shortcut nobody uses. */}}<kbd class="rail-kbd" title="Open the jump palette: Cmd+K, or Ctrl+K">⌘K</kbd></a>
+{{if or .TeamKey .Teams}}<a data-g="b" href="{{.BoardBase}}"{{if eq .Active "board"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-board"/></svg> Board</a>
+<a data-g="i" href="{{.BoardBase}}issues"{{if eq .Active "issues"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-issues"/></svg> All issues</a>
+{{if .Me}}<a data-g="m" href="{{.BoardBase}}?assignee={{.Me}}" title="Issues assigned to {{.Me}}"{{if eq .Active "mine"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-me"/></svg> My issues</a>
+{{end}}<a data-g="p" href="{{.BoardBase}}projects"{{if eq .Active "projects"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-project"/></svg> Projects</a>
+<a data-g="d" href="{{.BoardBase}}docs"{{if eq .Active "docs"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-doc"/></svg> Docs</a>
+<a data-g="s" href="{{.BoardBase}}search"{{if eq .Active "search"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-search"/></svg> Search{{/* The palette's only advertisement. A shortcut nobody is told about is a shortcut nobody uses. */}}<kbd class="rail-kbd" title="Open the jump palette: Cmd+K, or Ctrl+K">⌘K</kbd></a>
 {{template "rail-teams" .Teams}}{{end}}
 {{if not .Scoped}}{{template "rail-favorites" .Favorites}}
 {{template "rail-views" .Views}}
-<a href="{{.BoardBase}}settings"{{if eq .Active "settings"}} class="active"{{end}}><svg width="14" height="14"><use href="#ic-settings"/></svg> Settings</a>{{end}}
+<a href="{{.BoardBase}}settings"{{if eq .Active "settings"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-settings"/></svg> Settings</a>{{end}}
 {{if .PermissionManagement}}<a href="/permissions"{{if eq .Active "permissions"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-settings"/></svg> Permissions</a>{{end}}
 {{if .BotOwner}}{{template "rail-bot" .}}{{end}}
 {{/* /me is open to every viewer, scoped or not: who this browser is, and
@@ -39,7 +39,8 @@
 <div class="rail-foot">v{{.Version}}</div>
 </nav>
 {{template "cmdk" .}}
-{{template "kbd-help" .}}{{end}}
+{{template "kbd-help" .}}{{if .BotOwner}}
+<dialog id="bot-result" class="bot-result"></dialog>{{end}}{{end}}
 
 {{/* LLL-719: the topbar's "Copy agent instructions". Its dot is the
      RailVM, whose AgentText the page handler scoped to this team and issue;
@@ -63,16 +64,19 @@
 <button type="button" class="btn" data-on:click="@post('/bot', {contentType: 'form'})">Mint for {{.TeamKey}}</button>
 </form>
 <p class="rg-note">Owned by {{.BotOwner}}; it never gets more access than you.</p>
-</details>
-<div id="bot-result" class="bot-result"></div>{{end}}
+</details>{{end}}
 
 {{/* The /bot response patch: the one time the bot's token is ever shown. */}}
-{{define "bot-result"}}<div id="bot-result" class="bot-result" role="dialog" aria-label="Agent prompt for {{.Name}}">
+{{define "bot-result"}}<dialog id="bot-result" class="bot-result" aria-label="Agent prompt for {{.Name}}">
+<div class="bot-result-body">
 <p class="set-note">Paste this into the agent for <strong>{{.Name}}</strong> (team {{.Team}}). The token is shown only now; reloading the page clears it.</p>
 <pre id="bot-prompt" class="access-token-value">{{.Prompt}}</pre>
-<button type="button" class="btn" data-copy-from="bot-prompt">Copy</button>
-<button type="button" class="btn" data-on:click="document.getElementById('bot-result').replaceChildren()">Done</button>
-</div>{{end}}
+<div class="bot-result-foot">
+<button type="button" class="btn" data-copy-from="bot-prompt" data-bot-copy>Copy</button>
+<button type="button" class="btn" data-bot-done>Done</button>
+</div>
+</div>
+</dialog>{{end}}
 
 {{/* LLL-447: the ⌘K palette. It lives in the rail's own template because
      the rail is the one thing every page includes, so the palette arrives
@@ -147,6 +151,7 @@
 <p><span>Search the board</span><kbd class="cmdk-esc">/</kbd></p>
 <h3>Issue</h3>
 <p><span>Post comment</span><kbd class="cmdk-esc">⌘ Enter</kbd></p>
+<p><span>Send answer</span><kbd class="cmdk-esc">⌘ Enter</kbd></p>
 </div>
 </div>
 </dialog>{{end}}
@@ -155,8 +160,8 @@
      and an issue are one list here: both are places to land. */}}
 {{define "cmdk-results"}}<div id="cmdk-results" class="cmdk-group">
 {{if .Q}}{{if .Results}}<h3>Issues and docs</h3>
-{{range $i, $h := .Results}}{{if lt $i 8}}{{if $h.Doc.Slug}}<a data-cmdk-item href="{{$h.Doc.Url}}"><span class="cmdk-kind">doc</span>{{$h.Doc.Title}}</a>
-{{else}}<a data-cmdk-item href="/issue/{{$h.Card.Key}}"><span class="cmdk-kind">{{$h.Card.Key}}</span>{{if $h.Card.Emoji}}{{$h.Card.Emoji}} {{end}}{{$h.Card.Title}}</a>
+{{range $i, $h := .Results}}{{if lt $i 8}}{{if $h.Doc.Slug}}<a data-cmdk-item href="{{$h.Doc.Url}}"><span class="cmdk-kind">doc</span><span class="cmdk-title">{{template "search-parts" $h.TitleParts}}</span></a>
+{{else}}<a data-cmdk-item href="/issue/{{$h.Card.Key}}"><span class="cmdk-kind">{{$h.Card.Key}}</span><span class="cmdk-title">{{if $h.Card.Emoji}}{{$h.Card.Emoji}} {{end}}{{template "search-parts" $h.TitleParts}}</span></a>
 {{end}}{{end}}{{end}}
 {{else}}<p class="cmdk-empty">No issue or doc in {{.TeamKey}} matches <b>{{.Q}}</b>.<span data-cmdk-enter-hint> Enter searches every field.</span></p>
 {{end}}{{end}}</div>{{end}}
@@ -180,7 +185,7 @@
      outside every morph boundary, so no broadcast ever re-renders it. */}}
 {{define "rail-teams"}}<div id="rail-teams" class="rail-group">
 <h2>Teams</h2>
-{{range .}}<a href="{{.Href}}" title="{{.Key}} · {{.Name}}"{{if .Active}} class="active"{{end}}>{{if .Emoji}}<span class="rt-emoji">{{.Emoji}}</span>{{end}}<span class="rt-key">{{.Key}}</span> <span class="rg-title">{{.Name}}</span></a>
+{{range .}}<a href="{{.Href}}" title="{{.Key}} · {{.Name}}"{{if .Active}} class="active" aria-current="true"{{end}}>{{if .Emoji}}<span class="rt-emoji">{{.Emoji}}</span>{{end}}<span class="rt-key">{{.Key}}</span> <span class="rg-title">{{.Name}}</span></a>
 {{else}}<p class="rg-empty">No teams on this server yet.</p>
 {{end}}</div>{{end}}
 

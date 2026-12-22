@@ -65,7 +65,13 @@ def call(base, path, body=None, token='', method=None, headers=None, form=False)
     return resp.status, text, resp.headers
 
 
+def without_highlights(text):
+    # Search inserts mark tags within otherwise unchanged titles and text.
+    return text.replace('<mark>', '').replace('</mark>', '')
+
+
 def assert_clean(text, where):
+    text = without_highlights(text)
     for marker in HIDDEN:
         assert marker not in text, f'{where} leaked {marker!r}'
 
@@ -165,6 +171,18 @@ with tempfile.TemporaryDirectory(prefix='lll-545-') as directory:
             assert 'Bravo' not in str(body) and 'zebra' not in str(body), (path, body)
         hidden_body = page('/t/BETA/', rw_tok)[1].replace('BETA', 'NOPE')
         assert hidden_body == missing[1] and missing[0] == 404, 'a hidden team answers differently from a missing one'
+        # LLL-1018: browser error pages preserve the same hiding contract.
+        browser_headers = dict(as_cookie(rw_tok), Accept='text/html')
+        for hidden_path, missing_path, hidden_key, missing_key in [
+                ('/t/BETA/', '/t/NOPE/', 'BETA', 'NOPE'),
+                ('/t/ALPHA/issue/BETA-1', '/t/ALPHA/issue/BETA-9999', 'BETA-1', 'BETA-9999'),
+                ('/issue/BETA-1', '/issue/BETA-9999', 'BETA-1', 'BETA-9999')]:
+            code, body, _ = call(board, hidden_path, headers=browser_headers)
+            absent, missing_html, _ = call(board, missing_path, headers=browser_headers)
+            assert code == absent == 404, (hidden_path, code, absent)
+            assert 'id="rail"' in body and 'Back to the board' in body, hidden_path
+            assert 'Bravo Hidden Team' not in body and 'zebra hidden plan' not in body, hidden_path
+            assert body.replace(hidden_key, missing_key) == missing_html, hidden_path
         for path in ['/t/ALPHA/settings/identity', '/t/ALPHA/settings/access', '/search?q=zebra']:
             assert page(path, rw_tok)[0] == 403, path
         assert page('/', rw_tok)[0] == 303 and page('/', rw_tok)[2]['Location'] == '/t/ALPHA/'
@@ -518,6 +536,7 @@ with tempfile.TemporaryDirectory(prefix='lll-545-') as directory:
                      '/t/ALPHA/search?q=ZREF&palette=1']
             for path in paths:
                 code, body, _ = page(path, tok)
+                body = without_highlights(body)
                 assert code == 200 and 'ZREF title' in body, (name, path, code)
                 for marker in zref:
                     assert marker not in body, f'{name} {path} leaked {marker}'

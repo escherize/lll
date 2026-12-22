@@ -267,10 +267,11 @@ if (palette && typeof palette.showModal === 'function') {
 
 // LLL-531/532: single-key shortcuts. They never fire while typing, with a
 // modifier held (⌘K and browser keys keep theirs), or over an open dialog,
-// so a letter meant for a field is never eaten. "Open dialog" includes the
-// Datastar-shown overlays (new issue, emoji and label pickers): they are
-// divs with role="dialog", and a chord over them would navigate away from
-// an unsaved draft. 'g' starts a chord whose
+// so a letter meant for a field is never eaten. "Open dialog" covers native
+// modal <dialog>s (palette, shortcuts, new issue, bot prompt) and the
+// Datastar-shown popover overlays (emoji and label pickers, divs with
+// role="dialog"): a chord over any of them would navigate away from an
+// unsaved draft. 'g' starts a chord whose
 // second key picks a rail row by its data-g, so the destination is always
 // the href the rail itself rendered.
 const shortcutSheet = document.getElementById('kbd-help');
@@ -309,6 +310,72 @@ if (shortcutSheet) {
   });
 }
 
+// LLL-1029: keep Tab and Shift+Tab cycling directly inside modal <dialog>s
+// instead of leaving the document for browser chrome at the edges.
+const trapDialogTab = (dialog) => {
+  if (!dialog) return;
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || !dialog.open) return;
+    const focusable = [...dialog.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )].filter((el) => el.checkVisibility());
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+};
+trapDialogTab(document.getElementById('ni-dialog'));
+
+// LLL-1029: the one-time bot prompt is a native modal <dialog>. The /bot POST
+// patches its body into #bot-result; open it modally as soon as content lands,
+// and refuse Escape until Copy or Done has been pressed so the single-use token
+// is never discarded accidentally.
+const botDialog = document.getElementById('bot-result');
+if (botDialog && typeof botDialog.showModal === 'function') {
+  trapDialogTab(botDialog);
+  let botCopied = false;
+  const openBotDialog = () => {
+    if (botDialog.childElementCount > 0 && !botDialog.open) {
+      botCopied = false;
+      botDialog.showModal();
+    }
+  };
+  new MutationObserver(openBotDialog).observe(botDialog, {childList: true});
+  openBotDialog();
+  botDialog.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !botCopied) {
+      event.preventDefault();
+    }
+  });
+  botDialog.addEventListener('cancel', (event) => {
+    if (!botCopied) {
+      event.preventDefault();
+    }
+  });
+  botDialog.addEventListener('lll-copied', () => {
+    botCopied = true;
+  });
+  botDialog.addEventListener('click', (event) => {
+    if (event.target.closest?.('[data-bot-done]')) {
+      botCopied = false;
+      botDialog.replaceChildren();
+      botDialog.close();
+    }
+  });
+  botDialog.addEventListener('close', () => {
+    botCopied = false;
+    botDialog.replaceChildren();
+    document.querySelector('.rail-bot > summary')?.focus();
+  });
+}
+
 // LLL-719: copy buttons. [data-copy-from] names the element whose text the
 // button copies; the board's "Copy agent instructions" is the first. A board
 // opened over plain HTTP on a LAN address has no Clipboard API (it is
@@ -333,41 +400,189 @@ document.addEventListener('click', async event => {
     area.setAttribute('readonly', '');
     area.style.position = 'fixed';
     area.style.opacity = '0';
-    document.body.append(area);
+    (button.closest('dialog') ?? document.body).append(area);
     area.select();
     try { copied = document.execCommand('copy'); } catch (_) { copied = false; }
     area.remove();
     button.focus();
   }
+  if (copied) button.dispatchEvent(new CustomEvent('lll-copied', {bubbles: true}));
   button.textContent = copied ? 'Copied' : 'Copy failed';
   clearTimeout(state.restore);
   state.restore = setTimeout(() => { button.textContent = state.label; }, 1600);
 });
 
-// LLL-1007: say when a write does not reach the server. Datastar sends a
-// dropped request again for about three minutes before it gives up, so the
-// first message comes after 3 seconds of trying. Refusals from the board
-// itself arrive as flash patches, not here. The live stream belongs to the
-// body and is not a write: its events go to the status strip.
+// LLL-1007 / LLL-1022: one datastar-fetch listener for the live stream
+// (body -> streamEvent), stalled-write notices, and in-flight write buttons.
+// Datastar sends a dropped request again for about three minutes before it
+// gives up, so the first notice comes after 3 seconds of trying. Write buttons
+// get aria-busy="true" without disabled so keyboard focus stays put and
+// duplicate clicks send nothing while the request runs. Live morphs strip
+// browser-only attributes from forms inside #issue-detail (Answer, Claim,
+// Release), so active writes are tracked in memory and aria-busy is re-applied
+// whenever a morph clears it.
 const stillTrying = 'The change has not reached the server yet. Still trying.';
 const stalledWrites = new Map(); // element that sent the write -> its timer
+const busySubmitters = new WeakMap();
+const activeWrites = new Map(); // element that sent the write -> [{button, formId}]
+const busyButtonFor = (el) => {
+  if (!(el instanceof Element)) return null;
+  if (el.matches('button, input[type="submit"]')) return el;
+  if (el.matches('form')) {
+    const remembered = busySubmitters.get(el);
+    if (remembered && el.contains(remembered)) return remembered;
+    return el.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+  }
+  return null;
+};
+const currentBusyButton = (entry) => {
+  if (entry.button.isConnected) return entry.button;
+  if (!entry.formId) return null;
+  const form = document.getElementById(entry.formId);
+  const fresh = form ? busyButtonFor(form) : null;
+  if (fresh) entry.button = fresh;
+  return fresh;
+};
+const hasActiveWrite = (button) => {
+  if (!button) return false;
+  const formId = button.form?.getAttribute('id') || '';
+  for (const entries of activeWrites.values()) {
+    for (const entry of entries) {
+      if (entry.abandoned) continue;
+      if (entry.button === button) return true;
+      if (formId && entry.formId === formId && busyButtonFor(button.form) === button) return true;
+    }
+  }
+  return false;
+};
+const hasAnyActiveWrite = () => {
+  for (const entries of activeWrites.values()) {
+    if (entries.some((entry) => !entry.abandoned)) return true;
+  }
+  return false;
+};
+const isWriteBusy = (button) => !!button && (button.getAttribute('aria-busy') === 'true' || hasActiveWrite(button));
+const syncBusyAttributes = () => {
+  for (const entries of activeWrites.values()) {
+    for (const entry of entries) {
+      if (entry.abandoned) continue;
+      const button = currentBusyButton(entry);
+      if (button && button.getAttribute('aria-busy') !== 'true') {
+        button.setAttribute('aria-busy', 'true');
+      }
+    }
+  }
+};
+const busyObserver = typeof MutationObserver === 'function'
+  ? new MutationObserver(syncBusyAttributes)
+  : null;
+const updateBusyObserver = () => {
+  if (!busyObserver) return;
+  busyObserver.disconnect();
+  if (hasAnyActiveWrite() && document.body) {
+    busyObserver.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['aria-busy'],
+    });
+  }
+};
+const flashTargetFor = (el) => el.closest?.('form')?.elements.flash_target?.value || 'flash';
+const setFlash = (target, text) => {
+  const flash = document.getElementById(target);
+  if (!flash) return;
+  flash.textContent = text;
+  flash.hidden = !text;
+};
+const clearStalledWrite = (el) => {
+  clearTimeout(stalledWrites.get(el));
+  stalledWrites.delete(el);
+  const target = flashTargetFor(el);
+  if (!stalledWrites.size && document.getElementById(target)?.textContent === stillTrying) setFlash(target, '');
+};
+const abandonWrite = (el) => {
+  const entries = activeWrites.get(el);
+  if (entries?.length) {
+    // Keep the abandoned entry queued so the late `finished` event fired when
+    // Datastar aborts this stalled promise on the next submit pops it instead
+    // of clearing the new write.
+    for (const entry of entries) entry.abandoned = true;
+    updateBusyObserver();
+    for (const entry of entries) {
+      const button = currentBusyButton(entry) || entry.button;
+      if (button && !hasActiveWrite(button)) button.removeAttribute('aria-busy');
+    }
+  }
+  clearStalledWrite(el);
+};
+const clearWrite = (el) => {
+  const entries = activeWrites.get(el);
+  if (entries?.length) {
+    const entry = entries.shift();
+    if (!entries.length) activeWrites.delete(el);
+    updateBusyObserver();
+    const button = currentBusyButton(entry) || entry.button;
+    if (button && !hasActiveWrite(button)) button.removeAttribute('aria-busy');
+  }
+  clearStalledWrite(el);
+};
+document.addEventListener('click', (event) => {
+  const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+  const button = target?.closest?.('button, input[type="submit"]');
+  if (!isWriteBusy(button)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, true);
+document.addEventListener('submit', (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement)) return;
+  const submitter = event.submitter || form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+  if (isWriteBusy(submitter)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
+  if (submitter) busySubmitters.set(form, submitter);
+}, true);
+// When Datastar retries a form POST whose required field was cleared,
+// checkValidity() fires a non-bubbling `invalid` event and Datastar stops
+// retrying without emitting `finished`. Release the busy lock and retry timer.
+document.addEventListener('invalid', (event) => {
+  const form = event.target?.form || event.target?.closest?.('form');
+  if (!form) return;
+  for (const el of new Set([...activeWrites.keys(), ...stalledWrites.keys()])) {
+    if (el === form || el.closest?.('form') === form) abandonWrite(el);
+  }
+}, true);
 document.addEventListener('datastar-fetch', ({detail: {type, el}}) => {
-  if (el === document.body) return streamEvent(type);
+  if (el === document.body) {
+    streamEvent(type);
+    if (type === 'datastar-patch-elements' && hasAnyActiveWrite()) {
+      syncBusyAttributes();
+    }
+    return;
+  }
+  if (type === 'started') {
+    const button = busyButtonFor(el);
+    if (button) {
+      const form = button.form || (el instanceof HTMLFormElement ? el : null);
+      if (!form || form.noValidate || form.checkValidity()) {
+        const entries = activeWrites.get(el) || [];
+        entries.push({button, formId: form?.getAttribute('id') || '', abandoned: false});
+        activeWrites.set(el, entries);
+        button.setAttribute('aria-busy', 'true');
+        updateBusyObserver();
+      }
+    }
+  }
   // The create dialog shows its errors inside itself, above the page's shade.
-  const target = el.closest('form')?.elements.flash_target?.value || 'flash';
-  const say = (text) => {
-    const flash = document.getElementById(target);
-    if (!flash) return;
-    flash.textContent = text;
-    flash.hidden = !text;
-  };
+  const target = flashTargetFor(el);
   if (type === 'retrying') {
-    if (!stalledWrites.has(el)) stalledWrites.set(el, setTimeout(say, 3000, stillTrying));
+    if (!stalledWrites.has(el)) stalledWrites.set(el, setTimeout(setFlash, 3000, target, stillTrying));
   } else if (type === 'error' || type === 'retries-failed') {
-    say('The change did not reach the server. Try again.');
+    setFlash(target, 'The change did not reach the server. Try again.');
   } else if (type === 'finished') {
-    clearTimeout(stalledWrites.get(el));
-    stalledWrites.delete(el);
-    if (!stalledWrites.size && document.getElementById(target)?.textContent === stillTrying) say('');
+    clearWrite(el);
   }
 });

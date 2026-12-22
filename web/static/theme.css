@@ -511,10 +511,13 @@ input:focus, textarea:focus, select:focus {
    rule, margins and spacing. */
 .thread.findings { grid-area: findings; }
 .thread > h2 { font-size: 13px; font-weight: 600; margin: 0 0 14px; }
-.comment { display: flex; gap: 10px; margin-bottom: 16px; }
+.comment { display: flex; gap: 10px; margin-bottom: 16px; scroll-margin-top: 56px; border-radius: var(--radius); }
+.comment:target { background: var(--accent-dim); box-shadow: 0 0 0 6px var(--accent-dim); }
 .comment .avatar { margin-top: 1px; }
 .comment .meta { color: var(--text-3); font-size: 12px; margin: 0 0 2px; }
 .comment .meta b { color: var(--text-2); font-weight: 600; }
+.comment .meta a { color: inherit; text-decoration: none; }
+.comment .meta a:hover { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
 .comment p { margin: 0; color: var(--text); max-width: 65ch; }
 .md { color: var(--text); max-width: 65ch; }
 .md p { margin: 0 0 6px; }
@@ -616,21 +619,22 @@ input:focus, textarea:focus, select:focus {
 .ni-expand:hover { background: var(--bg-hover); color: var(--text); }
 
 .ni-shade {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 8vh 16px 16px;
-  background: rgba(6, 7, 8, 0.62);
+  width: min(600px, calc(100vw - 32px));
+  max-width: none;
+  max-height: 84vh;
+  margin: 8vh auto auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: hidden;
 }
+.ni-shade::backdrop { background: rgba(6, 7, 8, 0.62); }
 .ni-dialog {
   display: flex;
   flex-direction: column;
   gap: 10px;
   width: 100%;
-  max-width: 600px;
   max-height: 84vh;
   overflow-y: auto;
   padding: 14px;
@@ -816,8 +820,10 @@ input:focus, textarea:focus, select:focus {
   .topbar { flex-wrap: wrap; height: auto; padding: 8px 12px; }
   .new-issue { width: 100%; }
   .new-issue input { flex: 1; width: auto; min-width: 0; }
-  .ni-shade { padding: 4vh 10px 10px; }
-  .ni-dialog { max-height: 92vh; }
+  .ni-shade { width: calc(100vw - 20px); margin: 4vh auto auto; max-height: 92vh; max-height: 92dvh; }
+  .ni-dialog { max-height: 92vh; max-height: 92dvh; }
+  .bot-result { width: calc(100vw - 20px); margin: 4vh auto auto; max-height: 92vh; max-height: 92dvh; }
+  .bot-result-body { max-height: 92vh; max-height: 92dvh; }
   .ni-foot { display: grid; grid-template-columns: 1fr auto; }
   .ni-hint, .ni-more { grid-column: 1 / -1; }
   .ni-foot button { justify-self: end; white-space: nowrap; }
@@ -1550,6 +1556,7 @@ input:focus, textarea:focus, select:focus {
 .sr-snip { margin-top: 4px; }
 .sr-src { display: block; color: var(--text-3); font-size: 11px; }
 .sr-line { overflow-wrap: anywhere; white-space: pre-wrap; font-family: var(--mono); }
+#search-results mark, #cmdk-results mark { background: var(--accent-dim); color: var(--text); }
 .sr-prio { flex: none; width: 14px; display: flex; }
 .sr-age {
   flex: none;
@@ -1742,16 +1749,26 @@ input:focus, textarea:focus, select:focus {
 .rail-bot-name input { min-width: 0; flex: 1; }
 .bot-result:empty { display: none; }
 .bot-result {
-  position: fixed; z-index: 50;
-  left: 50%; top: 15%; transform: translateX(-50%);
   width: min(720px, calc(100vw - 32px));
-  padding: 12px 14px;
+  max-width: none;
+  max-height: 84vh;
+  margin: 12vh auto auto;
+  padding: 0;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--bg-raised);
+  color: var(--text);
   box-shadow: var(--shadow-card);
+  overflow: hidden;
 }
-.bot-result pre { white-space: pre-wrap; margin: 8px 0; }
+.bot-result::backdrop { background: rgba(6, 7, 8, 0.62); }
+.bot-result-body {
+  max-height: 84vh;
+  overflow-y: auto;
+  padding: 12px 14px;
+}
+.bot-result pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+.bot-result-foot { display: flex; flex-wrap: wrap; gap: 8px; }
 /* A success flash: the same strip errors use, in the done green. */
 .flash.flash-ok {
   border-color: rgba(76, 183, 130, 0.4);
@@ -1894,11 +1911,15 @@ input:focus, textarea:focus, select:focus {
   border-radius: var(--radius);
 }
 
-/* Claim state belongs to the hold, independently of assignment. */
-.card-claim { margin-left: 8px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-/* A labelled hold needs the full card width: the footer truncates names
-   beside the age and avatar, hiding the very session label we need to show. */
-.card-claim-labelled { display: block; margin: 4px 0 0; white-space: normal; overflow-wrap: anywhere; }
+/* Claim state belongs to the hold, independently of assignment. Each claimed
+   card gives the hold its own full-width row above .row4 so the holder name
+   stays legible alongside its age even when an assignee avatar or Needs-human
+   badge occupies the footer (LLL-1015). */
+.card-claim { display: flex; align-items: baseline; margin: 4px 0 0; font-size: 11px; min-width: 0; max-width: 100%; }
+.card-claim-holder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.card-claim-age { flex-shrink: 0; white-space: pre; font-variant-numeric: tabular-nums; }
+.card-claim-labelled { display: block; white-space: normal; overflow-wrap: anywhere; }
+.card-claim-labelled .card-claim-age { white-space: nowrap; }
 .card-ask { margin-left: 8px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 .issue-asks { margin: 16px 0 8px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 8px; }
 .issue-asks h2 { display: flex; align-items: baseline; gap: 8px; font-size: 14px; margin: 0 0 8px; }
@@ -1999,6 +2020,7 @@ input:focus, textarea:focus, select:focus {
    do". */
 .cmdk-group a.cmdk-sel, .cmdk-group a:hover { background: var(--bg-hover); }
 .cmdk-group a.cmdk-sel { color: var(--accent); }
+.cmdk-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cmdk-kind {
   flex: none;
   min-width: 58px;
@@ -2078,4 +2100,12 @@ input:focus, textarea:focus, select:focus {
   }
   .fav-star::after,
   .ni-expand::after { inset: -8px; }
+}
+
+/* LLL-1022: dim in-flight write buttons after 150ms so fast writes never
+   flicker, without disabling them or dropping keyboard focus. */
+[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.55;
+  transition: opacity 120ms ease 150ms;
 }

@@ -133,6 +133,70 @@ func TestBotResultUsesSharedCopyFallbackAndTemplatesAvoidDirectClipboard(t *test
 	}
 }
 
+func TestRailAriaCurrentMarksActivePageAndCurrentTeam(t *testing.T) {
+	type teamVM struct {
+		Key, Name, Emoji, Href string
+		Active                 bool
+	}
+	type favVM struct{ Key, Title, State string }
+	type viewVM struct{ Id, Name, Href string }
+	type railVM struct {
+		TeamKey, Active, BoardBase, Me, Version string
+		Teams                                   []teamVM
+		Favorites                               []favVM
+		Views                                   []viewVM
+		Scoped, PermissionManagement            bool
+		BotOwner, AgentHint, AgentText          string
+	}
+	cases := []struct {
+		active string
+		want   string
+	}{
+		{"board", `href="/t/ENG/" class="active" aria-current="page"`},
+		{"mine", `href="/t/ENG/?assignee=ann" title="Issues assigned to ann" class="active" aria-current="page"`},
+		{"issues", `href="/t/ENG/issues" class="active" aria-current="page"`},
+		{"projects", `href="/t/ENG/projects" class="active" aria-current="page"`},
+		{"docs", `href="/t/ENG/docs" class="active" aria-current="page"`},
+		{"search", `href="/t/ENG/search" class="active" aria-current="page"`},
+		{"settings", `href="/t/ENG/settings" class="active" aria-current="page"`},
+		{"permissions", `href="/permissions" class="active" aria-current="page"`},
+		{"", ""},
+	}
+	for _, tc := range cases {
+		got, err := Render("rail", railVM{
+			TeamKey:              "ENG",
+			Active:               tc.active,
+			BoardBase:            "/t/ENG/",
+			Me:                   "ann",
+			Version:              "1.0.0",
+			PermissionManagement: true,
+			Teams: []teamVM{
+				{Key: "ENG", Name: "Engineering", Href: "/t/ENG/", Active: true},
+				{Key: "OPS", Name: "Operations", Href: "/t/OPS/", Active: false},
+			},
+		})
+		if err != nil {
+			t.Fatalf("active=%q: %v", tc.active, err)
+		}
+		wantPages := 1
+		if tc.want == "" {
+			wantPages = 0
+		}
+		if n := strings.Count(got, `aria-current="page"`); n != wantPages {
+			t.Errorf("active=%q: got %d aria-current=page, want %d\n%s", tc.active, n, wantPages, got)
+		}
+		if tc.want != "" && !strings.Contains(got, tc.want) {
+			t.Errorf("active=%q: missing %s\n%s", tc.active, tc.want, got)
+		}
+		if n := strings.Count(got, `aria-current="true"`); n != 1 {
+			t.Errorf("active=%q: got %d aria-current=true, want 1", tc.active, n)
+		}
+		if !strings.Contains(got, `href="/t/ENG/" title="ENG · Engineering" class="active" aria-current="true"`) {
+			t.Errorf("active=%q: active team missing aria-current=true\n%s", tc.active, got)
+		}
+	}
+}
+
 func BenchmarkRender(b *testing.B) {
 	b.Run("cached", func(b *testing.B) {
 		for b.Loop() {
