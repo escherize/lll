@@ -45,20 +45,24 @@ typography:
     fontWeight: 600
     lineHeight: 1.3
     letterSpacing: "-0.012em"
+    fontFeature: "cv05"
   body:
     fontFamily: "Inter Variable, system-ui, sans-serif"
     fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.45
+    fontFeature: "cv05"
   label:
     fontFamily: "Inter Variable, system-ui, sans-serif"
     fontSize: "11px"
     fontWeight: 600
     letterSpacing: "0.02em"
+    fontFeature: "cv05"
   micro:
     fontFamily: "Inter Variable, system-ui, sans-serif"
     fontSize: "11.5px"
     fontWeight: 500
+    fontFeature: "cv05"
   code:
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace"
     fontSize: "12px"
@@ -82,21 +86,25 @@ typography:
     fontWeight: 600
     lineHeight: 1.15
     letterSpacing: "-0.025em"
+    fontFeature: "cv05"
   docs-title-mobile:
     fontFamily: "Inter Variable, system-ui, sans-serif"
     fontSize: "1.875rem"
     fontWeight: 600
     lineHeight: 1.15
+    fontFeature: "cv05"
   docs-section:
     fontFamily: "Inter Variable, system-ui, sans-serif"
     fontSize: "1.5rem"
     fontWeight: 600
     lineHeight: 1.3
+    fontFeature: "cv05"
   docs-body:
     fontFamily: "Inter Variable, system-ui, sans-serif"
     fontSize: "1.0625rem"
     fontWeight: 400
     lineHeight: 1.75
+    fontFeature: "cv05"
   landing-display:
     fontFamily: "Inter Variable, system-ui, sans-serif"
     fontSize: "clamp(44px, 6.5vw, 84px)"
@@ -336,6 +344,13 @@ border grays. The one exception is the error flash, whose border is the red at
 
 **Body Font:** Inter Variable (self-hosted woff2, weights 100-900), falling
 back to system-ui, sans-serif. There is no second face.
+
+**Letter form:** Inter's `cv05` applies everywhere Inter does: the board, the
+landing page and the documentation. It gives the lowercase l a tail, so "lll"
+never reads as "III". In the product, one `font-feature-settings: "cv05"` rule
+on `html, body` in `theme.css` sets it, and text set in Inter inherits it; do not
+repeat it on a component. The sign-in pages use the system font because they
+load no assets before sign-in, so the feature does not apply there.
 
 **Character:** One quiet variable face at small sizes, differentiated by weight
 (400-800), tight negative tracking on headings, and tabular numerals for
@@ -664,9 +679,9 @@ text voices.
 
 ### Typography
 
-One face, Inter Variable, with `font-feature-settings: "cv05"` on the body so
-the lowercase l carries a tail and "lll" never reads as "III". Page body text
-is 16px/1.6 (the product's 13px is too small for reading copy at page width).
+One face, Inter Variable, with the same `cv05` letter form as the product (see
+[Typography](#typography)). Page body text is 16px/1.6 (the product's 13px is
+too small for reading copy at page width).
 
 - **Display** (landing-display): the h1 only, balanced wrapping.
 - **Lede** (landing-lede): the one line under the h1, ink-2 with the harness clause in ink at 650.
