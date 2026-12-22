@@ -293,6 +293,24 @@ with tempfile.TemporaryDirectory(prefix='lll-545-') as directory:
         for path in ['/title', '/description', '/comment', '/create', '/state', '/claim']:
             code, _ = flash(path, ro_tok, {'key': 'ALPHA-1', 'title': 'ro', 'body': 'ro', 'team': 'ALPHA', 'state': 'done'})
             assert code == 403, (path, code)
+        # LLL-1007: Datastar drops a 4xx body, so its writes get the gate's
+        # reason in the flash strip; every other client gets the 403 text.
+        why = 'read-only board login: it can read its teams but not change them'
+        form = {'key': 'ALPHA-1', 'state': 'done'}
+        code, text = flash('/state', ro_tok, form)
+        assert (code, text) == (403, why + '\n'), (code, text)
+        def clicked(path, body, cookie, origin=board):
+            return call(board, path, body, form=True, headers={'Origin': origin, 'Datastar-Request': 'true', **cookie})
+        code, text, headers = clicked('/state', form, as_cookie(ro_tok))
+        assert code == 200 and headers['Content-Type'] == 'text/event-stream', (code, dict(headers))
+        assert f'<div id="flash" class="flash" role="alert" aria-atomic="true"><span class="error-summary">{why}</span>' in text, text
+        assert '<div id="ni-flash"' in clicked('/create', {'title': 'x', 'flash_target': 'ni-flash'}, as_cookie(ro_tok))[1]
+        code, text, _ = clicked('/state', form, {})
+        assert code == 200 and 'no longer signed in' in text, (code, text)
+        code, text, _ = clicked('/state', form, as_cookie(rw_tok), origin='http://127.0.0.1:1')
+        assert code == 200 and 'only from its own pages' in text, (code, text)
+        assert call(board, '/events?team=ALPHA', headers={'Datastar-Request': 'true'})[0] == 401, 'a refused read keeps its status'
+        assert call(api, f"/api/collections/issues/records/{ia['id']}", token=su)[1]['state'] != 'done', 'a refused write landed'
         assert call(api, f"/api/collections/issues/records/{ia['id']}", token=su)[1]['title'] == 'alpha by writer'
         assert 'Claim as writer' in page('/t/ALPHA/issue/ALPHA-2', rw_tok)[1], 'rw viewer is not offered its own claim'
         assert 'Claim as' not in page('/t/ALPHA/issue/ALPHA-2', ro_tok)[1], 'ro viewer offered a claim button'

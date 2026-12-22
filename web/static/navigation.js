@@ -250,3 +250,31 @@ document.addEventListener('click', async event => {
   clearTimeout(state.restore);
   state.restore = setTimeout(() => { button.textContent = state.label; }, 1600);
 });
+
+// LLL-1007: say when a write does not reach the server. Datastar sends a
+// dropped request again for about three minutes before it gives up, so the
+// first message comes after 3 seconds of trying. Refusals from the board
+// itself arrive as flash patches, not here. The live stream belongs to the
+// body and is not a write.
+const stillTrying = 'The change has not reached the server yet. Still trying.';
+const stalledWrites = new Map(); // element that sent the write -> its timer
+document.addEventListener('datastar-fetch', ({detail: {type, el}}) => {
+  if (el === document.body) return;
+  // The create dialog shows its errors inside itself, above the page's shade.
+  const target = el.closest('form')?.elements.flash_target?.value || 'flash';
+  const say = (text) => {
+    const flash = document.getElementById(target);
+    if (!flash) return;
+    flash.textContent = text;
+    flash.hidden = !text;
+  };
+  if (type === 'retrying') {
+    if (!stalledWrites.has(el)) stalledWrites.set(el, setTimeout(say, 3000, stillTrying));
+  } else if (type === 'error' || type === 'retries-failed') {
+    say('The change did not reach the server. Try again.');
+  } else if (type === 'finished') {
+    clearTimeout(stalledWrites.get(el));
+    stalledWrites.delete(el);
+    if (!stalledWrites.size && document.getElementById(target)?.textContent === stillTrying) say('');
+  }
+});
