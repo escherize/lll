@@ -72,7 +72,7 @@
     min-width: 34px;
   }
   .mobile-compose-btn:hover { background: var(--accent-hover); }
-  .new-issue:not(.mobile-open):not(:focus-within) { display: none; }
+  .new-issue:not(.mobile-open) { display: none; }
 }
 
 @media (pointer: coarse) {

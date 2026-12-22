@@ -502,18 +502,31 @@ if (mobileCompose && (boardComposer || shellComposer)) {
   if (boardComposer) {
     mobileCompose.setAttribute('aria-controls', 'new-issue');
     const newTitle = document.getElementById('new-title');
+    const setBoardComposerOpen = (open) => {
+      boardComposer.classList.toggle('mobile-open', open);
+      setExpanded(open);
+    };
     const closeBoardComposer = (returnFocus) => {
-      boardComposer.classList.remove('mobile-open');
-      setExpanded(false);
+      setBoardComposerOpen(false);
       if (returnFocus) mobileCompose.focus();
       else if (boardComposer.contains(document.activeElement)) document.activeElement.blur();
     };
+    // Promote any focus inside #new-issue to .mobile-open instead of relying on
+    // CSS :focus-within, so pressing a control outside a focused draft on a phone
+    // never collapses the composer on pointerdown and shifts the click target.
+    boardComposer.addEventListener('focusin', () => {
+      setBoardComposerOpen(true);
+    });
+    boardComposer.addEventListener('focusout', (event) => {
+      if (window.innerWidth > 720 && !boardComposer.contains(event.relatedTarget) && !newTitle?.value.trim()) {
+        setBoardComposerOpen(false);
+      }
+    });
     mobileCompose.addEventListener('click', () => {
       const opening = !boardComposer.classList.contains('mobile-open');
       if (opening) {
         closeMobileRail();
-        boardComposer.classList.add('mobile-open');
-        setExpanded(true);
+        setBoardComposerOpen(true);
         newTitle?.focus();
       } else {
         closeBoardComposer(false);
