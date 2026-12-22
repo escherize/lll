@@ -3,11 +3,14 @@
      The region is on the page before any toast, which is what lets a screen
      reader announce one. The CSS animation is the timer: Datastar removes
      the toast when it ends, and focus in it, or the pointer on a part that
-     takes the pointer (see theme.css), pauses it. Holding back the mousedown keeps focus in whatever the person was typing in.
+     takes the pointer (see theme.css), pauses it. Holding back the mousedown
+     keeps focus in whatever the person was typing in.
 
-     The dot of "toasts" is the id of the create dialog, or "". An open modal
-     dialog makes the rest of the page inert, and a click on a toast behind
-     it would count as a click outside and close the draft. So the region
-     moves into the dialog while $ni_open holds, and back to <body> after. */}}
+     The dot of "toasts" is the id of the create form, or "". An open modal
+     dialog makes the rest of the page inert, so the region moves into the
+     form while $ni_open holds, and back to <body> after. Into the form and
+     not just the dialog: around the form is the backdrop, where a click
+     closes the draft, and the second click of a double-click on Dismiss
+     lands on whatever was under the toast. */}}
 {{define "toasts"}}<div id="toasts" class="toasts" role="status" aria-label="Notifications"{{if .}} data-effect="(home => el.parentElement === home || home.append(el))($ni_open ? document.getElementById('{{.}}') : document.body)"{{end}}></div>{{end}}
 {{define "toast"}}<div id="toast-{{.Id}}" class="toast" data-on:mousedown="evt.preventDefault()" data-on:animationend="el.remove()"><span class="toast-text">{{.Text}}{{if .Key}} <a href="/issue/{{.Key}}">{{.Key}}</a>{{end}}</span><button type="button" aria-label="Dismiss" data-on:click="document.getElementById('toast-{{.Id}}').remove()"><svg width="14" height="14" aria-hidden="true"><use href="#ic-close"/></svg></button></div>{{end}}
