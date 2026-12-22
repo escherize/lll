@@ -2043,10 +2043,12 @@ input:focus, textarea:focus, select:focus {
   }
 }
 
-/* ── Touch devices (LLL-1011) ──────────────────────────── */
+/* ── Touch devices (LLL-1011, LLL-1013) ────────────────── */
 /* iOS Safari zooms the page when a focused control has text below 16px.
    Keep `.title-edit input` at 19px; raise every smaller field and outrank
-   permissions.css's later `font: inherit` rules. */
+   permissions.css's later `font: inherit` rules. Reveal `.col-hide` and expand
+   small icon buttons to >=40x40px hit areas via `::after` without changing
+   their drawn size or row height. */
 @media (pointer: coarse) {
   input,
   textarea,
@@ -2065,6 +2067,39 @@ input:focus, textarea:focus, select:focus {
   .perm-app .perm-signin input {
     font-size: 16px;
   }
+  .col-hide { opacity: 1; }
+  .col-hide,
+  .ni-x,
+  .lab-add,
+  .emo-trigger,
+  .fav-star,
+  .ni-expand {
+    position: relative;
+    z-index: 1;
+  }
+  .col-hide::after,
+  .ni-x::after,
+  .lab-add::after,
+  .emo-trigger::after,
+  .fav-star::after,
+  .ni-expand::after {
+    content: "";
+    position: absolute;
+  }
+  .col-hide::after { inset: -11px -11px -13px -13px; }
+  .ni-x::after { inset: -11px -10px -9px -10px; }
+  .lab-add::after { inset: -6px -16px -16px -6px; }
+  .emo-trigger::after {
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: calc(100% + 2px);
+    height: calc(100% + 2px);
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .fav-star::after,
+  .ni-expand::after { inset: -8px; }
 }
 
 /* LLL-1022: dim in-flight write buttons after 150ms so fast writes never
