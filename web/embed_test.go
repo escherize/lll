@@ -2,8 +2,12 @@ package web
 
 import (
 	"bytes"
+	"fmt"
 	"html"
 	"html/template"
+	"io/fs"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -122,4 +126,173 @@ func BenchmarkRender(b *testing.B) {
 			}
 		}
 	})
+}
+
+var (
+	cssVarDeclPattern = regexp.MustCompile(`(?:^|[\s{;"'])(--[A-Za-z0-9_-]+)\s*:`)
+	cssVarUsePattern  = regexp.MustCompile(`var\(\s*(--[A-Za-z0-9_-]+)`)
+)
+
+func stripCSSCommentsAndStrings(src string) string {
+	var out strings.Builder
+	out.Grow(len(src))
+	var quote byte
+	for i := 0; i < len(src); i++ {
+		ch := src[i]
+		if quote != 0 {
+			if ch == '\\' && i+1 < len(src) {
+				i++
+				continue
+			}
+			if ch == quote {
+				quote = 0
+			}
+			continue
+		}
+		if ch == '"' || ch == '\'' {
+			quote = ch
+			out.WriteByte(' ')
+			continue
+		}
+		if ch == '/' && i+1 < len(src) && src[i+1] == '*' {
+			end := strings.Index(src[i+2:], "*/")
+			if end < 0 {
+				break
+			}
+			i += end + 3
+			out.WriteByte(' ')
+			continue
+		}
+		out.WriteByte(ch)
+	}
+	return out.String()
+}
+
+func stripTemplateComments(src string) string {
+	for _, pair := range [][2]string{{"{{/*", "*/}}"}, {"<!--", "-->"}} {
+		for {
+			start := strings.Index(src, pair[0])
+			if start < 0 {
+				break
+			}
+			end := strings.Index(src[start+len(pair[0]):], pair[1])
+			if end < 0 {
+				src = src[:start]
+				break
+			}
+			src = src[:start] + " " + src[start+len(pair[0])+end+len(pair[1]):]
+		}
+	}
+	return src
+}
+
+func checkStylesheetCustomProperties(styles, tmpls map[string]string) error {
+	declared := make(map[string]bool)
+	for _, css := range styles {
+		for _, m := range cssVarDeclPattern.FindAllStringSubmatch(stripCSSCommentsAndStrings(css), -1) {
+			declared[m[1]] = true
+		}
+	}
+	for _, htmlSrc := range tmpls {
+		for _, m := range cssVarDeclPattern.FindAllStringSubmatch(stripTemplateComments(htmlSrc), -1) {
+			declared[m[1]] = true
+		}
+	}
+
+	var missing []string
+	names := make([]string, 0, len(styles))
+	for name := range styles {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		seen := make(map[string]bool)
+		for _, m := range cssVarUsePattern.FindAllStringSubmatch(stripCSSCommentsAndStrings(styles[name]), -1) {
+			token := m[1]
+			if !declared[token] && !seen[token] {
+				seen[token] = true
+				missing = append(missing, fmt.Sprintf("%s uses undeclared %s", name, token))
+			}
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("undeclared CSS custom properties: %s", strings.Join(missing, "; "))
+	}
+	return nil
+}
+
+func TestStylesheetCustomPropertiesAreDeclared(t *testing.T) {
+	styles := make(map[string]string)
+	tmpls := make(map[string]string)
+	err := fs.WalkDir(Assets(), ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := fs.ReadFile(Assets(), path)
+		if err != nil {
+			return err
+		}
+		switch {
+		case strings.HasPrefix(path, "static/") && strings.HasSuffix(path, ".css"):
+			styles[path] = string(raw)
+		case strings.HasPrefix(path, "templates/") && strings.HasSuffix(path, ".html"):
+			tmpls[path] = string(raw)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(styles) == 0 {
+		t.Fatal("expected embedded CSS stylesheets")
+	}
+	if err := checkStylesheetCustomProperties(styles, tmpls); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name      string
+		styles    map[string]string
+		templates map[string]string
+		wantErr   string
+	}{
+		{
+			name:    "undeclared token without fallback",
+			styles:  map[string]string{"static/a.css": ".x { color: var(--missing); }"},
+			wantErr: "static/a.css uses undeclared --missing",
+		},
+		{
+			name:    "undeclared token hidden behind fallback",
+			styles:  map[string]string{"static/a.css": ".x { color: var(--error-text, #f0827b); }"},
+			wantErr: "static/a.css uses undeclared --error-text",
+		},
+		{
+			name:    "commented declaration does not satisfy usage",
+			styles:  map[string]string{"static/a.css": "/* --ghost: #fff; */ .x { color: var(--ghost); }"},
+			wantErr: "static/a.css uses undeclared --ghost",
+		},
+		{
+			name:    "modifier selector pseudo-class does not count as declaration",
+			styles:  map[string]string{"static/a.css": ".btn--primary:hover { opacity: 1; } .x { color: var(--primary); }"},
+			wantErr: "static/a.css uses undeclared --primary",
+		},
+		{
+			name:      "template inline declaration satisfies stylesheet usage",
+			styles:    map[string]string{"static/a.css": ".x { color: var(--from-template); }"},
+			templates: map[string]string{"templates/a.html": `<div style="--from-template: #fff"></div>`},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := checkStylesheetCustomProperties(tc.styles, tc.templates)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("got %v; want error containing %q", err, tc.wantErr)
+			}
+		})
+	}
 }
