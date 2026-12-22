@@ -263,13 +263,13 @@ if (palette && typeof palette.showModal === 'function') {
     clone.querySelector('.cmdk-kind')?.remove();
     return clone.textContent.trim().toLowerCase();
   };
-  // When the query is a prefix of an action's label (2+ chars, e.g. "new",
-  // "new issue", "copy", "copy agent"), keep that command selected even after
-  // server search hits land in #cmdk-results; otherwise search hits still win
-  // over Go-to rows.
+  // When the query is a prefix of an action's label (3+ chars, e.g. "new",
+  // "new issue", "cop", "copy", "copy agent"), keep that command selected even
+  // after server search hits land in #cmdk-results; otherwise search hits still
+  // win over Go-to rows.
   const preferredItem = () => {
     const q = field.value.trim().toLowerCase();
-    if (q.length >= 2 && actions) {
+    if (q.length >= 3 && actions) {
       const match = [...actions.querySelectorAll('[data-cmdk-action]')]
         .find((el) => el.offsetParent !== null && actionLabel(el).startsWith(q));
       if (match) return match;
