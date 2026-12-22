@@ -73,9 +73,9 @@
 {{define "issue-asks"}}{{if .Asks}}<section class="issue-asks" aria-labelledby="asks-heading">
 <h2 id="asks-heading">Needs a human <span class="count">{{len .Asks}}</span></h2>
 {{range .Asks}}<div class="ask" id="ask-{{.Id}}">
-<p class="meta"><b>{{.Asker}}</b> asked{{if .Target}} {{.Target}}{{end}} · {{.Age}}</p>
+<p class="meta"><b>{{.Asker}}</b> asked{{if .Target}} {{.Target}}{{end}} · {{template "age" .AgeTime}}</p>
 <p class="ask-question">{{.Question}}</p>
-{{if not $.ClaimReadOnly}}<form id="answer-form-{{.Id}}" class="ask-answer" data-on:submit="evt.preventDefault(); @post('/answer', {contentType: 'form'})"><input type="hidden" name="key" value="{{$.Key}}"><input type="hidden" name="ask" value="{{.Id}}"><textarea name="answer" required aria-label="Answer" placeholder="Answer…" data-bind="answer_{{.Id}}"></textarea><button type="submit" class="btn primary">Answer</button></form>{{end}}
+{{if not $.ClaimReadOnly}}<form id="answer-form-{{.Id}}" class="ask-answer" data-on:submit="evt.preventDefault(); @post('/answer', {contentType: 'form'})"><input type="hidden" name="key" value="{{$.Key}}"><input type="hidden" name="ask" value="{{.Id}}"><textarea name="answer" required aria-label="Answer" placeholder="Answer…" data-bind="answer_{{.Id}}" data-on:keydown="(evt.metaKey || evt.ctrlKey) &amp;&amp; evt.key === 'Enter' &amp;&amp; (evt.preventDefault(), el.form.requestSubmit())"></textarea><button type="submit" class="btn primary">Answer</button></form>{{end}}
 </div>
 {{end}}</section>{{end}}{{end}}
 
@@ -126,7 +126,7 @@
 {{define "comment-composer"}}<form id="comment-form" class="composer" data-on:input="el.elements.idempotency_key.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
 <input type="hidden" name="key" value="{{.}}">
 <input type="hidden" name="idempotency_key" data-init="el.value = crypto.getRandomValues(new Uint32Array(4)).join('-')">
-<textarea name="body" placeholder="Leave a comment…" data-on:keydown="(evt.metaKey || evt.ctrlKey) &amp;&amp; evt.key === 'Enter' &amp;&amp; (evt.preventDefault(), @post('/comment', {contentType: 'form'}))"></textarea>
+<textarea name="body" aria-label="Comment" placeholder="Leave a comment…" data-on:keydown="(evt.metaKey || evt.ctrlKey) &amp;&amp; evt.key === 'Enter' &amp;&amp; (evt.preventDefault(), @post('/comment', {contentType: 'form'}))"></textarea>
 <button type="button" class="btn primary" data-on:click="@post('/comment', {contentType: 'form'})">Comment</button>
 </form>{{end}}
 
@@ -174,7 +174,7 @@
 <h2>Comments <span class="count">{{len .Comments}}</span></h2>
 {{range .Comments}}<div class="comment" id="comment-{{.Id}}">
 {{template "avatar" .Avatar}}
-<div><p class="meta"><b>{{.Author}}</b>{{if .Via}} · via {{.Via}}{{end}} · {{.Age}}</p>
+<div><p class="meta"><b>{{.Author}}</b>{{if .Via}} · via {{.Via}}{{end}} · <a class="comment-link" href="#comment-{{.Id}}">{{template "age" .AgeTime}}</a></p>
 <div class="md">{{.Body}}</div></div>
 </div>
 {{end}}</section>{{end}}
@@ -192,6 +192,8 @@
 <p>{{.Title}}</p></div>
 </div>
 {{end}}</section>{{end}}{{end}}
+
+{{define "age"}}{{if .Iso}}<time datetime="{{.Iso}}" title="{{.Utc}}">{{.Text}}</time>{{else}}{{.Text}}{{end}}{{end}}
 
 {{define "issue-property-key"}}<input type="hidden" name="key" value="{{.}}"><input type="hidden" name="property_edit" value="1">{{end}}
 
@@ -223,7 +225,7 @@
   {{end}}</select></form></span>
 </div>
 <div class="prop" id="issue-claim"><span class="k">Claim</span><span class="v claim-controls">
-{{if .ClaimId}}<span class="claim-holder">{{.ClaimHolder}} <span class="claim-age">{{.ClaimAge}}</span></span>
+{{if .ClaimId}}<span class="claim-holder">{{.ClaimHolder}} <span class="claim-age">{{template "age" .ClaimAgeTime}}</span></span>
 {{if not .ClaimReadOnly}}<form id="release-form" data-on:submit="evt.preventDefault(); @post('/release', {contentType: 'form'})">{{template "issue-property-key" .Key}}<input type="hidden" name="claim_id" value="{{.ClaimId}}"><input type="text" name="reason" class="claim-reason" maxlength="2000" aria-label="Reason, needed to release another member's claim" placeholder="reason (if not yours)"><button type="submit" class="btn">Release {{.ClaimHolder}}'s claim</button></form>{{end}}
 {{else}}<span>Unclaimed</span>
 {{if not .ClaimReadOnly}}{{if .ClaimActor}}<form id="claim-form" data-on:submit="evt.preventDefault(); @post('/claim', {contentType: 'form'})">{{template "issue-property-key" .Key}}<input type="hidden" name="member_id" value="{{.ClaimActorId}}"><button type="submit" class="btn">Claim as {{.ClaimActor}}</button></form>{{else}}<span class="claim-age">{{.ClaimError}}</span>{{end}}{{end}}
@@ -267,8 +269,8 @@
   </div></form>{{else}}none{{end}}</span>
 </div>
 {{range .Provenance}}<div class="prop"><span class="k">{{.Label}}</span><span class="v provenance-value">{{.Value}}</span></div>{{end}}
-<div class="prop"><span class="k">Created</span><span class="v">{{.Created}}</span></div>
-<div class="prop"><span class="k">Updated</span><span class="v">{{.Updated}}</span></div>
+<div class="prop"><span class="k">Created</span><span class="v">{{template "age" .CreatedTime}}</span></div>
+<div class="prop"><span class="k">Updated</span><span class="v">{{template "age" .UpdatedTime}}</span></div>
 </aside>{{end}}
 
 {{define "issue-properties-unavailable"}}<aside id="issue-properties" class="props"><h3>Properties</h3><p role="status">Property values could not be refreshed. Reload to retry.</p><button type="button" class="btn" data-on:click="window.location.reload()">Reload</button></aside>{{end}}

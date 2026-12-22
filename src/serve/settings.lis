@@ -40,10 +40,12 @@ fn settings_page(
   section: string,
 ) {
   if settings_sections().find(|s| s == section).is_none() {
-    http.Error(
+    page_error(
       w,
+      r,
       f"no settings section '{section}'; try {strings.Join(settings_sections(), ", ")}",
       404,
+      || rail_vm(ctx, "", me, shell_team(ctx, team_id)),
     )
     return
   }
@@ -51,7 +53,7 @@ fn settings_page(
   let vm = match settings_vm(ctx, team, section) {
     Ok(v) => v,
     Err(e) => {
-      http.Error(w, e.message, 500)
+      page_error(w, r, e.message, 500, || rail_vm(ctx, "", me, shell_team(ctx, team_id)))
       return
     },
   }
@@ -60,7 +62,7 @@ fn settings_page(
     return
   }
   let page = PageVM { rail: rail_vm(ctx, "settings", me, team), page: vm }
-  render_html(w, "settings-page", page)
+  render_page(w, r, "settings-page", page)
 }
 
 /// One section's data, and only that section's.

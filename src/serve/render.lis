@@ -5,6 +5,7 @@ import "go:github.com/escherize/lll/web"
 import "go:net/url"
 import "go:net/http"
 import "go:strings"
+import "go:time"
 import "go:unicode/utf8"
 
 import "display"
@@ -36,6 +37,67 @@ fn render_html(w: http.ResponseWriter, name: string, data: Unknown) {
   w.Header().Set("Cache-Control", "no-store")
   w.Header().Set("Content-Type", "text/html; charset=utf-8")
   let _ = w.Write(html.bytes())
+}
+
+/// Only full-page browser navigations get a shell. The raw and fragment
+/// contracts still return the handler's original http.Error response.
+fn wants_error_page(r: Ref<http.Request>) -> bool {
+  let accept = r.Header.map_or("", |h| strings.Join(h.Values("Accept"), ","))
+  let datastar = r.Header.map_or(false, |h| !h.Values("Datastar-Request").is_empty())
+  let raw = r.URL.map_or(false, |u| u.Query().Has("raw") || u.Query().Has("description"))
+  let fragment = query_param(r, "fragment") == "1" || query_param(r, "palette") == "1"
+  accept_q(accept, "text/html") > 0.0 && !prefers_markdown(accept) && !datastar && !raw && !fragment
+}
+
+pub struct ErrorPageVM {
+  pub status: int,
+  pub reason: string,
+  pub message: string,
+  pub show_rail: bool,
+}
+
+/// The caller supplies a lazy rail built from the authorized reader. Plain
+/// errors never fetch navigation data, and a failed rail read leaves links
+/// on a standalone error page instead of hiding the original error.
+fn page_error(w: http.ResponseWriter, r: Ref<http.Request>, message: string, status: int, get_rail: fn() -> RailVM) {
+  w.Header().Add("Vary", "Accept")
+  if !wants_error_page(r) {
+    http.Error(w, message, status)
+    return
+  }
+  let mut rail = get_rail()
+  // Error pages do not load Datastar, so do not offer its bot-mint action.
+  rail.bot_owner = ""
+  if rail.team_key == "" {
+    rail.board_base = rail.teams.get(0).map_or("/", |t| t.href)
+  }
+  let mut page = ErrorPageVM { status, reason: http.StatusText(status), message, show_rail: !rail.teams.is_empty() }
+  let mut html = render("error-page", PageVM { rail, page })
+  if html.is_err() && page.show_rail {
+    page.show_rail = false
+    html = render("error-page", PageVM { rail: RailVM { board_base: rail.board_base, .. }, page })
+  }
+  let Ok(body) = html else {
+    http.Error(w, message, status)
+    return
+  }
+  w.Header().Set("Cache-Control", "no-store")
+  w.Header().Set("Content-Type", "text/html; charset=utf-8")
+  w.Header().Set("X-Content-Type-Options", "nosniff")
+  w.WriteHeader(status)
+  let _ = w.Write(body.bytes())
+}
+
+/// Full page rendering uses the same error response if the template fails.
+fn render_page(w: http.ResponseWriter, r: Ref<http.Request>, name: string, data: PageVM) {
+  match render(name, data) {
+    Ok(html) => {
+      w.Header().Set("Cache-Control", "no-store")
+      w.Header().Set("Content-Type", "text/html; charset=utf-8")
+      let _ = w.Write(html.bytes())
+    },
+    Err(e) => page_error(w, r, e.message, 500, || data.rail),
+  }
 }
 
 /// Wrap a rendered fragment as a datastar-patch-elements SSE event. Each
@@ -117,6 +179,26 @@ fn label_vms(labels: Slice<models.Label>) -> Slice<LabelVM> {
   labels.map(|l| LabelVM { name: l.name, color: l.color })
 }
 
+/// Build a relative age with its RFC 3339 UTC `datetime` and readable UTC
+/// `title` (LLL-1021). Unparseable timestamps keep `iso` and `utc` empty so
+/// the template never emits an invalid `datetime`.
+fn age_vm(timestamp: string) -> AgeVM {
+  let text = display.relative(timestamp)
+  let parsed = time.Parse("2006-01-02 15:04:05.999Z", timestamp)
+    .or_else(|_| time.Parse(time.RFC3339Nano, timestamp))
+  match parsed {
+    Ok(t) => {
+      let u = t.UTC()
+      AgeVM {
+        text,
+        iso: u.Format("2006-01-02T15:04:05Z"),
+        utc: u.Format("2006-01-02 15:04:05 UTC"),
+      }
+    },
+    Err(_) => AgeVM { text, iso: "", utc: "" },
+  }
+}
+
 /// An issue with only the labels and project its reader could expand
 /// (LLL-658). Pages read as the viewer, so a label or project the viewer
 /// may not see (another team's, hung on this issue by a full member) comes
@@ -148,6 +230,8 @@ fn card_vm(issue: models.Issue) -> CardVM {
     children_progress: "",
     claim_holder: "",
     claim_agent: "",
+    claim_age: "",
+    claim_age_time: AgeVM { .. },
     attachment_count: issue.attachments.length(),
     id: issue.id.string(),
     key: f"{issue.expand.team.key}-{issue.number}",
@@ -161,7 +245,9 @@ fn card_vm(issue: models.Issue) -> CardVM {
     labels: label_vms(issue.expand.labels),
     emoji: issue.emoji,
     created: display.relative(issue.created),
+    created_time: age_vm(issue.created),
     updated: display.relative(issue.updated),
+    updated_time: age_vm(issue.updated),
     snippet: snippet(issue.description),
     work_branch: issue.work_branch,
     project_id: issue.project.string(),
@@ -182,6 +268,7 @@ fn ask_vm(a: models.IssueAsk) -> AskVM {
     asker: display.via_agent(display.ask_member(a.asker, a.expand.asker.name, a.asker_name), a.agent),
     target: display.member_name(a.for_member, a.expand.for_member.name, ""),
     age: display.relative(a.created),
+    age_time: age_vm(a.created),
   }
 }
 
@@ -392,6 +479,9 @@ fn board_card(issue: models.Issue, claimed: Slice<models.Claim>) -> CardVM {
     card.claim_holder = held.expand.member.name
     if card.claim_holder == "" { card.claim_holder = "unknown member" }
     card.claim_agent = held.agent
+    let claim_age = age_vm(held.created)
+    card.claim_age = claim_age.text
+    card.claim_age_time = claim_age
   } else { card.work_stale = true }
   card
 }
@@ -502,6 +592,7 @@ fn comment_vm(c: models.Comment) -> CommentVM {
     avatar,
     via,
     age: display.relative(c.created),
+    age_time: age_vm(c.created),
     body: markdown.md_html(c.body),
     body_md: c.body,
   }
@@ -533,12 +624,14 @@ fn issue_fields_vm(ctx: pb.Client, raw: models.Issue, comments: Slice<models.Com
   let mut claim_id = ""
   let mut claim_holder = ""
   let mut claim_age = ""
+  let mut claim_age_time = AgeVM { .. }
   if let Some(c) = held {
     claim_id = c.id.string()
     claim_holder = c.expand.member.name
     if claim_holder == "" { claim_holder = "unknown member" }
     claim_holder = display.via_agent(claim_holder, c.agent)
     claim_age = display.relative(c.created)
+    claim_age_time = age_vm(c.created)
   }
   let mut claim_actor_id = ""
   let mut claim_actor = ""
@@ -561,7 +654,7 @@ fn issue_fields_vm(ctx: pb.Client, raw: models.Issue, comments: Slice<models.Com
     children: tree.direct_children(issue.id).map(|c| issue_link(c, issue.expand.team.key)),
     children_progress: tree_progress(tree, issue.id),
     provenance: provenance.fields(issue),
-    claim_id, claim_holder, claim_age, claim_actor, claim_actor_id, claim_error,
+    claim_id, claim_holder, claim_age, claim_age_time, claim_actor, claim_actor_id, claim_error,
     claim_read_only: issue.expand.team.archived,
     asks: issue.open_asks().map(ask_vm),
     attachments: attachment_vms(issue),
@@ -581,7 +674,9 @@ fn issue_fields_vm(ctx: pb.Client, raw: models.Issue, comments: Slice<models.Com
     work_stale,
     description_md: issue.description,
     created: display.relative(issue.created),
+    created_time: age_vm(issue.created),
     updated: display.relative(issue.updated),
+    updated_time: age_vm(issue.updated),
     states: state_opts(),
     prios: prio_opts(),
     // The three editor catalogues. Small fetches, paid per render — the
