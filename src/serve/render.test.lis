@@ -150,6 +150,9 @@ fn bot_comment_shows_via_owner_only_when_the_owner_was_expanded() {
   assert html.contains("<b>bot-ci</b> · via alice · ")
   assert strings.Count(html, "via ") == 1
   assert strings.Count(html, "title=\"bot member\"") == 2
+  assert strings.Count(html, "aria-label=\"bot member\"") == 2
+  assert strings.Count(html, "href=\"#ic-bot\"") == 2
+  assert !html.contains("🤖")
 
   let raw = issue_raw(IssueVM { key: "T-1", comments: [owned, hidden, person], .. })
   assert raw.contains("- **bot-ci** [bot via alice] (")
