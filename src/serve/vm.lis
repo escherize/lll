@@ -400,6 +400,9 @@ pub struct FindingVM {
 /// View model for the issue page / issue-detail fragment.
 pub struct IssueVM {
   pub parent: IssueLinkVM,
+  pub blockers: Slice<IssueLinkVM>,
+  pub blockers_hidden_text: string,
+  pub blockers_summary: string,
   pub children: Slice<IssueLinkVM>,
   pub children_progress: string,
   pub provenance: Slice<provenance.Field>,

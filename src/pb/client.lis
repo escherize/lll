@@ -269,12 +269,13 @@ impl Client {
     payload: string,
     content_type: string,
   ) -> Result<string, CliError> {
-    self.send_as_within(caller, method, path, payload, content_type, Budget.Request)
+    self.send_as_within(caller, method, path, payload, content_type, "", Budget.Request)
   }
 
   /// send_as for an upload (LLL-623): a large body on a slow link may take
   /// longer than an ordinary request's whole budget, so only connecting and
-  /// the server's first answer are limited.
+  /// the server's first answer are limited. `key` is its Idempotency-Key, ""
+  /// for none.
   pub fn upload_as(
     self,
     caller: Caller,
@@ -282,8 +283,9 @@ impl Client {
     path: string,
     payload: string,
     content_type: string,
+    key: string,
   ) -> Result<string, CliError> {
-    self.send_as_within(caller, method, path, payload, content_type, Budget.Transfer)
+    self.send_as_within(caller, method, path, payload, content_type, key, Budget.Transfer)
   }
 
   /// GET for a download (LLL-623): `get` with the transfer budget.
@@ -298,14 +300,15 @@ impl Client {
     path: string,
     payload: string,
     content_type: string,
+    key: string,
     budget: Budget,
   ) -> Result<string, CliError> {
     match caller {
-      Caller.Process => self.send_content_options(method, path, payload, content_type, "", "", budget),
+      Caller.Process => self.send_content_options(method, path, payload, content_type, "", key, budget),
       Caller.Member(tok) => {
         self.check_board()?
         let (cfg, src) = self.settings.traced().map_err(failed)?
-        request_content(cfg.url, method, path, payload, bearer(tok), src.url, content_type, "", budget)
+        request_options(cfg.url, method, path, payload, bearer(tok), src.url, content_type, "", key, budget, "")
       },
     }
   }

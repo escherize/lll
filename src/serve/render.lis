@@ -404,6 +404,48 @@ fn issue_link(issue: models.Issue, team_key: string) -> IssueLinkVM {
   IssueLinkVM { key, title: issue.title, href: f"/t/{team_key}/issue/{key}", state, state_label: state_label(state) }
 }
 
+struct BlockersVM {
+  items: Slice<IssueLinkVM>,
+  hidden_text: string,
+  summary: string,
+}
+
+/// Blockers for the issue page and ?raw (LLL-1009). Lists open visible
+/// blockers first, then finished ones, each under its own team's key.
+/// Unexpanded blocker ids are counted without revealing key, title or state.
+fn blockers_vm(issue: models.Issue) -> BlockersVM {
+  let seen = issue.expand.blocked_by
+  let b = records.blockers_of(issue, seen)
+  let mut finished: Slice<models.Issue> = []
+  for id in issue.blocked_by {
+    if let Some(item) = seen.find(|s| s.id == id) {
+      if item.state().map_or(false, |s| s.is_terminal()) {
+        finished = finished.append(item)
+      }
+    }
+  }
+  let to_link = |item: models.Issue| {
+    let team_key = if item.expand.team.key != "" { item.expand.team.key } else { issue.expand.team.key }
+    issue_link(item, team_key)
+  }
+  let items = b.open.map(to_link).append(finished.map(to_link)...)
+  let hidden_text = if b.hidden == 1 {
+    "1 blocker you cannot see"
+  } else if b.hidden > 1 {
+    f"{b.hidden} blockers you cannot see"
+  } else {
+    ""
+  }
+  let summary = if b.open.length() > 0 {
+    f"{b.open.length()} open"
+  } else if b.hidden == 0 && !finished.is_empty() {
+    "all done"
+  } else {
+    ""
+  }
+  BlockersVM { items, hidden_text, summary }
+}
+
 fn tree_progress(tree: records.IssueTree, id: models.IssueId) -> string {
   let summary = tree.summary(id)
   if summary.total == 0 { "" } else { f"{summary.done}/{summary.total} done" }
@@ -512,8 +554,12 @@ fn issue_fields_vm(ctx: pb.Client, raw: models.Issue, comments: Slice<models.Com
   if issue.work_branch != "" { work = f"{issue.work_branch} @ {issue.work_host}:{issue.work_path}" }
   let work_stale = records.work_site_stale(issue.state(), held.is_some())
   let tree = records.index_issue_tree(records.fetch_issue_tree(ctx, query.TeamScope.Only(issue.team))?)
+  let blockers = blockers_vm(issue)
   Ok(IssueVM {
     parent: tree.nodes.get(issue.parent).map_or(IssueLinkVM { .. }, |p| issue_link(p, issue.expand.team.key)),
+    blockers: blockers.items,
+    blockers_hidden_text: blockers.hidden_text,
+    blockers_summary: blockers.summary,
     children: tree.direct_children(issue.id).map(|c| issue_link(c, issue.expand.team.key)),
     children_progress: tree_progress(tree, issue.id),
     provenance: provenance.fields(issue),

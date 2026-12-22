@@ -15,7 +15,7 @@ fn issue_attach(input: flags.CommandInput) -> Result<output.Output, pb.CliError>
   }
   defer file.Close()
   let data = attachments.read_upload(file)?
-  let name = attachments.upload(ctx, pb.Caller.Process, issue, path, data)?
+  let name = attachments.upload(ctx, pb.Caller.Process, issue, path, data, "")?
   let key = f"{issue.expand.team.key}-{issue.number}"
   issue_ending(ctx, input.parsed, key, f"Attached to {key}: {name}")
 }

@@ -53,6 +53,63 @@ document.addEventListener('submit', async (event) => {
   }
 });
 
+// LLL-1005: say when the page has stopped receiving live updates. <body> owns
+// the stream; the datastar-fetch listener below (LLL-1007) hands its events
+// to streamEvent and keeps every other element's for itself.
+let streamEvent = () => {};
+const streamStatus = document.getElementById('stream-status');
+if (streamStatus) {
+  const [message, reload] = streamStatus.children;
+  let stream = 'live'; // or 'retrying', or 'stopped', which only a reload ends
+  let grace = 0;
+  const say = (text) => {
+    streamStatus.hidden = !text;
+    reload.hidden = stream !== 'stopped';
+    if (message.textContent !== text) message.textContent = text;
+  };
+  const paused = () => say('Live updates paused. Reconnecting.');
+  // Most reconnects take about a second; only a longer one is worth saying.
+  const pausedSoon = () => {
+    clearTimeout(grace);
+    grace = setTimeout(() => { if (!document.hidden) paused(); }, 3000);
+  };
+  reload.addEventListener('click', () => location.reload());
+  streamEvent = (type) => {
+    if (stream === 'stopped') return;
+    if (type === 'datastar-patch-elements') {
+      stream = 'live';
+      clearTimeout(grace);
+      say('');
+    } else if (type === 'retrying' && stream === 'live') {
+      stream = 'retrying';
+      pausedSoon();
+    } else if (type === 'retries-failed' || type === 'finished') {
+      // Datastar closes a hidden tab's stream without 'finished', so this is
+      // always the end.
+      stream = 'stopped';
+      clearTimeout(grace);
+      say('Live updates stopped.');
+    }
+  };
+  // Showing a tab reopens its stream at once. Start the wait again, so coming
+  // back to a page that recovers does not flash the strip.
+  document.addEventListener('visibilitychange', () => {
+    if (stream === 'stopped') return;
+    clearTimeout(grace);
+    if (document.hidden) say('');
+    else if (stream === 'retrying') pausedSoon();
+  });
+  // A board on this machine still answers with no network, so ask it first.
+  window.addEventListener('offline', () => {
+    fetch('/static/navigation.js', {method: 'HEAD', cache: 'no-store'}).catch(() => {
+      if (stream !== 'stopped' && !document.hidden) paused();
+    });
+  });
+  window.addEventListener('online', () => {
+    if (stream === 'live') say('');
+  });
+}
+
 // LLL-447: the ⌘K palette's keyboard half. The markup is rendered with every
 // rail (shell.html) and the search half arrives from the server; what is left
 // is opening, filtering the static Go-to rows, and moving a selection. Plain
@@ -255,11 +312,11 @@ document.addEventListener('click', async event => {
 // dropped request again for about three minutes before it gives up, so the
 // first message comes after 3 seconds of trying. Refusals from the board
 // itself arrive as flash patches, not here. The live stream belongs to the
-// body and is not a write.
+// body and is not a write: its events go to the status strip.
 const stillTrying = 'The change has not reached the server yet. Still trying.';
 const stalledWrites = new Map(); // element that sent the write -> its timer
 document.addEventListener('datastar-fetch', ({detail: {type, el}}) => {
-  if (el === document.body) return;
+  if (el === document.body) return streamEvent(type);
   // The create dialog shows its errors inside itself, above the page's shade.
   const target = el.closest('form')?.elements.flash_target?.value || 'flash';
   const say = (text) => {

@@ -117,6 +117,29 @@ with tempfile.TemporaryDirectory(prefix='lll-35-files-') as directory:
     assert removed not in view()['attachments']
     assert stable(view()) == stable(before)
     assert request(board + '/attachments/file?' + urllib.parse.urlencode(dict(key=key, file=removed)), headers={'Cookie': cookie})[0] == 404
+    # LLL-1035: the board's upload form delivered twice, one after the other or
+    # overlapping, attaches the file once. Without a key each copy attaches.
+    keyed = json.loads(cli('issue', 'create', 'Upload sent twice', '--json'))
+    keyed_key = f"ATT35-{keyed['number']}"
+
+    def post_upload(form_key):
+        mark = 'lll-1035-boundary'
+        fields = {'key': keyed_key, **({'idempotency_key': form_key} if form_key else {})}
+        body = ''.join(f'--{mark}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in fields.items())
+        body += f'--{mark}\r\nContent-Disposition: form-data; name="file"; filename="twice.txt"\r\n\r\nsent twice\r\n--{mark}--\r\n'
+        status, _, answer = request(board + '/attachments/upload', body.encode(),
+                                    {'Cookie': cookie, 'Origin': board, 'Content-Type': f'multipart/form-data; boundary={mark}'})
+        assert status == 200 and b' hidden role="alert"' in answer, answer
+
+    def attached():
+        return len(json.loads(cli('issue', 'view', keyed_key, '--json'))['attachments'])
+
+    for form_key, want in [('k1', 1), ('k1', 1), ('k2', 2), ('', 3), ('', 4)]:
+        post_upload(form_key)
+        assert attached() == want, (form_key, want, attached())
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(post_upload, ['k3'] * 4))
+    assert attached() == 5, 'overlapping copies of one upload attached it more than once'
     # Keep an image and report for browser inspection. Removing the issue at
     # the end of the suite disposes of all fixture files with its database.
     cli('issue', 'attach', key, str(image))

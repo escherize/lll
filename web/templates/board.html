@@ -82,6 +82,7 @@ provenance.
         <button type="button" class="btn primary" data-on:click="document.getElementById('new-title').value.trim() ? @post('/create', {contentType: 'form'}) : document.getElementById('new-title').focus()"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5 V10.5 M1.5 6 H10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg> New issue</button>
       </form>{{end}}
     </header>
+    {{template "stream-status"}}
     <div id="flash" class="flash"{{if not .Page.Error}} hidden{{end}} role="alert" aria-atomic="true">{{if .Page.Error}}{{.Page.Error}}{{end}}</div>
     {{/* The archive banner (TASK-210): an archived team's board still renders
          (reads are preserved, data untouched) but every write refuses, so
@@ -95,6 +96,11 @@ provenance.
 </div>
 </body>
 </html>{{end}}
+
+{{/* LLL-1005: says when live updates have paused or stopped. navigation.js
+     fills and shows it. Outside every morph target, so no broadcast clears
+     it, and not #flash, which every successful write clears. */}}
+{{define "stream-status"}}<div id="stream-status" class="stream-status" role="status" hidden><span></span><button type="button" class="btn" hidden>Reload</button></div>{{end}}
 
 {{define "board"}}<main id="board" class="board">
 {{$ro := .ReadOnly}}{{range .Columns}}{{if $ro}}{{template "column-ro" .}}{{else}}{{template "column" .}}{{end}}
@@ -146,8 +152,8 @@ provenance.
 <span class="title">{{.Title}}</span>
 {{if or .Parent.Key .ChildrenProgress}}<span class="card-tree">{{if .Parent.Key}}<span title="Parent: {{.Parent.Title}}">Parent {{.Parent.Key}}</span>{{end}}{{if .ChildrenProgress}}<span>Children {{.ChildrenProgress}}</span>{{end}}</span>{{end}}
 {{if .Labels}}<span class="row3">{{range .Labels}}<span class="chip" title="{{.Name}}"><span class="dot" style="background:{{if .Color}}{{.Color}}{{else}}var(--text-3){{end}}"></span><span class="nm">{{.Name}}</span></span>{{end}}</span>{{end}}
-{{if and .ClaimHolder .ClaimAgent}}<span class="card-claim card-claim-labelled" title="Claimed by {{.ClaimHolder}} via {{.ClaimAgent}}{{if .ClaimAge}} · {{.ClaimAge}}{{end}}">Claimed: {{.ClaimHolder}} · via {{.ClaimAgent}}{{if .ClaimAge}} · <span class="card-claim-age">{{.ClaimAge}}</span>{{end}}</span>{{end}}
-<span class="row4"><span class="age">{{.Created}}</span>{{if and .ClaimHolder (not .ClaimAgent)}}<span class="card-claim" title="Claimed by {{.ClaimHolder}}{{if .ClaimAge}} · {{.ClaimAge}}{{end}}"><span class="card-claim-holder">Claimed: {{.ClaimHolder}}</span>{{if .ClaimAge}}<span class="card-claim-age"> · {{.ClaimAge}}</span>{{end}}</span>{{end}}{{if .Ask}}<span class="card-ask" title="{{.Ask}}">Needs human</span>{{end}}{{if .AttachmentCount}}<span class="attachment-count" aria-label="{{.AttachmentCount}} attachments"><svg width="14" height="14" aria-hidden="true"><use href="#ic-paperclip"/></svg>{{.AttachmentCount}}</span>{{end}}{{if .Assignee}}{{template "avatar" .Avatar}}{{end}}</span>
+{{if and .ClaimHolder .ClaimAgent}}<span class="card-claim card-claim-labelled" title="Claimed by {{.ClaimHolder}} via {{.ClaimAgent}}{{if .ClaimAge}} · {{.ClaimAge}}{{end}}">Claimed: {{.ClaimHolder}} · via {{.ClaimAgent}}{{if .ClaimAge}} · <span class="card-claim-age">{{.ClaimAge}}</span>{{end}}</span>{{else if .ClaimHolder}}<span class="card-claim" title="Claimed by {{.ClaimHolder}}{{if .ClaimAge}} · {{.ClaimAge}}{{end}}"><span class="card-claim-holder">Claimed: {{.ClaimHolder}}</span>{{if .ClaimAge}}<span class="card-claim-age"> · {{.ClaimAge}}</span>{{end}}</span>{{end}}
+<span class="row4"><span class="age">{{.Created}}</span>{{if .Ask}}<span class="card-ask" title="{{.Ask}}">Needs human</span>{{end}}{{if .AttachmentCount}}<span class="attachment-count" aria-label="{{.AttachmentCount}} attachments"><svg width="14" height="14" aria-hidden="true"><use href="#ic-paperclip"/></svg>{{.AttachmentCount}}</span>{{end}}{{if .Assignee}}{{template "avatar" .Avatar}}{{end}}</span>
 {{/* Hover preview: pure CSS (:hover + transition-delay), no data-show: the
      card's data-show is taken by search/filters. Docked position:fixed
      escapes the column's overflow clipping; pointer-events:none keeps
@@ -262,7 +268,7 @@ provenance.
 <div class="ni-props">
   <select name="state" aria-label="State">{{range .States}}<option value="{{.Value}}"{{if eq .Value "todo"}} selected{{end}}>{{.Label}}</option>{{end}}</select>
   <select name="priority" aria-label="Priority">{{range .Compose.Prios}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
-  <select name="assignee" aria-label="Assignee"><option value="">Unassigned</option>{{range .Compose.Members}}<option value="{{.Id}}">{{.Name}}{{if .Bot}} 🤖{{end}}</option>{{end}}</select>
+  <select name="assignee" aria-label="Assignee"><option value="">Unassigned</option>{{range .Compose.Members}}<option value="{{.Id}}">{{.Name}}{{if .Bot}} (bot){{end}}</option>{{end}}</select>
   <select name="project" aria-label="Project"><option value="">No project</option>{{range .Compose.Projects}}<option value="{{.Id}}">{{.Name}}</option>{{end}}</select>
 </div>
 {{if .Compose.Labels}}<div class="ni-labels"><span class="ni-key">Labels</span>{{range .Compose.Labels}}<label class="ni-lab"><input type="checkbox" name="labels" value="{{.Id}}"><span class="chip"><span class="dot" style="background:{{if .Color}}{{.Color}}{{else}}var(--text-3){{end}}"></span>{{.Name}}</span></label>{{end}}</div>

@@ -149,7 +149,7 @@ fn respond_flash(w: http.ResponseWriter, html: string) {
   let _ = w.Write(patch_event(html).bytes())
 }
 
-/// The key a create form posts (LLL-1006). Datastar and the browser both
+/// The key a create or upload form posts (LLL-1006, LLL-1035). Datastar and the browser both
 /// send a POST again when its connection drops; the second copy carries the
 /// same key, so it answers with the record the first one made. "" when the
 /// request has none, as with `curl -d title=...`: every such post creates.
