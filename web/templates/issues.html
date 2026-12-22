@@ -79,8 +79,8 @@
 <td class="c-prio"><span class="pri-slot">{{template "priority-icon" .Prio}}</span><span>{{.PrioLabel}}</span></td>
 <td class="c-labels">{{range .Labels}}<span class="chip"><span class="dot" style="background:{{if .Color}}{{.Color}}{{else}}var(--text-3){{end}}"></span>{{.Name}}</span>{{end}}</td>
 <td class="c-assignee">{{if .Assignee}}{{template "avatar" .Avatar}}<span>{{.Assignee}}</span>{{else}}<span class="none">-</span>{{end}}</td>
-<td class="c-age">{{.Created}}</td>
-<td class="c-age">{{.Updated}}</td>
+<td class="c-age">{{template "age" .CreatedTime}}</td>
+<td class="c-age">{{template "age" .UpdatedTime}}</td>
 </tr>
 {{else}}<tr class="itbl-empty"><td colspan="8">No issues match this filter.</td></tr>
 {{end}}</tbody>

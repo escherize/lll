@@ -2081,3 +2081,11 @@ input:focus, textarea:focus, select:focus {
     font-size: 16px;
   }
 }
+
+/* LLL-1022: dim in-flight write buttons after 150ms so fast writes never
+   flicker, without disabling them or dropping keyboard focus. */
+[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.55;
+  transition: opacity 120ms ease 150ms;
+}
