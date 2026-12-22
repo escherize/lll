@@ -1514,13 +1514,14 @@ input:focus, textarea:focus, select:focus {
   }
   .itbl tbody .c-title {
     grid-column: 1 / -1;
+    min-width: 0;
     font-size: 14px;
     overflow-wrap: anywhere;
   }
   .itbl tbody .c-id, .itbl tbody .c-labels, .itbl tbody .c-created { display: none; }
   .itbl tbody .c-state, .itbl tbody .c-prio, .itbl tbody .c-assignee { display: block; width: auto; }
   .itbl .c-state span, .itbl .c-prio span, .itbl .c-assignee span:not(.avatar) { margin-left: 2px; }
-  .itbl tbody .c-updated { text-align: right; }
+  .itbl tbody .c-updated { width: auto; text-align: right; }
   .itbl tbody .itbl-empty td { grid-column: 1 / -1; }
 }
 
