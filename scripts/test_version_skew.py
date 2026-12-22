@@ -22,7 +22,7 @@ from board_startup import wait_for_endpoints
 binary = str(Path(sys.argv[1]).resolve())
 MARK = 'this lll is'
 # LLL-710: both discovery documents list the same capabilities (gopb.Capabilities).
-CAPABILITIES = ['issues.idempotency', 'comments.idempotency', 'webhooks.activity', 'issues.parents', 'bots.lifecycle', 'projects.cascade', 'permissions.teams', 'permissions.workspace', 'invites.manage']
+CAPABILITIES = ['issues.idempotency', 'comments.idempotency', 'webhooks.activity', 'issues.parents', 'bots.lifecycle', 'projects.cascade', 'permissions.teams', 'permissions.workspace', 'invites.manage', 'permissions.bot_disable']
 STUB_BODY = b'{"items":[],"totalItems":0,"page":1,"perPage":200}'
 
 

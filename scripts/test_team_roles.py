@@ -272,6 +272,25 @@ def main():
                 assert logged.returncode == 0 and expected in logged.stdout, (key, logged.stdout, logged.stderr)
                 assert actor not in logged.stdout + logged.stderr
             checks.append('whoami names per-team roles; login readiness follows the selected team and explains Admin without content grants')
+            # Workspace Admin can review only the claim keys needed to disable a bot.
+            disable_bot = person('bot-disable-review', kind='bot', scope='all', mode='rw')
+            disable_token = token(disable_bot)
+            disable_path = management + disable_bot['id'] + '/disable-bot'
+            claim_one = expect(200, issues, {'team': hidden, 'title': 'private disable fixture', 'state': 'todo'}, admin)
+            claim_two = expect(200, issues, {'team': eng, 'title': 'second disable fixture', 'state': 'todo'}, admin)
+            first_key = 'HID-' + str(claim_one['number'])
+            second_key = 'ENG-' + str(claim_two['number'])
+            expect(200, '/api/lll/issues/' + claim_one['id'] + '/claim', {}, disable_token)
+            expect(403, disable_path, {'preview': True}, alice_token)
+            expect(404, management + alice['id'] + '/disable-bot', {'preview': True}, manager_token)
+            expect(409, disable_path, {}, manager_token)
+            first_plan = expect(200, disable_path, {'preview': True}, manager_token)
+            assert first_plan['claims'] == [first_key] and 'private disable fixture' not in json.dumps(first_plan)
+            expect(200, '/api/lll/issues/' + claim_two['id'] + '/claim', {}, disable_token)
+            expect(409, disable_path, {'revision': first_plan['revision']}, manager_token)
+            plan = expect(200, disable_path, {'preview': True}, manager_token)
+            assert set(plan['claims']) == {first_key, second_key}
+            cli(disable_token, 'whoami')
             if args.browser:
                 assert shutil.which('playwright-cli'), 'browser verification requires playwright-cli'
                 for team_id, issue_id, name in [(finance, ib['id'], 'Viewer label'), (eng, ia['id'], 'Editor label')]:
@@ -283,7 +302,8 @@ def main():
                     args.capture_dir.mkdir(parents=True, exist_ok=True)
                 fixture = {'api': api, 'board': board, 'capture': capture, 'managerToken': manager_token,
                     'aliceToken': alice_token, 'boardToken': env['LLL_BOARD_TOKEN'], 'alice': alice['id'], 'bot': bot['id'], 'broad': broad['id'], 'finance': finance,
-                    'engKey': 'ENG-' + str(ia['number']), 'finKey': 'FIN-' + str(ib['number'])}
+                    'engKey': 'ENG-' + str(ia['number']), 'finKey': 'FIN-' + str(ib['number']),
+                    'disableBot': disable_bot['id'], 'disableClaims': [first_key, second_key]}
                 script = (Path(__file__).resolve().parent / 'browser_permissions.js').read_text()
                 script = script.replace('__PERMISSION_FIXTURE__', json.dumps(fixture))
                 session = new_session()
@@ -298,6 +318,13 @@ def main():
                 finally:
                     subprocess.run(['playwright-cli', '-s=' + session, 'close'], capture_output=True, timeout=15)
                 checks.append('real mobile/desktop preview/apply and stale refusal; legacy conversion and bot explanation; Editor controls enabled; Viewer title/description edits absent, state/label controls disabled and composer/upload absent')
+
+            if not args.browser:
+                expect(200, disable_path, {'revision': plan['revision']}, manager_token)
+            assert cli(disable_token, 'whoami', code=6).returncode != 0
+            remaining = expect(200, disable_path, {'preview': True}, manager_token)
+            assert set(remaining['claims']) == {first_key, second_key}
+            checks.append('Admin preview lists claim keys, stale confirmation refuses, disable retires the CLI token and preserves claims')
 
             # Self-grants are explicit and leave the same audit evidence.
             self_grant = change(manager, manager_token, team=finance, role='viewer')

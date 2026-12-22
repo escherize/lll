@@ -172,6 +172,7 @@ The available surfaces serve different tasks:
 | Add a basic member account | **Members** settings; this is an account form |
 | Set passwords or mint credentials with operator authority | **Access** settings; each privileged action requires operator credentials |
 | Create single-use invitation links | `lll invite create`; link creation is currently a CLI workflow |
+| Disable a bot | Open its member row on **Permissions**, select **Review disable**, and confirm after reviewing its held claims |
 | List and cancel outstanding invites | **Outstanding invites** on Permissions, or `lll invite list` and `lll invite cancel ID` |
 
 Invitation links can grant Viewer or Editor access to named teams. A new
@@ -190,6 +191,16 @@ A scoped invitation permission and a quick invitation form in the board are
 proposed improvements. They are not available in this release; the current
 link creation workflow uses the CLI and the authority described above. An Admin
 can list and cancel outstanding links on Permissions.
+
+### Disable a bot
+
+A workspace Admin can open a bot's row on Permissions and review its held
+claims before disabling it. Confirming retires the bot's current credentials
+and removes its grants. Its history and attribution remain. Claims stay held
+until released or until they expire 24 hours after their last renewal.
+
+The review lists issue keys. A change to the held keys or a retired bot token
+requires a fresh review. The bot's owner can also disable it with `lll bot disable`.
 
 ## Credentials and enforcement
 
