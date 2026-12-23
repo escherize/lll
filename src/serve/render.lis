@@ -116,6 +116,12 @@ fn replace_event(selector: string, html: string) -> string {
   f"event: datastar-patch-elements\ndata: mode replace\ndata: selector {selector}\n{elements_data(html)}\n\n"
 }
 
+/// The same event in `mode inner`: the fragment becomes the content of the
+/// element `selector` names, and the element itself stays.
+fn inner_event(selector: string, html: string) -> string {
+  f"event: datastar-patch-elements\ndata: mode inner\ndata: selector {selector}\n{elements_data(html)}\n\n"
+}
+
 /// Each line of HTML as its own `data: elements` line.
 fn elements_data(html: string) -> string {
   strings.Join(html.split("\n").map(|l| f"data: elements {l}"), "\n")

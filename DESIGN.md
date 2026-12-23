@@ -396,8 +396,8 @@ independently scrollable. Cards stack with 5px gaps inside 6px column padding.
 left border running the full height. Comments thread and composer sit under
 the main column at max-width 680px, separated by a hairline top border.
 
-**Create dialog:** a fixed overlay over the whole frame (z-index 60), the one
-surface in the product that floats. Everything else displaces content.
+**Create dialog:** a fixed overlay over the whole frame (z-index 60). It and
+the toast are the two surfaces that float. Everything else displaces content.
 
 **Flash strip:** sits between topbar and content (`margin: 10px 16px 0`),
 patched over SSE by server actions and hidden when clear; it displaces
@@ -561,7 +561,33 @@ not a reason to add a persistent stream or a new visual language to prose.
   muted red text (#f0827b) at 12.5px.
 - **Behavior:** patched over SSE by server actions when a board action fails;
   hidden entirely when there is nothing to say. No icons, no dismiss button,
-  no toast animation — it appears, states the failure, and clears.
+  no animation — it appears, states the failure, and clears. A failure is
+  never a toast: it stays until the next action answers it.
+
+### Toast (confirmation)
+- **The system's success voice** (LLL-1043). A successful write on the board or
+  the issue page shows one short line that names the issue and the change
+  (`LLL-12: moved to Done`). A new issue's toast says `Filed KEY-N` and links
+  to the issue. Settings keeps its green `.flash-ok` strip.
+- **Placement:** fixed, over the page, 16px from the bottom left corner of the
+  main area and at most 360px wide. On a phone it leaves the right 108px free.
+  Submit buttons sit on the right, and a toast must never cover the button
+  that caused it. A click on its text reaches the page underneath. While the
+  create dialog is open the toast sits in the dialog's header row, between the
+  heading and Close, so its link still works. It must never overlay the
+  backdrop, where a click closes the draft. It never displaces content.
+- **Anatomy:** bg-raised, strong hairline, a 2px left edge in the done green,
+  the card-whisper shadow, 12.5px text, and a 14px close glyph in text-3.
+- **One at a time.** A new toast replaces the last. There is no stack.
+- **Duration:** 6 seconds. The pointer on its link or close button, or
+  keyboard focus in it, holds it. The close button dismisses it.
+- **Motion:** a 150ms rise of 6px on entry and a 180ms fade at the end. With
+  `prefers-reduced-motion: reduce` it appears and disappears without movement
+  or fade, after the same 6 seconds.
+- **Accessibility:** `#toasts` is a `role="status"` live region that is on the
+  page before the first toast, so a screen reader announces each one politely.
+  A toast never takes focus. Showing one, or dismissing one with a pointer,
+  never moves focus or changes a draft.
 
 ### Navigation
 
@@ -608,6 +634,7 @@ stays outside page morphs. Static pages update their snapshot on reload.
   icons — the icon carries the hue, the adjacent text stays gray.
 - **Do** surface failures through the flash strip's single red voice; hide it
   when there is nothing to report.
+- **Do** confirm a successful board or issue write with one toast.
 - **Do** use `font-variant-numeric: tabular-nums` for keys and counts.
 - **Do** step one rung up the tonal ladder for hover, and pair every surface
   with a white-alpha hairline.
