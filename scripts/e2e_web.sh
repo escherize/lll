@@ -1878,6 +1878,29 @@ $_out"
   assert_contains "$menu_browser" 'card menu browser passed' "browser: card ··· menu (keyboard + touch) and issue Copy key button"
   "$LIN" issue delete "$MENU_KEY" --yes >/dev/null
 
+  # LLL-1053: one-line "Add child" field on the issue page creates children on Enter
+  # and updates the children list and done/total live with no progress bar.
+  ADDCHILD_PROBE=$("$LIN" issue create -t "Add child parent probe" --json)
+  ADDCHILD_KEY=$(printf '%s' "$ADDCHILD_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
+  addchild_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__TEAM__|$LLL_TEAM|" -e "s|__KEY__|$ADDCHILD_KEY|" \
+    "$REPO_ROOT"/scripts/browser_add_child.js)
+  addchild_browser=$(pw_step "browser: issue page Add child field (browser_add_child.js)" run-code "$addchild_js")
+  assert_contains "$addchild_browser" 'add child browser passed' "browser: issue page Add child creates children live"
+  ADDCHILD_COUNT=$("$LIN" issue list --parent "$ADDCHILD_KEY" --json | jq '.items | length')
+  [ "$ADDCHILD_COUNT" = "2" ] || fail "browser: Add child persisted two children under parent (got $ADDCHILD_COUNT)"
+  # Cross-team parent refusal: creating in another team with this parent must fail and create nothing.
+  "$LIN" team create --key XPAR -n "Cross-team parent guard" >/dev/null
+  xpar_resp=$(web_post "POST cross-team parent" "$WEB/create" \
+    --data-urlencode "team=XPAR" --data-urlencode "parent=$ADDCHILD_KEY" --data-urlencode "title=Rejected cross-team child")
+  assert_contains "$xpar_resp" "same team" "create_write refuses parent from another team"
+  XPAR_COUNT=$("$LIN" issue list --team XPAR --json | jq '.items | length')
+  [ "$XPAR_COUNT" = "0" ] || fail "cross-team parent refusal created no issue (got $XPAR_COUNT)"
+  "$LIN" team delete XPAR --yes >/dev/null
+  for cid in $("$LIN" issue list --parent "$ADDCHILD_KEY" --json | jq -r '.items[] | .expand.team.key + "-" + (.number | tostring)'); do
+    "$LIN" issue delete "$cid" --yes >/dev/null
+  done
+  "$LIN" issue delete "$ADDCHILD_KEY" --yes >/dev/null
+
   playwright-cli -s="$BROWSER_SESSION" close >/dev/null 2>&1 || true
   echo "e2e_web: browser-level realtime check passed"
   echo "e2e_web: browser-level /search live-typing check passed"

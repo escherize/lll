@@ -678,6 +678,7 @@ fn issue_fields_vm_with(
     deleted: false,
     id: issue.id.string(),
     key: f"{issue.expand.team.key}-{issue.number}",
+    team_key: issue.expand.team.key,
     title: issue.title,
     state: display.state_name(issue.state()),
     prio: display.priority_name(issue.priority()),
