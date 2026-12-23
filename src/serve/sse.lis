@@ -681,7 +681,7 @@ fn issue_snapshot(hub: Hub, key: string, client_id: int) -> Result<(), pb.CliErr
   })
 }
 
-/// #issue-detail and the comments from a fresh read as `reader`. An issue
+/// #issue-title, #issue-detail and the comments from a fresh read as `reader`. An issue
 /// the reader cannot read is, for it, deleted.
 fn issue_for_reader(hub: Hub, reader: Reader, key: string, client_id: int) -> Result<(), pb.CliError> {
   let ctx = reader.client
@@ -710,7 +710,7 @@ fn issue_for_reader(hub: Hub, reader: Reader, key: string, client_id: int) -> Re
     // A reader that cannot write never gets a claim button (LLL-545).
     if !reader.access.map_or(reader.writes, |a| a.writes_team(issue.team)) { vm.claim_read_only = true }
   }
-  let html = render("issue-detail", vm)?
+  let html = render("issue-update", vm)?
   let _ = hub.broadcast.send(Broadcast {
     scope: f"issue:{key}", reader: reader.key, payload: patch_event(html),
     description: Some(description), client_id,

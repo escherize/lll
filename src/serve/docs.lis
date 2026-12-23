@@ -61,7 +61,8 @@ fn doc_page(
     write_raw(w, doc_raw(vm))
     return
   }
-  let page = PageVM { rail: rail_for(ctx, viewer, "doc", me, team), page: vm }
+  let rail = with_agent_text(rail_for(ctx, viewer, "doc", me, team), r, team.key, "")
+  let page = PageVM { rail, page: vm }
   render_page(w, r, "doc-page", page)
 }
 
@@ -176,7 +177,8 @@ fn docs_page(
     write_raw(w, docs_raw(vm))
     return
   }
-  let page = PageVM { rail: rail_for(ctx, viewer, "docs", me, team), page: vm }
+  let rail = with_agent_text(rail_for(ctx, viewer, "docs", me, team), r, team.key, "")
+  let page = PageVM { rail, page: vm }
   render_page(w, r, "docs-page", page)
 }
 

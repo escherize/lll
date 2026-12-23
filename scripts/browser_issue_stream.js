@@ -14,6 +14,7 @@ async page => {
   // Establish a metadata barrier after the initial stream snapshot.
   await page.request.post(`${base}/title`, {headers: {Origin: base}, form: {key, title: 'Stream browser ready'}});
   await page.locator('.issue-main h1').getByText('Stream browser ready', {exact: true}).waitFor();
+  await page.waitForFunction(() => document.title === 'lll - SSE58-1 · Stream browser ready');
   await page.locator('#issue-description svg').waitFor();
   await page.evaluate(() => {
     window.keptDescription = document.querySelector('#issue-description');

@@ -452,6 +452,47 @@ fn rail_fold_labels_and_shortcut_sheet_render() {
   assert help.contains("<span>Fold rail</span><kbd class=\"cmdk-esc\">[</kbd>")
 }
 
+// LLL-1042: jump palette lists New issue and Copy agent instructions without
+// close or revoke actions; read-only viewers omit New issue; Go-to comes first;
+// pages without agent text omit Copy agent instructions.
+#[test]
+fn cmdk_palette_lists_safe_actions_only() {
+  let assert Ok(rw) = render("cmdk", RailVM { team_key: "ENG", board_base: "/t/ENG/", can_create: true, agent_text: "# lll", .. })
+  assert rw.contains("id=\"cmdk-actions\"")
+  assert rw.contains("data-cmdk-action=\"new-issue\"")
+  assert rw.contains("data-cmdk-action=\"copy-agent\"")
+  assert rw.contains("<pre id=\"cmdk-agent-text\" hidden># lll</pre>")
+  let assert Some(goto_at) = strings.Index(rw, "id=\"cmdk-goto\"")
+  let assert Some(actions_at) = strings.Index(rw, "id=\"cmdk-actions\"")
+  assert goto_at < actions_at
+  assert !rw.contains("Close issue") && !rw.contains("Revoke")
+
+  let assert Ok(ro) = render("cmdk", RailVM { team_key: "ENG", board_base: "/t/ENG/", can_create: false, agent_text: "# lll", .. })
+  assert !ro.contains("data-cmdk-action=\"new-issue\"")
+  assert ro.contains("data-cmdk-action=\"copy-agent\"")
+
+  let assert Ok(bare) = render("cmdk", RailVM { team_key: "ENG", board_base: "/t/ENG/", can_create: false, .. })
+  assert !bare.contains("data-cmdk-action=\"copy-agent\"")
+}
+
+// LLL-1044: issue browser tab title includes the issue title after the key and
+// updates live via issue-update; deleted issues drop the title cleanly.
+#[test]
+fn issue_tab_title_includes_issue_title_and_updates_live() {
+  let assert Ok(page) = render("issue-page", PageVM {
+    rail: RailVM { team_key: "LLL", board_base: "/t/LLL/", .. },
+    page: IssueVM { key: "LLL-23", title: "Fix the login page", .. },
+  })
+  assert page.contains("<title id=\"issue-title\">lll - LLL-23 · Fix the login page</title>")
+
+  let assert Ok(upd) = render("issue-update", IssueVM { key: "LLL-23", title: "A & B <tag>", .. })
+  assert upd.contains("<title id=\"issue-title\">lll - LLL-23 · A &amp; B &lt;tag&gt;</title>")
+  assert upd.contains("id=\"issue-detail\"")
+
+  let assert Ok(del) = render("issue-update", IssueVM { key: "LLL-23", title: "Gone", deleted: true, .. })
+  assert del.contains("<title id=\"issue-title\">lll - LLL-23</title>")
+}
+
 // LLL-1068: runs of >= 5 consecutive bot comments fold older N-1 behind
 // "Show all N" with the newest open; runs < 5, human comments, server
 // records (even bot-authored), direct bot replies to a person's question,

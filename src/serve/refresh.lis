@@ -8,7 +8,7 @@ import "models"
 /// every client of it (0). `team_id` is None when only the key is known.
 struct BoardRefresh { team_key: string, team_id: Option<models.TeamId>, order: string, client_id: int }
 
-/// An issue page, for one client or all (0): #issue-detail and comments.
+/// An issue page, for one client or all (0): #issue-title, #issue-detail and comments.
 struct IssueRefresh { key: string, client_id: int }
 
 /// A team's #attention-content view, for one client or all (0).

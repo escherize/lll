@@ -320,5 +320,6 @@ fn issues_page(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, tea
     write_raw(w, issues_raw(vm))
     return
   }
-  render_page(w, r, "issues-page", PageVM { rail: rail_for(ctx, viewer, "issues", me, team), page: vm })
+  let rail = with_agent_text(rail_for(ctx, viewer, "issues", me, team), r, team.key, "")
+  render_page(w, r, "issues-page", PageVM { rail, page: vm })
 }
