@@ -157,7 +157,7 @@ func TestRailAriaCurrentMarksActivePageAndCurrentTeam(t *testing.T) {
 		Teams                                   []teamVM
 		Favorites                               []favVM
 		Views                                   []viewVM
-		Scoped, PermissionManagement            bool
+		Scoped, PermissionManagement, CanCreate bool
 		BotOwner, AgentHint, AgentText          string
 	}
 	cases := []struct {
@@ -239,7 +239,7 @@ func TestShellSkipLinkAndEveryPageTemplateHasMainContent(t *testing.T) {
 		Teams                                   []teamVM
 		Favorites                               []favVM
 		Views                                   []viewVM
-		Scoped, PermissionManagement            bool
+		Scoped, PermissionManagement, CanCreate bool
 		BotOwner, AgentHint, AgentText          string
 	}{TeamKey: "ENG", BoardBase: "/t/ENG/", Version: "1.0.0"})
 	if err != nil {

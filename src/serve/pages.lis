@@ -43,6 +43,7 @@ fn shell_rail(ctx: pb.Client, active: string, me: string, team: models.Team) -> 
     permission_management: true,
     agent_hint: agentdoc.hint(),
     agent_text: "",
+    can_create: team.key != "" && !team.archived,
   }
 }
 
@@ -67,6 +68,7 @@ fn rail_for(ctx: pb.Client, viewer: Viewer, active: string, me: string, team: mo
     permission_management: v.member.map_or(false, |m| m.workspace_admin),
     teams: rail.teams.filter(|t| v.sees(t.key)),
     bot_owner,
+    can_create: rail.can_create && viewer_writes_team(viewer, team.id),
     ..rail
   }
 }

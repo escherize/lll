@@ -11,6 +11,8 @@ struct Diagnostic {
   server_code: string,
   output_failed: bool,
   recovery: string,
+  #[json(omitempty)]
+  next: Slice<Slice<string>>,
 }
 
 fn server_code_name(code: Option<ServerCode>) -> string {
@@ -73,6 +75,7 @@ pub fn error_diagnostic(
   // Human recovery hints can contain request values. Keep that text out of
   // this projection entirely; the caller already knows its command/target.
   let recovery = if output_failed && one_time_output_lost { "one_time_output_lost" } else { "" }
+  let next = if output_failed { [] } else { err.next.map(|argv| argv.*).unwrap_or([]) }
   let packet = DiagnosticEnvelope {
     error: Diagnostic {
       reason: diagnostic_reason(err),
@@ -81,9 +84,10 @@ pub fn error_diagnostic(
       server_code: server_code_name(err.code),
       output_failed,
       recovery,
+      next,
     },
   }
-  // This packet contains only strings, integers and booleans; json.Marshal
+  // This packet contains only strings, integers, booleans and arrays; json.Marshal
   // cannot encounter an unsupported value or a cycle.
   match json.Marshal(packet) {
     Ok(raw) => raw as string,

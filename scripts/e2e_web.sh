@@ -1154,16 +1154,39 @@ $_out"
   # one - the saved view restored the hide before the page settled.
   hidden_cols=$(pw_step "browser: hidden column round trip (browser_hidden_columns.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_hidden_columns.js)")
   assert_contains "$hidden_cols" 'hidden column round trip verified' "browser: a hidden column can be shown again"
-  # Shared navigation must remain reachable on a phone, including keyboard close.
+  # Shared navigation must remain reachable on a phone, including keyboard close,
+  # and LLL-1037 phone topbar touch controls for jump palette and composer.
   mobile_nav=$(pw_step "browser: phone navigation" run-code 'async page => {
     await page.setViewportSize({width:390,height:844});
     const toggle = page.getByRole("button", {name:"Navigation",exact:true});
+    const searchBtn = page.locator("#mobile-search");
+    const composeBtn = page.locator("#mobile-compose");
     if (await page.locator("meta[name=viewport]").getAttribute("content") !== "width=device-width, initial-scale=1") throw new Error("missing device viewport");
     if (await page.locator("#rail").isVisible()) throw new Error("mobile navigation starts open");
+    if (!await searchBtn.isVisible() || !await composeBtn.isVisible()) throw new Error("mobile topbar controls missing at 390px");
+    if (await page.locator("#new-issue").isVisible()) throw new Error("board composer starts open on phone");
+    // Search button opens jump palette by tap without opening the rail.
+    await searchBtn.click();
+    await page.locator("#cmdk[open]").waitFor();
+    if (await page.locator("#rail").isVisible()) throw new Error("rail opened for mobile search");
+    await page.keyboard.press("Escape");
+    await page.locator("#cmdk").waitFor({state:"hidden"});
+    // + button opens the board one-line composer and focuses its title field.
+    await composeBtn.click();
+    await page.locator("#new-issue").waitFor({state:"visible"});
+    await page.waitForFunction(() => document.activeElement?.id === "new-title");
+    await page.keyboard.press("Escape");
+    await page.locator("#new-issue").waitFor({state:"hidden"});
     await toggle.click();
     await page.locator("#rail").waitFor({state:"visible"});
     await page.locator("#rail").getByRole("link", {name:"Projects",exact:true}).click();
     await page.waitForURL("**/projects");
+    // On a non-board page, + opens the shell one-line composer.
+    await composeBtn.click();
+    await page.locator("#shell-composer").waitFor({state:"visible"});
+    await page.waitForFunction(() => document.activeElement?.id === "shell-composer-title");
+    await page.keyboard.press("Escape");
+    await page.locator("#shell-composer").waitFor({state:"hidden"});
     await toggle.click();
     await page.locator("#rail").getByRole("link", {name:"Settings",exact:true}).focus();
     await page.keyboard.press("Escape");
@@ -1176,6 +1199,9 @@ $_out"
     await page.locator("#rail").waitFor({state:"visible"});
     // Navigation and responsive styles must settle before asserting desktop state.
     await toggle.waitFor({state:"hidden"});
+    await searchBtn.waitFor({state:"hidden"});
+    await composeBtn.waitFor({state:"hidden"});
+    await page.locator("#new-issue").waitFor({state:"visible"});
     return "phone navigation passed";
   }')
   assert_contains "$mobile_nav" 'phone navigation passed' "browser: phone navigation"
@@ -1633,6 +1659,11 @@ $_out"
   assert_contains "$keyed_writes" 'keyed writes passed' "browser: a resent create is stored once"
   assert_not_contains "$keyed_writes" "### Error" "keyed writes browser errors"
 
+  # LLL-1043: a write confirms itself without taking focus or a draft.
+  toasts_js=$(sed -e "s|__TEAM__|KEYW|g" "$REPO_ROOT"/scripts/browser_toasts.js)
+  toasts=$(pw_step "browser: toasts (browser_toasts.js)" run-code "$toasts_js")
+  assert_contains "$toasts" 'toasts confirm writes and keep focus and drafts' "browser: toasts"
+
   # LLL-1007: a write that cannot reach the server says so, then lands.
   stalled_write=$(pw_step "browser: stalled write (browser_stalled_write.js)" run-code "$(cat "$REPO_ROOT"/scripts/browser_stalled_write.js)")
   assert_contains "$stalled_write" 'stalled write passed' "browser: a write that cannot reach the server says so"
@@ -1757,6 +1788,95 @@ $_out"
   fav_deleted=$(page_until "$fav_js" '"title":""')
   assert_contains "$fav_deleted" '"title":""' "browser: deleted favorite leaves the open rail"
   assert_contains "$fav_deleted" '"rail":"favorite-rail-kept"' "browser: favorite deletion preserves outer rail"
+
+  # LLL-1048: live updates briefly highlight any card that moves column or position,
+  # and keep the highlight off when prefers-reduced-motion: reduce is active.
+  MOVE_A=$("$LIN" issue create -t "Card move probe A" --json)
+  MOVE_A_ID=$(printf '%s' "$MOVE_A" | jq -r '.id')
+  MOVE_A_KEY=$(printf '%s' "$MOVE_A" | jq -r '.expand.team.key + "-" + (.number | tostring)')
+  MOVE_B=$("$LIN" issue create -t "Card move probe B" --json)
+  MOVE_B_ID=$(printf '%s' "$MOVE_B" | jq -r '.id')
+  MOVE_B_KEY=$(printf '%s' "$MOVE_B" | jq -r '.expand.team.key + "-" + (.number | tostring)')
+  move_ready=$(pw_step "browser: card move highlight setup" run-code "async page => {
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    const ready = page.waitForResponse(r => r.url().startsWith('$WEB/events?page=board'));
+    await page.goto('$WEB/');
+    await ready;
+    await page.locator('#col-todo #issue-$MOVE_A_ID').waitFor();
+    await page.locator('#col-todo #issue-$MOVE_B_ID').waitFor();
+    await page.evaluate(() => {
+      window.__cardMoveLog = [];
+      const seen = new Map();
+      const record = () => {
+        for (const el of document.querySelectorAll('#board .card[id]')) {
+          const on = el.classList.contains('card-moved');
+          const prev = seen.get(el.id) || false;
+          if (on !== prev) {
+            seen.set(el.id, on);
+            window.__cardMoveLog.push({id: el.id, on, t: Date.now()});
+          }
+        }
+      };
+      record();
+      window.__cardMoveObs = new MutationObserver(record);
+      window.__cardMoveObs.observe(document.getElementById('board'), {
+        subtree: true, childList: true, attributes: true, attributeFilter: ['class']
+      });
+    });
+    return 'card move ready';
+  }")
+  assert_contains "$move_ready" 'card move ready' "browser: card move observer attached"
+  "$LIN" issue update "$MOVE_A_KEY" --state in-progress >/dev/null
+  move_col=$(pw_step "browser: card move cross-column highlight" run-code "async page => {
+    await page.locator('#col-in-progress #issue-$MOVE_A_ID').waitFor();
+    await page.waitForFunction((id) => {
+      const evs = window.__cardMoveLog.filter(e => e.id === id);
+      return evs.some(e => e.on) && evs.some(e => !e.on);
+    }, 'issue-$MOVE_A_ID', {timeout: 5000});
+    const result = await page.evaluate(([aId, bId]) => {
+      const aEvs = window.__cardMoveLog.filter(e => e.id === aId);
+      const bEvs = window.__cardMoveLog.filter(e => e.id === bId);
+      const onEv = aEvs.find(e => e.on);
+      const offEv = aEvs.find(e => !e.on && e.t >= onEv.t);
+      return {
+        applied: Boolean(onEv),
+        removed: Boolean(offEv),
+        stillOn: document.getElementById(aId)?.classList.contains('card-moved') || false,
+        durationMs: offEv ? offEv.t - onEv.t : -1,
+        siblingHighlighted: bEvs.some(e => e.on),
+      };
+    }, ['issue-$MOVE_A_ID', 'issue-$MOVE_B_ID']);
+    if (!result.applied || !result.removed || result.stillOn) throw new Error('cross-column highlight failed: ' + JSON.stringify(result));
+    if (result.durationMs < 700 || result.durationMs > 2500) throw new Error('highlight duration out of ~1s range: ' + JSON.stringify(result));
+    if (result.siblingHighlighted) throw new Error('stationary sibling highlighted on column move: ' + JSON.stringify(result));
+    await page.evaluate(() => { window.__cardMoveLog = []; });
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    return 'cross-column highlight passed';
+  }")
+  assert_contains "$move_col" 'cross-column highlight passed' "browser: card move highlights ~1s and clears"
+  "$LIN" issue update "$MOVE_A_KEY" --state in-review >/dev/null
+  move_reduced=$(pw_step "browser: card move reduced motion" run-code "async page => {
+    await page.locator('#col-in-review #issue-$MOVE_A_ID').waitFor();
+    await page.waitForTimeout(250);
+    const anyHighlight = await page.evaluate(() => window.__cardMoveLog.some(e => e.on));
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    await page.evaluate(() => { window.__cardMoveObs?.disconnect(); });
+    if (anyHighlight) throw new Error('card highlighted despite prefers-reduced-motion: reduce');
+    return 'reduced motion passed';
+  }")
+  assert_contains "$move_reduced" 'reduced motion passed' "browser: card move highlight stays off for reduced motion"
+  "$LIN" issue delete "$MOVE_A_KEY" --yes >/dev/null
+  "$LIN" issue delete "$MOVE_B_KEY" --yes >/dev/null
+
+  # LLL-1052: each card has a ··· safe actions menu (keyboard + touch), and
+  # the issue page has a Copy key button.
+  MENU_PROBE=$("$LIN" issue create -t "Card menu probe" --json)
+  MENU_KEY=$(printf '%s' "$MENU_PROBE" | jq -r '.expand.team.key + "-" + (.number | tostring)')
+  menu_js=$(sed -e "s|__WEB__|$WEB|" -e "s|__TEAM__|$LLL_TEAM|" -e "s|__KEY__|$MENU_KEY|" \
+    "$REPO_ROOT"/scripts/browser_card_menu.js)
+  menu_browser=$(pw_step "browser: card menu and Copy key (browser_card_menu.js)" run-code "$menu_js")
+  assert_contains "$menu_browser" 'card menu browser passed' "browser: card ··· menu (keyboard + touch) and issue Copy key button"
+  "$LIN" issue delete "$MENU_KEY" --yes >/dev/null
 
   playwright-cli -s="$BROWSER_SESSION" close >/dev/null 2>&1 || true
   echo "e2e_web: browser-level realtime check passed"
