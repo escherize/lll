@@ -474,3 +474,21 @@ fn cmdk_palette_lists_safe_actions_only() {
   let assert Ok(bare) = render("cmdk", RailVM { team_key: "ENG", board_base: "/t/ENG/", can_create: false, .. })
   assert !bare.contains("data-cmdk-action=\"copy-agent\"")
 }
+
+// LLL-1044: issue browser tab title includes the issue title after the key and
+// updates live via issue-update; deleted issues drop the title cleanly.
+#[test]
+fn issue_tab_title_includes_issue_title_and_updates_live() {
+  let assert Ok(page) = render("issue-page", PageVM {
+    rail: RailVM { team_key: "LLL", board_base: "/t/LLL/", .. },
+    page: IssueVM { key: "LLL-23", title: "Fix the login page", .. },
+  })
+  assert page.contains("<title id=\"issue-title\">lll - LLL-23 · Fix the login page</title>")
+
+  let assert Ok(upd) = render("issue-update", IssueVM { key: "LLL-23", title: "A & B <tag>", .. })
+  assert upd.contains("<title id=\"issue-title\">lll - LLL-23 · A &amp; B &lt;tag&gt;</title>")
+  assert upd.contains("id=\"issue-detail\"")
+
+  let assert Ok(del) = render("issue-update", IssueVM { key: "LLL-23", title: "Gone", deleted: true, .. })
+  assert del.contains("<title id=\"issue-title\">lll - LLL-23</title>")
+}
