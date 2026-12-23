@@ -82,3 +82,85 @@
     min-width: 40px;
   }
 }
+
+/* LLL-1041: laptop icon-only rail folded with '[' (browser-only state). */
+@media (min-width: 721px) {
+  .rail.rail-folded,
+  html.rail-folded .rail {
+    width: 52px;
+    padding: 14px 6px;
+    align-items: center;
+  }
+  .rail.rail-folded .workspace,
+  html.rail-folded .rail .workspace {
+    justify-content: center;
+    gap: 0;
+    padding: 4px 0 14px;
+  }
+  .rail.rail-folded .rail-label,
+  html.rail-folded .rail .rail-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .rail.rail-folded > a,
+  html.rail-folded .rail > a {
+    width: 36px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+  .rail.rail-folded .rail-kbd,
+  .rail.rail-folded #rail-favorites,
+  .rail.rail-folded #rail-views,
+  .rail.rail-folded .rail-bot,
+  .rail.rail-folded .rail-foot,
+  html.rail-folded .rail .rail-kbd,
+  html.rail-folded .rail #rail-favorites,
+  html.rail-folded .rail #rail-views,
+  html.rail-folded .rail .rail-bot,
+  html.rail-folded .rail .rail-foot {
+    display: none;
+  }
+  .rail.rail-folded #rail-teams,
+  html.rail-folded .rail #rail-teams {
+    width: 100%;
+    margin-top: 8px;
+    padding-top: 8px;
+    align-items: center;
+  }
+  .rail.rail-folded #rail-teams > h2,
+  .rail.rail-folded #rail-teams .rg-title,
+  .rail.rail-folded #rail-teams .rg-empty,
+  html.rail-folded .rail #rail-teams > h2,
+  html.rail-folded .rail #rail-teams .rg-title,
+  html.rail-folded .rail #rail-teams .rg-empty {
+    display: none;
+  }
+  .rail.rail-folded #rail-teams a,
+  html.rail-folded .rail #rail-teams a {
+    width: 44px;
+    padding: 4px 2px;
+    justify-content: center;
+    gap: 0;
+  }
+  .rail.rail-folded #rail-teams .rt-key,
+  html.rail-folded .rail #rail-teams .rt-key {
+    max-width: 40px;
+    padding: 1px 3px;
+    font-size: 9.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rail.rail-folded #rail-teams a:has(.rt-emoji) .rt-key,
+  html.rail-folded .rail #rail-teams a:has(.rt-emoji) .rt-key {
+    display: none;
+  }
+}

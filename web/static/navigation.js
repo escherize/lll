@@ -19,6 +19,56 @@ if (navigationToggle && navigationRail) {
   });
 }
 
+// LLL-1041: fold the desktop rail to icons with '[' (stored in localStorage
+// only; nothing is persisted on the server). Leave the DOM completely untouched
+// for viewers who never fold the rail; add icon tooltips only while folded on
+// laptop widths and remove them on unfold, keeping server-rendered titles intact.
+const railFoldKey = 'lllRailFolded';
+const railDesktopMedia = window.matchMedia ? window.matchMedia('(min-width: 721px)') : null;
+const isLaptopRail = () => (railDesktopMedia ? railDesktopMedia.matches : window.innerWidth > 720);
+const readRailFolded = () => {
+  try { return localStorage.getItem(railFoldKey) === '1'; } catch (_) { return false; }
+};
+const writeRailFolded = (folded) => {
+  try {
+    if (folded) localStorage.setItem(railFoldKey, '1');
+    else localStorage.removeItem(railFoldKey);
+  } catch (_) {}
+};
+const syncFoldTitles = (show) => {
+  if (!navigationRail) return;
+  for (const link of navigationRail.querySelectorAll(':scope > a')) {
+    if (show) {
+      if (!link.hasAttribute('title')) {
+        const label = link.querySelector('.rail-label')?.textContent.trim();
+        if (label) {
+          link.setAttribute('title', label);
+          link.dataset.foldTitle = '1';
+        }
+      }
+    } else if (link.dataset.foldTitle === '1') {
+      link.removeAttribute('title');
+      delete link.dataset.foldTitle;
+    }
+  }
+};
+const applyRailFolded = (folded) => {
+  if (!navigationRail) return;
+  document.documentElement.classList.toggle('rail-folded', folded);
+  navigationRail.classList.toggle('rail-folded', folded);
+  syncFoldTitles(folded && isLaptopRail());
+};
+if (navigationRail && readRailFolded()) {
+  applyRailFolded(true);
+}
+if (navigationRail && railDesktopMedia) {
+  railDesktopMedia.addEventListener('change', () => {
+    if (navigationRail.classList.contains('rail-folded')) {
+      syncFoldTitles(isLaptopRail());
+    }
+  });
+}
+
 // Delegation survives live rail morphs and works on non-Datastar pages too.
 document.addEventListener('submit', async (event) => {
   const form = event.target.closest('form[data-delete-view]');
@@ -433,6 +483,11 @@ document.addEventListener('keydown', (event) => {
   chordAt = 0;
   if (event.key === 'g') {
     chordAt = Date.now();
+  } else if (event.key === '[' && navigationRail && window.innerWidth > 720) {
+    event.preventDefault();
+    const folded = !navigationRail.classList.contains('rail-folded');
+    applyRailFolded(folded);
+    writeRailFolded(folded);
   } else if (event.key === '?' && shortcutSheet) {
     event.preventDefault();
     shortcutSheet.showModal();

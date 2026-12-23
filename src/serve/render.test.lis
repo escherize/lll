@@ -440,3 +440,14 @@ fn rail_renders_phone_search_and_composer_controls() {
   let assert Ok(head) = render("accent-head", RailVM { .. })
   assert head.contains("href=\"/static/shell-nav.css\"")
 }
+
+// LLL-1041: rail labels are wrapped for icon-only folding and '?' lists '['.
+#[test]
+fn rail_fold_labels_and_shortcut_sheet_render() {
+  let assert Ok(rail) = render("rail", RailVM { team_key: "ENG", board_base: "/t/ENG/", .. })
+  assert rail.contains("<span class=\"rail-label\">Board</span>")
+  assert rail.contains("<span class=\"rail-label\">Search</span>")
+
+  let assert Ok(help) = render("kbd-help", RailVM { .. })
+  assert help.contains("<span>Fold rail</span><kbd class=\"cmdk-esc\">[</kbd>")
+}
