@@ -61,7 +61,8 @@ fn settings_page(
     write_raw(w, settings_raw(vm))
     return
   }
-  let page = PageVM { rail: rail_vm(ctx, "settings", me, team), page: vm }
+  let rail = with_agent_text(rail_vm(ctx, "settings", me, team), r, team.key, "")
+  let page = PageVM { rail, page: vm }
   render_page(w, r, "settings-page", page)
 }
 

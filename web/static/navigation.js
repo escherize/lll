@@ -168,9 +168,54 @@ if (streamStatus) {
 // JS on purpose: this is the one shell behaviour that has to work on a page
 // whose Datastar has not booted yet.
 let openPalette = null;
+let openComposerFromPalette = () => {};
+const copyTextToClipboard = async (text, host) => {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (_) {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    (host || document.body).append(area);
+    area.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch (_) { copied = false; }
+    area.remove();
+    return copied;
+  }
+};
+const copyStates = new WeakMap();
+const flashCopyButton = (button, copied) => {
+  if (!button) return;
+  const state = copyStates.get(button) || {label: button.textContent, restore: 0};
+  copyStates.set(button, state);
+  if (copied) button.dispatchEvent(new CustomEvent('lll-copied', {bubbles: true}));
+  button.textContent = copied ? 'Copied' : 'Copy failed';
+  clearTimeout(state.restore);
+  state.restore = setTimeout(() => { button.textContent = state.label; }, 1600);
+};
+const shellStatusEl = document.getElementById('shell-status');
+let shellStatusTimer = 0;
+const showShellStatus = (text, isError) => {
+  if (!shellStatusEl) return;
+  clearTimeout(shellStatusTimer);
+  shellStatusEl.textContent = text;
+  shellStatusEl.classList.toggle('error', !!isError);
+  shellStatusEl.setAttribute('role', isError ? 'alert' : 'status');
+  shellStatusEl.hidden = !text;
+  if (text) {
+    shellStatusTimer = setTimeout(() => {
+      shellStatusEl.hidden = true;
+    }, isError ? 4000 : 2400);
+  }
+};
 const palette = document.getElementById('cmdk');
 if (palette && typeof palette.showModal === 'function') {
   const field = document.getElementById('cmdk-q');
+  const actions = document.getElementById('cmdk-actions');
   const goTo = document.getElementById('cmdk-goto');
   const none = document.getElementById('cmdk-none');
   const results = document.getElementById('cmdk-results');
@@ -211,16 +256,39 @@ if (palette && typeof palette.showModal === 'function') {
     if (at < 0) return select(items[step > 0 ? 0 : items.length - 1]);
     select(items[(at + step + items.length) % items.length]);
   };
-  // The Go-to rows are this page's own destinations, so filtering them needs
-  // no server. The issue rows are the server's answer and are left alone.
-  const filter = () => {
+  // The Action and Go-to rows are this page's own entries, so filtering them
+  // needs no server. The issue rows are the server's answer and are left alone.
+  const actionLabel = (el) => {
+    const clone = el.cloneNode(true);
+    clone.querySelector('.cmdk-kind')?.remove();
+    return clone.textContent.trim().toLowerCase();
+  };
+  // When the query is a prefix of an action's label (3+ chars, e.g. "new",
+  // "new issue", "cop", "copy", "copy agent"), keep that command selected even
+  // after server search hits land in #cmdk-results; otherwise search hits still
+  // win over Go-to rows.
+  const preferredItem = () => {
     const q = field.value.trim().toLowerCase();
-    for (const row of goTo.querySelectorAll('[data-cmdk-item]')) {
+    if (q.length >= 3 && actions) {
+      const match = [...actions.querySelectorAll('[data-cmdk-action]')]
+        .find((el) => el.offsetParent !== null && actionLabel(el).startsWith(q));
+      if (match) return match;
+    }
+    return shown()[0];
+  };
+  const filterGroup = (group, q) => {
+    if (!group) return;
+    for (const row of group.querySelectorAll('[data-cmdk-item]')) {
       row.hidden = q !== '' && !row.textContent.toLowerCase().includes(q);
     }
-    goTo.hidden = !goTo.querySelector('[data-cmdk-item]:not([hidden])');
+    group.hidden = !group.querySelector('[data-cmdk-item]:not([hidden])');
+  };
+  const filter = () => {
+    const q = field.value.trim().toLowerCase();
+    filterGroup(actions, q);
+    filterGroup(goTo, q);
     sayNone();
-    select(shown()[0]);
+    select(preferredItem());
   };
   const open = () => {
     if (palette.open) return;
@@ -268,17 +336,16 @@ if (palette && typeof palette.showModal === 'function') {
         searchFailed = false;
         results.innerHTML = fragment.innerHTML;
         // The list changed, so where the old selection sat means nothing:
-        // take the top of the new one. Enter has to follow the best match,
-        // not whichever destination happened to be selected while the
-        // answer was still in flight.
-        select(shown()[0]);
+        // take the preferred match (an exact command prefix if typed, else
+        // the top search hit).
+        select(preferredItem());
         sayNone();
       })
       .catch(() => {
         if (request.signal.aborted) return;
         searchFailed = true;
         results.innerHTML = '';
-        select(shown()[0]);
+        select(preferredItem());
         sayNone();
       });
   };
@@ -316,9 +383,28 @@ if (palette && typeof palette.showModal === 'function') {
       }
     }
   });
-  // A click on the backdrop is outside the dialog's own box.
-  palette.addEventListener('click', (event) => {
-    if (event.target === palette) palette.close();
+  // A click on the backdrop is outside the dialog's own box; an action row
+  // runs its command and closes the palette (LLL-1042).
+  palette.addEventListener('click', async (event) => {
+    if (event.target === palette) {
+      palette.close();
+      return;
+    }
+    const actionBtn = event.target.closest?.('[data-cmdk-action]');
+    if (!actionBtn) return;
+    const action = actionBtn.dataset.cmdkAction;
+    if (action === 'new-issue') {
+      palette.close();
+      openComposerFromPalette();
+    } else if (action === 'copy-agent') {
+      const source = document.getElementById('cmdk-agent-text') || document.getElementById('agent-text');
+      const text = source ? source.textContent : '';
+      const copied = text ? await copyTextToClipboard(text, palette) : false;
+      palette.close();
+      const topbarCopy = document.getElementById('agent-copy');
+      if (topbarCopy) flashCopyButton(topbarCopy, copied);
+      showShellStatus(copied ? 'Copied agent instructions.' : 'Copy failed.', !copied);
+    }
   });
   // Closing the dialog can leave focus on the hidden #cmdk-q input, which
   // would swallow subsequent single-key shortcuts like '/' and g-chords.
@@ -343,6 +429,74 @@ if (mobileSearch) {
 const mobileCompose = document.getElementById('mobile-compose');
 const boardComposer = document.getElementById('new-issue');
 const shellComposer = document.getElementById('shell-composer');
+let setShellComposerOpen = () => {};
+if (shellComposer) {
+  const titleInput = document.getElementById('shell-composer-title');
+  const statusEl = document.getElementById('shell-composer-status');
+  const submitBtn = shellComposer.querySelector('button[type="submit"]');
+  const closeBtn = shellComposer.querySelector('.shell-composer-close');
+  const makeKey = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
+  let idempotencyKey = makeKey();
+  const setStatus = (text, isError) => {
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.classList.toggle('error', !!isError);
+    statusEl.setAttribute('role', isError ? 'alert' : 'status');
+    statusEl.hidden = !text;
+  };
+  setShellComposerOpen = (open, returnFocus) => {
+    shellComposer.hidden = !open;
+    if (mobileCompose && !boardComposer) mobileCompose.setAttribute('aria-expanded', String(open));
+    if (open) {
+      closeMobileRail();
+      setStatus('', false);
+      if (!titleInput?.value.trim()) idempotencyKey = makeKey();
+      titleInput?.focus();
+    } else if (returnFocus && mobileCompose && mobileCompose.offsetParent !== null) {
+      mobileCompose.focus();
+    }
+  };
+  closeBtn?.addEventListener('click', () => setShellComposerOpen(false, true));
+  shellComposer.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !shellComposer.hidden) {
+      event.preventDefault();
+      setShellComposerOpen(false, true);
+    }
+  });
+  titleInput?.addEventListener('input', () => {
+    idempotencyKey = makeKey();
+  });
+  shellComposer.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!titleInput || submitBtn?.getAttribute('aria-busy') === 'true') return;
+    const title = titleInput.value.trim();
+    if (!title) {
+      titleInput.focus();
+      return;
+    }
+    submitBtn?.setAttribute('aria-busy', 'true');
+    setStatus('', false);
+    try {
+      const body = new URLSearchParams(new FormData(shellComposer));
+      body.set('title', title);
+      body.set('idempotency_key', idempotencyKey);
+      const res = await fetch('/create', {method: 'POST', body});
+      const text = await res.text();
+      if (!res.ok) throw new Error(text.trim() || 'Could not create issue.');
+      const parsed = new DOMParser().parseFromString(text, 'text/html');
+      const err = parsed.querySelector('.error-summary')?.textContent.trim();
+      if (err) throw new Error(err);
+      titleInput.value = '';
+      idempotencyKey = makeKey();
+      setStatus('Issue created.', false);
+    } catch (error) {
+      setStatus(error.message || 'Could not create issue.', true);
+    } finally {
+      submitBtn?.removeAttribute('aria-busy');
+    }
+  });
+}
+
 if (mobileCompose && (boardComposer || shellComposer)) {
   const setExpanded = (open) => mobileCompose.setAttribute('aria-expanded', String(open));
   if (boardComposer) {
@@ -385,75 +539,22 @@ if (mobileCompose && (boardComposer || shellComposer)) {
       }
     });
   } else if (shellComposer) {
-    const titleInput = document.getElementById('shell-composer-title');
-    const statusEl = document.getElementById('shell-composer-status');
-    const submitBtn = shellComposer.querySelector('button[type="submit"]');
-    const closeBtn = shellComposer.querySelector('.shell-composer-close');
-    const makeKey = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
-    let idempotencyKey = makeKey();
-    const setStatus = (text, isError) => {
-      if (!statusEl) return;
-      statusEl.textContent = text;
-      statusEl.classList.toggle('error', !!isError);
-      statusEl.setAttribute('role', isError ? 'alert' : 'status');
-      statusEl.hidden = !text;
-    };
-    const setShellComposerOpen = (open, returnFocus) => {
-      shellComposer.hidden = !open;
-      setExpanded(open);
-      if (open) {
-        closeMobileRail();
-        setStatus('', false);
-        if (!titleInput?.value.trim()) idempotencyKey = makeKey();
-        titleInput?.focus();
-      } else if (returnFocus) {
-        mobileCompose.focus();
-      }
-    };
     mobileCompose.addEventListener('click', () => {
       setShellComposerOpen(shellComposer.hidden, false);
     });
-    closeBtn?.addEventListener('click', () => setShellComposerOpen(false, true));
-    shellComposer.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !shellComposer.hidden) {
-        event.preventDefault();
-        setShellComposerOpen(false, true);
-      }
-    });
-    titleInput?.addEventListener('input', () => {
-      idempotencyKey = makeKey();
-    });
-    shellComposer.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!titleInput || submitBtn?.getAttribute('aria-busy') === 'true') return;
-      const title = titleInput.value.trim();
-      if (!title) {
-        titleInput.focus();
-        return;
-      }
-      submitBtn?.setAttribute('aria-busy', 'true');
-      setStatus('', false);
-      try {
-        const body = new URLSearchParams(new FormData(shellComposer));
-        body.set('title', title);
-        body.set('idempotency_key', idempotencyKey);
-        const res = await fetch('/create', {method: 'POST', body});
-        const text = await res.text();
-        if (!res.ok) throw new Error(text.trim() || 'Could not create issue.');
-        const parsed = new DOMParser().parseFromString(text, 'text/html');
-        const err = parsed.querySelector('.error-summary')?.textContent.trim();
-        if (err) throw new Error(err);
-        titleInput.value = '';
-        idempotencyKey = makeKey();
-        setStatus('Issue created.', false);
-      } catch (error) {
-        setStatus(error.message || 'Could not create issue.', true);
-      } finally {
-        submitBtn?.removeAttribute('aria-busy');
-      }
-    });
   }
 }
+
+openComposerFromPalette = () => {
+  const expandBtn = document.getElementById('ni-expand');
+  if (expandBtn) {
+    expandBtn.click();
+    return;
+  }
+  if (shellComposer) {
+    setShellComposerOpen(true, false);
+  }
+};
 
 // LLL-531/532: single-key shortcuts. They never fire while typing, with a
 // modifier held (⌘K and browser keys keep theirs), or over an open dialog,
@@ -580,35 +681,14 @@ if (botDialog && typeof botDialog.showModal === 'function') {
 // opened over plain HTTP on a LAN address has no Clipboard API (it is
 // secure-context only), so a hidden selection and execCommand stand in.
 // Delegate so one-time response patches get the same LAN-safe copy behavior.
-const copyStates = new WeakMap();
 document.addEventListener('click', async event => {
   const button = event.target.closest?.('[data-copy-from]');
   if (!button) return;
-  const state = copyStates.get(button) || {label: button.textContent, restore: 0};
-  copyStates.set(button, state);
   const source = document.getElementById(button.dataset.copyFrom);
   if (!source) return;
-  const text = source.textContent;
-  let copied = false;
-  try {
-    await navigator.clipboard.writeText(text);
-    copied = true;
-  } catch (_) {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.setAttribute('readonly', '');
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    (button.closest('dialog') ?? document.body).append(area);
-    area.select();
-    try { copied = document.execCommand('copy'); } catch (_) { copied = false; }
-    area.remove();
-    button.focus();
-  }
-  if (copied) button.dispatchEvent(new CustomEvent('lll-copied', {bubbles: true}));
-  button.textContent = copied ? 'Copied' : 'Copy failed';
-  clearTimeout(state.restore);
-  state.restore = setTimeout(() => { button.textContent = state.label; }, 1600);
+  const copied = await copyTextToClipboard(source.textContent, button.closest('dialog') ?? document.body);
+  button.focus();
+  flashCopyButton(button, copied);
 });
 
 // LLL-1007 / LLL-1022: one datastar-fetch listener for the live stream

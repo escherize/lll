@@ -7,6 +7,9 @@ async page => {
   const base = '__WEB__';
   const key = '__KEY__';
   const query = '__QUERY__';
+  const otherTeam = '__OTHER_TEAM__';
+  const niHitKey = '__NI_HIT_KEY__';
+  const cpHitKey = '__CP_HIT_KEY__';
   const open = async () => {
     await page.keyboard.press('Meta+k');
     await page.locator('#cmdk[open]').waitFor();
@@ -174,5 +177,96 @@ async page => {
   });
   if (stale.includes('stale old query')) throw new Error('old search response replaced the new query during debounce');
   await page.keyboard.press('Escape');
+
+  // LLL-1042: palette actions — New issue (opens composer) and Copy agent
+  // instructions (copies the page's team-scoped agent text); no close/revoke
+  // actions. Go-to stays first so ⌘K + Enter with empty query keeps opening
+  // the board.
+  await page.goto(base + '/');
+  const origin = await page.evaluate(() => location.origin);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {origin});
+  await open();
+  if (await page.evaluate(() => document.querySelector('#cmdk .cmdk-sel')?.tagName) !== 'A') {
+    throw new Error('empty palette no longer selects the board destination first');
+  }
+  const actionLabels = await page.locator('#cmdk-actions [data-cmdk-action]').allTextContents();
+  if (actionLabels.length !== 2) throw new Error('expected exactly 2 palette actions, got: ' + JSON.stringify(actionLabels));
+  if (actionLabels.some(l => /close|revoke/i.test(l))) throw new Error('forbidden close/revoke action in palette: ' + JSON.stringify(actionLabels));
+  await page.locator('#cmdk-q').fill('New issue');
+  if (niHitKey && !niHitKey.startsWith('__')) {
+    await page.locator(`#cmdk-results a[href="/issue/${niHitKey}"]`).waitFor();
+  }
+  await page.waitForFunction(() => document.querySelector('#cmdk .cmdk-sel')?.dataset.cmdkAction === 'new-issue');
+  await page.keyboard.press('Enter');
+  await page.locator('#ni-dialog[open]').waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === 'ni-title');
+  await page.keyboard.press('Escape');
+  await page.locator('#ni-dialog').waitFor({state: 'hidden'});
+
+  const expectedAgent = await page.locator('#agent-text').textContent();
+  await open();
+  await page.locator('#cmdk-q').fill('Copy agent');
+  if (cpHitKey && !cpHitKey.startsWith('__')) {
+    await page.locator(`#cmdk-results a[href="/issue/${cpHitKey}"]`).waitFor();
+  }
+  await page.waitForFunction(() => document.querySelector('#cmdk .cmdk-sel')?.dataset.cmdkAction === 'copy-agent');
+  await page.keyboard.press('Enter');
+  await page.locator('#cmdk').waitFor({state: 'hidden'});
+  await page.waitForFunction(() => document.getElementById('agent-copy')?.textContent === 'Copied');
+  await page.locator('#shell-status', {hasText: 'Copied agent instructions.'}).waitFor({state: 'visible'});
+  const copiedText = await page.evaluate(() => navigator.clipboard.readText());
+  if (copiedText !== expectedAgent) throw new Error('palette copy agent instructions text mismatch');
+
+  // On a non-boot team's non-board page, Copy agent instructions copies THAT
+  // team's text, reports both success and failure visibly via #shell-status,
+  // and New issue opens #shell-composer and creates in that team.
+  if (otherTeam && !otherTeam.startsWith('__')) {
+    await page.goto(`${origin}/t/${otherTeam}/projects`);
+    await open();
+    await page.locator('#cmdk-q').fill('Copy agent');
+    await page.waitForFunction(() => document.querySelector('#cmdk .cmdk-sel')?.dataset.cmdkAction === 'copy-agent');
+    await page.keyboard.press('Enter');
+    await page.locator('#cmdk').waitFor({state: 'hidden'});
+    await page.locator('#shell-status', {hasText: 'Copied agent instructions.'}).waitFor({state: 'visible'});
+    const otherCopied = await page.evaluate(() => navigator.clipboard.readText());
+    if (!otherCopied.includes(`lll attach --key ${otherTeam}`)) {
+      throw new Error('non-board palette copy used wrong team: ' + otherCopied.slice(0, 200));
+    }
+
+    // Failure feedback when clipboard write fails off the board.
+    await page.evaluate(() => {
+      window.__origWriteText = navigator.clipboard.writeText.bind(navigator.clipboard);
+      window.__origExec = document.execCommand.bind(document);
+      navigator.clipboard.writeText = () => Promise.reject(new Error('denied'));
+      document.execCommand = () => false;
+    });
+    try {
+      await open();
+      await page.locator('#cmdk-q').fill('Copy agent');
+      await page.waitForFunction(() => document.querySelector('#cmdk .cmdk-sel')?.dataset.cmdkAction === 'copy-agent');
+      await page.keyboard.press('Enter');
+      await page.locator('#cmdk').waitFor({state: 'hidden'});
+      await page.locator('#shell-status[role="alert"]', {hasText: 'Copy failed.'}).waitFor({state: 'visible'});
+    } finally {
+      await page.evaluate(() => {
+        navigator.clipboard.writeText = window.__origWriteText;
+        document.execCommand = window.__origExec;
+      });
+    }
+
+    // New issue opens #shell-composer and creates in otherTeam.
+    await open();
+    await page.locator('#cmdk-q').fill('New issue');
+    await page.waitForFunction(() => document.querySelector('#cmdk .cmdk-sel')?.dataset.cmdkAction === 'new-issue');
+    await page.keyboard.press('Enter');
+    await page.locator('#shell-composer').waitFor({state: 'visible'});
+    await page.waitForFunction(() => document.activeElement?.id === 'shell-composer-title');
+    await page.locator('#shell-composer-title').fill('Palette shell composer issue');
+    await page.locator('#shell-composer button[type="submit"]').click();
+    await page.locator('#shell-composer-status', {hasText: 'Issue created.'}).waitFor({timeout: 10000});
+    await page.keyboard.press('Escape');
+    await page.locator('#shell-composer').waitFor({state: 'hidden'});
+  }
+
   return 'cmdk palette browser passed';
 }
