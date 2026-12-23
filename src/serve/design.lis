@@ -284,7 +284,7 @@ fn design_vm() -> Result<DesignVM, pb.CliError> {
         specimen("Properties that failed to load", "ds-props", "failed", "issue-properties-unavailable", bare_issue)?,
       ] },
       DesignGroupVM { id: "rows", title: "Rows", specimens: [
-        specimen("Issues table", "", "row", "issues-table", IssuesVM { cols, rows: issues.map(card_vm), .. })?,
+        specimen("Issues table", "", "row", "issues-table", IssuesVM { cols, groups: [IssueGroupVM { rows: issues.map(card_vm), .. }], .. })?,
         specimen("Issues table, no match", "", "norow", "issues-table", IssuesVM { cols, .. })?,
         specimen("Projects", "", "", "projects-list", design_projects())?,
         specimen("No projects", "", "none", "projects-list", ProjectsVM { .. })?,
