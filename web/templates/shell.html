@@ -36,6 +36,7 @@
 <nav id="rail" class="rail" aria-label="Workspace">
 <div class="workspace"><span class="mark">L</span> <span class="rail-label">lll</span></div>
 {{if or .TeamKey .Teams}}<a data-g="b" href="{{.BoardBase}}"{{if eq .Active "board"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-board"/></svg> <span class="rail-label">Board</span></a>
+<a data-g="a" href="{{.BoardBase}}attention"{{if eq .Active "attention"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-attention"/></svg> <span class="rail-label">Attention</span></a>
 <a data-g="i" href="{{.BoardBase}}issues"{{if eq .Active "issues"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-issues"/></svg> <span class="rail-label">All issues</span></a>
 {{if .Me}}<a data-g="m" href="{{.BoardBase}}?assignee={{.Me}}" title="Issues assigned to {{.Me}}"{{if eq .Active "mine"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-me"/></svg> <span class="rail-label">My issues</span></a>
 {{end}}<a data-g="p" href="{{.BoardBase}}projects"{{if eq .Active "projects"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-project"/></svg> <span class="rail-label">Projects</span></a>
@@ -125,6 +126,7 @@
 <div id="cmdk-goto" class="cmdk-group">
 <h3>Go to</h3>
 <a data-cmdk-item href="{{.BoardBase}}"><span class="cmdk-kind">board</span>{{if .TeamKey}}{{.TeamKey}} board{{else}}Board{{end}}</a>
+<a data-cmdk-item href="{{.BoardBase}}attention"><span class="cmdk-kind">page</span>Attention</a>
 <a data-cmdk-item href="{{.BoardBase}}issues"><span class="cmdk-kind">list</span>All issues</a>
 {{if .Me}}<a data-cmdk-item href="{{.BoardBase}}?assignee={{.Me}}"><span class="cmdk-kind">list</span>My issues</a>
 {{end}}<a data-cmdk-item href="{{.BoardBase}}projects"><span class="cmdk-kind">list</span>Projects</a>
@@ -156,6 +158,7 @@
 <p><span>Fold rail</span><kbd class="cmdk-esc">[</kbd></p>
 <p><span>This sheet</span><kbd class="cmdk-esc">?</kbd></p>
 <p><span>Go to board</span><kbd class="cmdk-esc">g b</kbd></p>
+<p><span>Go to attention</span><kbd class="cmdk-esc">g a</kbd></p>
 <p><span>Go to all issues</span><kbd class="cmdk-esc">g i</kbd></p>
 {{if .Me}}<p><span>Go to my issues</span><kbd class="cmdk-esc">g m</kbd></p>
 {{end}}<p><span>Go to projects</span><kbd class="cmdk-esc">g p</kbd></p>

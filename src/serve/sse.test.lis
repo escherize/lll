@@ -1,3 +1,5 @@
+import "go:net/http"
+import "go:net/http/httptest"
 import "config"
 import "pb"
 import "models"
@@ -66,7 +68,7 @@ fn fresh_description_snapshots_are_targeted_and_scope_is_respected() {
 /// not read.
 fn reader(key: string) -> Reader {
   let settings = config.given(config.Config { url: "http://127.0.0.1:1", .. }, config.Sources { .. }, config.Env { .. })
-  Reader { key, client: pb.Client.new(settings), scoped: key != "board", writes: true, access: None }
+  Reader { key, client: pb.Client.new(settings), scoped: key != "board", writes: true, access: None, member_id: None }
 }
 
 // LLL-658: a client gets only what was read as its own reader, whatever
@@ -196,12 +198,14 @@ fn merging_board_refreshes_keeps_the_key_with_its_id_and_widens() {
 
 #[test]
 fn a_reconnect_rereads_every_open_view_and_the_rail() {
-  let jobs = resync_refreshes(["board:ENG:manual", "issue:ENG-3", "board:OPS-2:updated", "something:else"])
+  let jobs = resync_refreshes(["board:ENG:manual", "attention:ENG", "issue:ENG-3", "board:OPS-2:updated", "something:else"])
   let keys = jobs.map(refresh_key)
-  assert keys.equals(["favorites", "views", "board:ENG", "issue:ENG-3", "board:OPS-2"])
-  let assert Refresh.Board(ops) = jobs[4]
+  assert keys.equals(["favorites", "views", "board:ENG", "attention:ENG", "issue:ENG-3", "board:OPS-2"])
+  let assert Refresh.Board(ops) = jobs[5]
   assert ops.order == "updated"
   assert ops.client_id == 0
+  let assert Refresh.Attention(att) = snapshot_refresh(PageSnapshot { page: "attention", team: "eng", client_id: 9, .. })
+  assert att.team_key == "ENG" && att.client_id == 9
 }
 
 #[test]
@@ -209,4 +213,27 @@ fn replace_event_names_its_selector_and_every_line() {
   let ev = replace_event("#comment-form", "<a>\n</a>")
   assert ev == "event: datastar-patch-elements\ndata: mode replace\ndata: selector #comment-form\ndata: elements <a>\ndata: elements </a>\n\n"
   assert patch_event("<a>") == "event: datastar-patch-elements\ndata: elements <a>\n\n"
+}
+
+#[test]
+fn attention_events_route_issue_claim_and_ask_refreshes() {
+  let mut issue = models.Issue { id: "i4", team: "t1", number: 4, .. }
+  issue.expand.team.key = "ENG"
+  let issue_ev = realtime.RecordEvent { topic: "issues", action: realtime.Action.Update, change: realtime.Change.Issue(issue), data: "" }
+  assert event_refreshes(issue_ev).map(refresh_key).equals(["board:ENG", "attention:ENG", "issue:ENG-4", "favorites"])
+
+  let claim_ev = realtime.RecordEvent { topic: "claims", action: realtime.Action.Create, change: realtime.Change.Claim(models.Claim { issue: "i4", .. }), data: "" }
+  let ask_ev = realtime.RecordEvent { topic: "asks", action: realtime.Action.Create, change: realtime.Change.Ask(models.IssueAsk { issue: "i4", .. }), data: "" }
+  assert event_refreshes(claim_ev).map(refresh_key).equals(["resolve:i4"])
+  assert event_refreshes(ask_ev).map(refresh_key).equals(["resolve:i4"])
+
+  let mut upstream = httptest.NewServer(Some(http.HandlerFunc(|w, _r| {
+    let _ = w.Write("{\"items\":[{\"id\":\"i4\",\"team\":\"t1\",\"number\":4,\"expand\":{\"team\":{\"key\":\"ENG\"}}}]}".bytes())
+  })))
+  defer upstream.Close()
+  let follow = Channel.buffered<Refresh>(4)
+  assert resolve_issue(test_client(upstream.URL, "tok", ""), ResolveRefresh { issue_id: "i4", board: true }, follow).is_ok()
+  let mut keys: Slice<string> = []
+  for _ in 0..3 { keys = keys.append(refresh_key(follow.receive().unwrap_or(Refresh.Views))) }
+  assert keys.equals(["issue:ENG-4", "attention:ENG", "board:ENG"])
 }

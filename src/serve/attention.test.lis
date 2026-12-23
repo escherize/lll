@@ -1,0 +1,113 @@
+import "go:time"
+
+import "agentdoc"
+import "models"
+
+fn att_members() -> Slice<models.Member> {
+  [
+    models.Member { id: "m1", name: "alice", kind_wire: "person", .. },
+    models.Member { id: "m2", name: "bob", kind_wire: "person", .. },
+    models.Member { id: "b1", name: "bot-alpha", kind_wire: "bot", owner: "m1", .. },
+    models.Member { id: "b2", name: "bot-beta", kind_wire: "bot", owner: "m2", .. },
+  ]
+}
+
+fn att_issue(id: string, number: int, title: string, state: string, last_activity: string) -> models.Issue {
+  models.Issue { id: models.IssueId(id), number, title, state_wire: state, last_activity, expand: models.IssueExpand { team: models.Team { key: "ENG", .. }, .. }, .. }
+}
+
+#[test]
+fn attention_partitions_waiting_mine_and_bots_with_stalled_counts() {
+  let team = models.Team { id: "t1", key: "ENG", name: "Eng", .. }
+  let members = att_members()
+  let roster = Roster { members }
+  let now = time.Date(2026, time.December, 22, 16, 0, 0, 0, time.UTC)
+
+  let mut asked = att_issue("i1", 1, "Need decision", "in-progress", "2026-12-22 15:50:00.000Z")
+  asked.assignee = models.MemberId("m1")
+  asked.expand.asks_via_issue = [models.IssueAsk {
+    id: "ask1", issue: "i1", question: "Ship behind flag?", asker: "b1", asker_name: "bot-alpha",
+    agent: "wt-1", for_member: "m1", status: "open", created: "2026-12-22 15:45:00.000Z",
+    expand: models.AskExpand { asker: members[2], for_member: members[0], .. }, ..
+  }]
+  let mut review = att_issue("i2", 2, "Ready for review", "in-review", "2026-12-22 15:40:00.000Z")
+  review.creator = models.MemberId("b1")
+  let mut mine_assigned = att_issue("i3", 3, "My todo", "todo", "2026-12-22 15:30:00.000Z")
+  mine_assigned.assignee = models.MemberId("m1")
+  let mine_claimed = att_issue("i4", 4, "My claimed work", "in-progress", "2026-12-22 12:00:00.000Z")
+  let mut mine_done = att_issue("i5", 5, "Already finished", "done", "2026-12-22 15:59:00.000Z")
+  mine_done.assignee = models.MemberId("m1")
+  let bot_active = att_issue("i6", 6, "Bot active task", "in-progress", "2026-12-22 15:55:00.000Z")
+  let bot_stalled = att_issue("i7", 7, "Bot stalled task", "in-progress", "2026-12-22 11:00:00.000Z")
+
+  let claims = [
+    models.Claim { id: "c-me", issue: "i4", member: "m1", created: "2026-12-22 12:00:00.000Z", updated: "2026-12-22 12:00:00.000Z", expand: models.ClaimExpand { member: members[0] }, .. },
+    models.Claim { id: "c-b1", issue: "i6", member: "b1", agent: "worker-1", created: "2026-12-22 15:00:00.000Z", updated: "2026-12-22 15:30:00.000Z", expand: models.ClaimExpand { member: members[2] }, .. },
+    models.Claim { id: "c-b2", issue: "i7", member: "b2", agent: "worker-2", created: "2026-12-22 10:00:00.000Z", updated: "2026-12-22 11:00:00.000Z", expand: models.ClaimExpand { member: members[3] }, .. },
+  ]
+  let vm = build_attention_vm(team, Some(members[0].id), [asked, review, mine_assigned, mine_claimed, mine_done, bot_active, bot_stalled], claims, roster, false, now)
+
+  assert vm.waiting.map(|x| x.key).equals(["ENG-1", "ENG-2"])
+  assert vm.waiting[0].reason == "Open ask" && vm.waiting[0].asks[0].question == "Ship behind flag?"
+  assert vm.waiting[1].reason == "In review"
+  assert vm.mine.map(|x| x.key).equals(["ENG-3", "ENG-4"])
+  assert !vm.mine[0].claim_stalled && vm.mine[1].claim_stalled
+  assert vm.bots.map(|b| b.bot_name).equals(["bot-alpha", "bot-beta"])
+  assert vm.bots[0].is_mine && !vm.bots[0].stalled && vm.bots[0].owner_name == "alice" && vm.bots[0].agent == "worker-1"
+  assert !vm.bots[1].is_mine && vm.bots[1].stalled && vm.bots[1].owner_name == "bob"
+  assert vm.active_claims == 3 && vm.stalled_claims == 2 && vm.open_asks == 1
+
+  let rail = RailVM { team_key: "ENG", board_base: "/t/ENG/", agent_hint: agentdoc.hint(), .. }
+  let assert Ok(html) = render("attention-page", PageVM { rail, page: vm })
+  assert html.contains("id=\"attention-content\"") && html.contains("id=\"answer-form-ask1\"")
+  assert html.contains("name=\"ask\" value=\"ask1\"") && html.contains("data-bind=\"answer_ask1\"")
+  assert html.contains("2 stalled") && html.contains(agentdoc.hint())
+
+  let ro = build_attention_vm(team, Some(members[0].id), [asked], [], roster, true, now)
+  let assert Ok(ro_html) = render("attention-content", ro)
+  assert ro_html.contains("Ship behind flag?") && !ro_html.contains("answer-form-ask1")
+
+  let md = attention_raw(vm)
+  assert md.contains("# Attention · ENG") && md.contains("## Waiting on me (2)") && md.contains("Ship behind flag?")
+  assert md.contains("## Mine (2)") && md.contains("## Bots at work (2)") && md.contains("[stalled]")
+}
+
+#[test]
+fn anonymous_team_link_shows_bots_but_no_personal_sections() {
+  let team = models.Team { id: "t1", key: "ENG", name: "Eng", .. }
+  let members = att_members()
+  let now = time.Date(2026, time.December, 22, 16, 0, 0, 0, time.UTC)
+  let issue = att_issue("i1", 1, "Bot work", "in-progress", "2026-12-22 15:50:00.000Z")
+  let claims = [models.Claim { id: "c1", issue: "i1", member: "b1", created: "2026-12-22 15:50:00.000Z", updated: "2026-12-22 15:50:00.000Z", expand: models.ClaimExpand { member: members[2] }, .. }]
+  let vm = build_attention_vm(team, None, [issue], claims, Roster { members }, true, now)
+  assert !vm.has_identity && vm.waiting.is_empty() && vm.mine.is_empty() && vm.bots.length() == 1 && !vm.bots[0].is_mine
+}
+
+#[test]
+fn unaddressed_bot_ask_is_shown_and_other_members_ask_is_not_counted() {
+  let team = models.Team { id: "t1", key: "ENG", name: "Eng", .. }
+  let members = att_members()
+  let now = time.Date(2026, time.December, 22, 16, 0, 0, 0, time.UTC)
+  let mut bot_asked = att_issue("i8", 8, "Bot needs input", "in-progress", "2026-12-22 15:50:00.000Z")
+  bot_asked.expand.asks_via_issue = [models.IssueAsk {
+    id: "ask-any", issue: "i8", question: "Which migration?", asker: "b1", asker_name: "bot-alpha",
+    agent: "wt-2", for_member: "", status: "open", created: "2026-12-22 15:48:00.000Z",
+    expand: models.AskExpand { asker: members[2], .. }, ..
+  }]
+  let mut other_asked = att_issue("i9", 9, "For bob", "todo", "2026-12-22 15:40:00.000Z")
+  other_asked.expand.asks_via_issue = [models.IssueAsk {
+    id: "ask-bob", issue: "i9", question: "For bob only", asker: "b2", asker_name: "bot-beta",
+    for_member: "m2", status: "open", created: "2026-12-22 15:39:00.000Z",
+    expand: models.AskExpand { asker: members[3], for_member: members[1], .. }, ..
+  }]
+  let claims = [models.Claim { id: "c8", issue: "i8", member: "b1", created: "2026-12-22 15:45:00.000Z", updated: "2026-12-22 15:45:00.000Z", expand: models.ClaimExpand { member: members[2] }, .. }]
+  let vm = build_attention_vm(team, Some(members[0].id), [bot_asked, other_asked], claims, Roster { members }, false, now)
+  assert vm.waiting.is_empty() && vm.mine.is_empty() && vm.bots.length() == 1
+  assert vm.unaddressed.map(|x| x.key).equals(["ENG-8"])
+  assert vm.open_asks == 1
+  let assert Ok(html) = render("attention-content", vm)
+  assert html.contains("id=\"att-unaddressed\"") && html.contains("id=\"answer-form-ask-any\"") && html.contains("Which migration?")
+  assert !html.contains("For bob only")
+  let md = attention_raw(vm)
+  assert md.contains("## Needs a person (1)") && md.contains("Which migration?") && !md.contains("For bob only")
+}
