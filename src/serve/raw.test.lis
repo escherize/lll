@@ -16,7 +16,7 @@ fn raw_issue_rows_and_card_lines_stay_on_one_physical_line() {
     labels: [LabelVM { name: "文档\rlabel", .. }],
     ..
   }
-  let row = strings.Join(issue_row_cells(card), " | ")
+  let row = strings.Join(issue_row_cells(card, issue_cols(ViewQuery { .. }, "/issues")), " | ")
   let line = card_line(card)
   for text in [row, line] {
     assert !text.contains("\n")

@@ -1,8 +1,8 @@
-import "go:io/fs"
-import "go:github.com/escherize/lll/web"
 import "go:strings"
 
+import "models"
 import "query"
+import "records"
 
 #[test]
 fn view_query_href_omits_empty_parts_and_escapes_values() {
@@ -91,70 +91,96 @@ fn every_sortable_column_asks_for_a_field_query_sort_accepts() {
   }
 }
 
-// TASK-164: issue_cols() is the one ordered table of the table's columns, and
-// three places copy it by hand — the ?raw body cells, the HTML row cells, and
-// the empty state's colspan. Every one of them drifts SILENTLY: a ninth column
-// gives ?raw a 9-cell header over 8-cell bodies (a malformed markdown table,
-// from the surface whose whole promise is that an agent can parse it), and
-// gives the HTML short rows under a wide header.
-//
-// The link is these three assertions rather than a generator. Two of the three
-// copies CANNOT be derived: each <td> carries its own markup, and Go templates
-// have no way to count a slice into an attribute. So the cheapest thing that
-// actually goes red is a test that reads the copies and counts them, and it
-// stays readable in six months, which a generator would not.
-
-/// The column count every copy has to agree with.
-fn expected_col_count() -> int {
-  issue_cols(ViewQuery { sort: "-updated", .. }, issues_base("ENG")).length()
+// TASK-164: actual header, body and empty markup share the selected columns.
+#[test]
+fn issue_columns_preserve_order_and_title() {
+  let cols = issue_cols(ViewQuery { cols: "claim,state", group: "holder", .. }, "/issues")
+  assert cols.map(|c| c.key).equals(["title", "state", "claim"])
+  let opts = issue_column_opts(ViewQuery { cols: "title,claim", group: "holder", .. }, "/issues")
+  let assert Some(claim) = opts.find(|o| o.value == "claim")
+  assert claim.active && claim.href == "/issues?cols=title&group=holder"
+  assert view_query_parse_raw("?cols=title%2Cclaim&group=holder").unwrap_or(ViewQuery { .. }).group == "holder"
 }
 
-/// The text of the embedded issues.html — the same bytes render() parses, so
-/// this reads the template that actually ships, not a file on disk.
-fn issues_template_text() -> string {
-  let data = fs.ReadFile(web.Assets(), "templates/issues.html").unwrap_or([])
-  data as string
+#[test]
+fn unknown_issue_columns_flash_and_fall_back_to_defaults() {
+  let (selection, err) = issue_column_selection("bogus")
+  assert selection == "" && err.contains("bogus")
+  assert issue_cols(ViewQuery { cols: selection, .. }, "/issues").length() == 8
+  let (mixed, mixed_err) = issue_column_selection("claim,bogus,state")
+  assert mixed == "state,claim" && mixed_err.contains("bogus")
+  assert issue_column_selection("title,claim") == ("title,claim", "")
+}
+
+#[test]
+fn issue_groups_keep_first_row_order_and_count_visible_relationships() {
+  let mut parent = models.Issue { id: "p", number: 1, title: "Parent", state_wire: "todo", .. }
+  parent.expand.team.key = "ENG"
+  let mut child = models.Issue { id: "c", number: 2, title: "Child", parent: "p", state_wire: "in-progress", project: "release", .. }
+  child.expand.team.key = "ENG"
+  child.expand.project = models.Project { id: "release", name: "Release", .. }
+  let mut orphan = models.Issue { id: "o", number: 3, title: "Orphan", parent: "unavailable", state_wire: "todo", .. }
+  orphan.expand.team.key = "ENG"
+  let mut claim = models.Claim { issue: "c", agent: "worker", .. }
+  claim.expand.member.name = "Alice"
+  let issues = [child, orphan, parent]
+  let held = [claim]
+  let tree = records.index_issue_tree(issues)
+  let holders = issue_groups(issues, held, tree, "holder")
+  assert holders.map(|g| g.name).equals(["Alice", "Unclaimed"])
+  assert holders.map(|g| g.rows.length()).equals([1, 2])
+  assert holders[1].rows.map(|r| r.key).equals(["ENG-3", "ENG-1"])
+  let parents = issue_groups(issues, held, tree, "parent")
+  assert parents.map(|g| g.name).equals(["ENG-1 · Parent", "Unavailable parent", "No parent"])
+  assert parents.map(|g| g.rows.length()).equals([1, 1, 1])
+  let states = issue_groups(issues, held, tree, "state")
+  assert states.map(|g| g.name).equals(["In progress", "Todo"])
+  assert states.map(|g| g.rows.length()).equals([1, 2])
+  let projects = issue_groups(issues, held, tree, "project")
+  assert projects.map(|g| g.name).equals(["Release", "No project"])
+  assert projects.map(|g| g.rows.length()).equals([1, 2])
+
+  let cols = issue_cols(ViewQuery { cols: "title,claim", .. }, "/issues")
+  let raw = issues_raw(IssuesVM { cols, groups: holders, shown: 3, total: 3, .. })
+  assert raw.contains("## Alice (1)\n| Title | Claim |\n| --- | --- |\n| Child | Alice (via worker) |")
+  assert raw.contains("## Unclaimed (2)\n| Title | Claim |\n| --- | --- |\n| Orphan |  |\n| Parent |  |")
 }
 
 #[test]
 fn the_raw_markdown_row_has_one_cell_per_column() {
-  // issues_raw derives its header and its rule row from vm.cols and writes
-  // the body by hand. Unequal lengths here IS the malformed table.
-  let cells = issue_row_cells(CardVM { key: "TST-1", title: "t", .. })
-  assert cells.length() == expected_col_count()
+  let cols = issue_cols(ViewQuery { .. }, "/issues")
+  let cells = issue_row_cells(CardVM { key: "TST-1", title: "t", .. }, cols)
+  assert cells.length() == cols.length()
+  let chosen = issue_cols(ViewQuery { cols: "title,claim", .. }, "/issues")
+  assert issue_row_cells(CardVM { title: "t", claim_holder: "Alice", .. }, chosen).equals(["t", "Alice"])
 }
 
 #[test]
 fn the_raw_title_marks_open_asks_in_the_existing_cell() {
-  let waiting = issue_row_cells(CardVM { key: "TST-1", title: "Waiting", ask: "Which approach?", .. })
-  let ordinary = issue_row_cells(CardVM { key: "TST-2", title: "Ordinary", .. })
-  assert waiting.length() == expected_col_count()
+  let cols = issue_cols(ViewQuery { .. }, "/issues")
+  let waiting = issue_row_cells(CardVM { key: "TST-1", title: "Waiting", ask: "Which approach?", .. }, cols)
+  let ordinary = issue_row_cells(CardVM { key: "TST-2", title: "Ordinary", .. }, cols)
+  assert waiting.length() == cols.length()
   assert waiting[1] == "Waiting · Needs human"
   assert ordinary[1] == "Ordinary"
 }
 
 #[test]
 fn the_html_row_has_one_td_per_column() {
-  let text = issues_template_text()
-  // The row block is everything the range over .Rows emits before the empty
-  // state. Split rather than index arithmetic, because strings.Index gives
-  // byte offsets and substring takes runes. The closing "</tr>" is the
-  // boundary, NOT the range's own {{else}}: the label and assignee cells
-  // carry {{else}}es of their own, and splitting on the bare token stops
-  // inside the row and counts 5.
-  let after_range = strings.SplitN(text, "{{range .Rows}}", 2)
-  assert after_range.length() == 2
-  let row_block = strings.SplitN(after_range[1], "</tr>", 2)[0]
-  assert strings.Count(row_block, "<td ") == expected_col_count()
+  for selection in ["", "title,claim", "title,updated,state"] {
+    let cols = issue_cols(ViewQuery { cols: selection, .. }, "/issues")
+    let groups = [IssueGroupVM { name: "Group", rows: [CardVM { key: "TST-1", title: "t", .. }] }]
+    let assert Ok(html) = render("issues-table", IssuesVM { cols, groups, .. })
+    assert strings.Count(html, "<td ") == cols.length()
+    assert html.contains(f"colspan=\"{cols.length()}\">Group <span>(1)</span>")
+  }
 }
 
 #[test]
 fn the_empty_state_spans_every_column() {
-  let text = issues_template_text()
-  let after = strings.SplitN(text, "<td colspan=\"", 2)
-  assert after.length() == 2
-  let n = strings.SplitN(after[1], "\"", 2)[0]
-  assert n == f"{expected_col_count()}"
+  let cols = issue_cols(ViewQuery { cols: "title,claim", .. }, "/issues")
+  let assert Ok(html) = render("issues-table", IssuesVM { cols, .. })
+  assert html.contains(f"<td colspan=\"{cols.length()}\">No issues match this filter.")
 }
 
 #[test]

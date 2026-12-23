@@ -26,6 +26,8 @@ struct ViewQuery {
   // never written into a URL — the default needs no param.
   order: string,
   hide: string,
+  cols: string,
+  group: string,
 }
 
 /// Read the view state off a request's query string.
@@ -43,6 +45,8 @@ fn view_query(r: Ref<http.Request>) -> ViewQuery {
     sort: q.Get("sort"),
     order: q.Get("order"),
     hide: q.Get("hide"),
+    cols: q.Get("cols"),
+    group: q.Get("group"),
   }
 }
 
@@ -69,6 +73,8 @@ fn view_query_parse_raw(raw: string) -> Result<ViewQuery, pb.CliError> {
       "sort" => q.sort = v,
       "order" => q.order = v,
       "hide" => q.hide = v,
+      "cols" => q.cols = v,
+      "group" => q.group = v,
       _ => (),
     }
   }
@@ -90,6 +96,8 @@ fn view_query_string(q: ViewQuery) -> string {
   if q.sort != "" { parts = parts.append(f"sort={url.QueryEscape(q.sort)}") }
   if q.order != "" { parts = parts.append(f"order={url.QueryEscape(q.order)}") }
   if q.hide != "" { parts = parts.append(f"hide={url.QueryEscape(q.hide)}") }
+  if q.cols != "" { parts = parts.append(f"cols={url.QueryEscape(q.cols)}") }
+  if q.group != "" { parts = parts.append(f"group={url.QueryEscape(q.group)}") }
   if parts.is_empty() { return "" }
   f"?{strings.Join(parts, "&")}"
 }
