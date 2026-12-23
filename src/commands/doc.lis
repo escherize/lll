@@ -434,7 +434,7 @@ fn doc_list(input: flags.CommandInput) -> Result<output.Output, pb.CliError> {
   let p = input.parsed
   let kind = if p.given("-k") { check_kind(p.one("-k"))? } else { "" }
   let limit = limit_flag(p)?
-  let team = current_team(ctx)?
+  let team = list_team(input, "doc")?
   let search = strings.ToLower(strings.TrimSpace(p.one("--search")))
   let mut filter = f"team={query.quote(team.id.string())}"
   if kind != "" { filter = f"{filter} && kind={query.quote(kind)}" }

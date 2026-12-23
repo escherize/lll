@@ -76,16 +76,29 @@ async page => {
   const firstVid = videos.first();
   const vidBefore = await firstVid.evaluate(el => {
     window.keptVideo = el;
-    return {id: el.id, time: el.currentTime};
+    // The 2s clip loops, so currentTime falls back to 0 on its own and says
+    // nothing about a restart (LLL-1069). A loop fires neither event below;
+    // reloading the source fires emptied, and stopping playback fires pause.
+    window.videoInterruptions = [];
+    for (const type of ['emptied', 'pause']) {
+      el.addEventListener(type, () => window.videoInterruptions.push(type));
+    }
+    return {id: el.id, paused: el.paused};
   });
   const liveTitle = `Attachment video live check ${Date.now()}`;
   await page.request.post(`${base}/title`, {headers: {Origin: base}, form: {key, title: liveTitle}});
   await page.locator('.issue-main h1').getByText(liveTitle, {exact: true}).waitFor();
-  const vidAfter = await page.evaluate(id => {
+  const vidAfter = await page.evaluate(async id => {
     const el = document.getElementById(id);
-    return {sameNode: el === window.keptVideo, paused: el?.paused, time: el?.currentTime ?? -1};
+    // timeupdate fires only while the position moves, so it proves playback.
+    const advancing = await new Promise(resolve => {
+      if (!el) return resolve(false);
+      el.addEventListener('timeupdate', () => resolve(true), {once: true});
+      setTimeout(() => resolve(false), 5000);
+    });
+    return {sameNode: el === window.keptVideo, paused: el?.paused, advancing, interruptions: window.videoInterruptions};
   }, vidBefore.id);
-  if (!vidAfter.sameNode || vidAfter.paused || vidAfter.time < vidBefore.time - 0.1) {
+  if (vidBefore.paused || !vidAfter.sameNode || vidAfter.paused || !vidAfter.advancing || vidAfter.interruptions.length) {
     throw new Error('live update restarted or replaced playing video: ' + JSON.stringify({vidBefore, vidAfter}));
   }
   const boardPage = await page.context().newPage();

@@ -738,6 +738,16 @@ out=$(cd "$REPO" && LLL_URL=$URL "$LLL_ABS" issue branch-name ENG-6)
 [ "$out" = "eng-6-roundtrip-issue" ] || fail "branch-name must print only the suggested name"
 [ "$(start_git_snapshot)" = "$git_before" ] || fail "branch-name changed Git"
 [ "$(LLL_URL=$URL "$LIN" issue view ENG-6 --json)" = "$issue_before" ] || fail "branch-name changed the issue"
+out=$(LLL_URL=$URL "$LIN" issue brief ENG-6 --worker-bot bot-worker --worktree "$REPO" --branch eng-6 --gate 'mise run gate')
+assert_contains "$out" "Work on ENG-6 in $REPO (branch eng-6)" "brief identifies the worktree"
+assert_contains "$out" "lll --bot bot-worker issue view ENG-6 --team ENG" "brief identifies the bot and team"
+assert_contains "$out" "mise run gate" "brief identifies the gate"
+[[ "$out" != *"$E2E_TOKEN"* ]] || fail "brief leaked the caller token"
+out=$(LLL_URL=$URL "$LIN" issue brief ENG-6 --worker-bot bot-worker --config-home /tmp/worker --worktree "$REPO" --branch eng-6 --gate 'mise run gate')
+assert_contains "$out" "Use bot bot-worker with LLL_CONFIG_HOME set to /tmp/worker" "brief identifies private config"
+[[ "$out" != *"$E2E_TOKEN"* ]] || fail "private-config brief leaked the caller token"
+[ "$(start_git_snapshot)" = "$git_before" ] || fail "brief changed Git"
+[ "$(LLL_URL=$URL "$LIN" issue view ENG-6 --json)" = "$issue_before" ] || fail "brief changed the issue"
 
 # Help and malformed input must not start an issue or change Git.
 for verb in start branch-name; do
@@ -1724,7 +1734,7 @@ PY
 "$LIN" completions bash > "$DATA_DIR/comp.bash"
 bash -n "$DATA_DIR/comp.bash" || fail "bash completions do not parse"
 out=$(cat "$DATA_DIR/comp.bash")
-assert_contains "$out" "create new list next view show update edit close start claim release delete comment ask answer evidence watch url id title branch-name pr ref link unlink" "bash completions list issue verbs"
+assert_contains "$out" "create new list next view show update edit close start claim release delete comment ask answer evidence watch url id title branch-name brief pr ref link unlink" "bash completions list issue verbs"
 assert_contains "$out" "--limit" "bash completions know --limit"
 assert_contains "$out" "complete -F _lll lll" "bash completions register"
 "$LIN" completions zsh > "$DATA_DIR/comp.zsh"
@@ -2885,6 +2895,7 @@ cur=$(curl -s -X PATCH -H "$AUTH_HDR" -H "Content-Type: application/json" \
   -H "If-Unmodified-Since: $now" \
   -d '{"description":"server-side precondition verified"}' "$URL/api/collections/issues/records/$iid")
 assert_contains "$(env $E "$LIN" issue view "$CKEY" --raw)" "server-side precondition verified" "the current stamp writes"
+env $E "$LIN" issue view "$CKEY" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["claim"]["holder"] == "bryan"; note=d["comments"][-1]; assert note["author_kind"] == "system" and note["server_record"]; assert "edited this claimed issue (description)" in note["body"]'
 
 # --assignee on a claimed issue is refused and names the holder (LLL-184);
 # assigning the holder to themselves is a no-op.
@@ -2944,7 +2955,7 @@ set -e
 [ "$rc" -ne 0 ] || fail "releasing an unclaimed issue: expected nonzero exit"
 assert_contains "$out" "$CKEY is not claimed" "double release names the state"
 # The newer claim protection refuses reassignment until release (covered above).
-env $E "$LIN" issue view "$CKEY" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["claim"] is None; assert len(d["comments"]) == 3'
+env $E "$LIN" issue view "$CKEY" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["claim"] is None; notes=d["comments"]; assert len([c for c in notes if c.get("author_kind") != "system"]) == 3; assert all(c["server_record"] for c in notes if c.get("author_kind") == "system")'
 
 # Full issue JSON must not silently stop at the first 200 comments.
 env $E python3 - "$LLL_ABS" "$CKEY" <<'PY'
@@ -2953,6 +2964,7 @@ binary, key = sys.argv[1:]
 def view():
     return json.loads(subprocess.check_output([binary, 'issue', 'view', key, '--json']))
 issue = view()
+before = {c["id"] for c in issue["comments"]}
 for i in range(199):
     payload = json.dumps({'issue': issue['id'], 'body': f'pagination {i}'}).encode()
     request = urllib.request.Request(os.environ['LLL_URL'] + '/api/collections/comments/records', data=payload,
@@ -2960,8 +2972,9 @@ for i in range(199):
     with urllib.request.urlopen(request) as response:
         assert response.status == 200
 comments = view()['comments']
-assert len(comments) == 202
-assert len({c['id'] for c in comments}) == 202
+assert len(comments) == len(before) + 199 and len(comments) > 200
+assert len({c['id'] for c in comments}) == len(comments)
+assert before <= {c['id'] for c in comments}
 assert [(c['created'], c['id']) for c in comments] == sorted((c['created'], c['id']) for c in comments)
 assert {c['body'] for c in comments} >= {f'pagination {i}' for i in range(199)}
 PY

@@ -743,6 +743,15 @@ pub fn issue_commands() -> Slice<flags.Command> {
       ..,
     },
     flags.Command {
+      name: "brief",
+      access: flags.Access.Read,
+      summary: "print a worker's starting brief without credentials",
+      spec: brief_spec(),
+      positional: "KEY-123",
+      run: brief_cmd,
+      ..,
+    },
+    flags.Command {
       name: "pr",
       access: flags.Access.Write,
       summary: "open a GitHub PR via 'gh pr create' and record gh#N; body links the issue and includes its description when it fits",

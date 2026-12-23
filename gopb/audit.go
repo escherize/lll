@@ -190,7 +190,13 @@ func appendAudit(e *core.RecordEvent, action string, deleting *deletingIssues) e
 		if noEvent {
 			return nil
 		}
-		return writeAuditEvent(tx, e.Record, action, changes, deleting)
+		if err := writeAuditEvent(tx, e.Record, action, changes, deleting); err != nil {
+			return err
+		}
+		if action == "update" && e.Record.Collection().Name == "issues" {
+			return notifyClaimedIssueEdit(tx, e.Record, changes)
+		}
+		return nil
 	})
 }
 

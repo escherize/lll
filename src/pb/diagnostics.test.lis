@@ -19,3 +19,13 @@ fn lost_output_has_a_fixed_recovery_code_and_no_private_message() {
   assert packet.contains("\"recovery\":\"one_time_output_lost\"")
   assert !packet.contains("private-password") && !packet.contains("example.invalid")
 }
+
+#[test]
+fn next_contains_only_explicit_recovery_arguments() {
+  let mut next = [["lll", "issue", "claim", "ENG-12"]]
+  let err = CliError { next: Some(&next), ..refused(RefusalReason.NotClaimed, "private input") }
+  let packet = error_diagnostic(err, false, false)
+  assert packet.contains("\"next\":[[\"lll\",\"issue\",\"claim\",\"ENG-12\"]]")
+  assert !packet.contains("private input")
+  assert !error_diagnostic(err, true, false).contains("\"next\"")
+}
