@@ -160,7 +160,7 @@ fn bot_comment_shows_via_owner_only_when_the_owner_was_expanded() {
   assert hidden.via == "" && hidden.avatar.bot
   assert person.via == "" && !person.avatar.bot
 
-  let assert Ok(html) = render("comments", CommentsVM { comments: [owned, hidden, person] })
+  let assert Ok(html) = render("comments", comments_vm([owned, hidden, person]))
   assert html.contains("<b>bot-ci</b> · via alice · ")
   assert strings.Count(html, "via ") == 1
   assert strings.Count(html, "title=\"bot member\"") == 2
@@ -323,9 +323,9 @@ fn answer_shortcut_and_comment_label_render_in_templates() {
 // LLL-1020: each comment age links to #comment-<id>.
 #[test]
 fn comment_age_links_to_its_comment_anchor() {
-  let assert Ok(html) = render("comments", CommentsVM {
-    comments: [CommentVM { id: "cmt42", author: "alice", age: "2m ago", age_time: AgeVM { text: "2m ago", .. }, .. }],
-  })
+  let assert Ok(html) = render("comments", comments_vm([
+    CommentVM { id: "cmt42", author: "alice", age: "2m ago", age_time: AgeVM { text: "2m ago", .. }, .. },
+  ]))
   assert html.contains("id=\"comment-cmt42\"")
   assert html.contains("<a class=\"comment-link\" href=\"#comment-cmt42\">2m ago</a>")
 }
@@ -356,7 +356,7 @@ fn ages_render_time_tags_with_utc_titles_and_keep_raw_unchanged() {
   assert strings.Count(table_html, age_html) == 2
 
   let cmt = comment_vm(decoded_comment(f"{{\"id\":\"c1\",\"created\":\"{ts}\",\"body\":\"hi\",\"expand\":{{\"author\":{{\"name\":\"alice\"}}}}}}"))
-  let assert Ok(cmt_html) = render("comments", CommentsVM { comments: [cmt] })
+  let assert Ok(cmt_html) = render("comments", comments_vm([cmt]))
   assert cmt_html.contains(f"<a class=\"comment-link\" href=\"#comment-c1\">{age_html}</a>")
 
   let ask = ask_vm(models.IssueAsk { id: "a1", status: "open", question: "When?", created: ts, .. })
@@ -491,4 +491,70 @@ fn issue_tab_title_includes_issue_title_and_updates_live() {
 
   let assert Ok(del) = render("issue-update", IssueVM { key: "LLL-23", title: "Gone", deleted: true, .. })
   assert del.contains("<title id=\"issue-title\">lll - LLL-23</title>")
+}
+
+// LLL-1068: runs of >= 5 consecutive bot comments fold older N-1 behind
+// "Show all N" with the newest open; runs < 5, human comments, server
+// records (even bot-authored), direct bot replies to a person's question,
+// and ?raw stay uncollapsed.
+#[test]
+fn bot_comment_runs_fold_at_five_while_preserving_human_and_raw() {
+  let make_bot = |id: string, body: string| comment_vm(decoded_comment(
+    f"{{\"id\":\"{id}\",\"author\":\"b1\",\"body\":\"{body}\",\"expand\":{{\"author\":{{\"id\":\"b1\",\"name\":\"bot-ci\",\"kind\":\"bot\"}}}}}}",
+  ))
+  let make_bot_server = |id: string, body: string| comment_vm(decoded_comment(
+    f"{{\"id\":\"{id}\",\"author\":\"b1\",\"server_record\":true,\"body\":\"{body}\",\"expand\":{{\"author\":{{\"id\":\"b1\",\"name\":\"bot-ci\",\"kind\":\"bot\"}}}}}}",
+  ))
+  let make_person = |id: string, body: string| comment_vm(decoded_comment(
+    f"{{\"id\":\"{id}\",\"author\":\"m1\",\"body\":\"{body}\",\"expand\":{{\"author\":{{\"id\":\"m1\",\"name\":\"alice\",\"kind\":\"person\"}}}}}}",
+  ))
+
+  let four = [make_bot("b1", "step 1"), make_bot("b2", "step 2"), make_bot("b3", "step 3"), make_bot("b4", "step 4")]
+  let assert Ok(short_html) = render("comments", comments_vm(four))
+  assert !short_html.contains("bot-fold")
+  assert !short_html.contains("Show all")
+
+  // Exact threshold: 5 consecutive bot comments fold 4 older + 1 newest open.
+  let five = [make_bot("f1", "five 1"), make_bot("f2", "five 2"), make_bot("f3", "five 3"), make_bot("f4", "five 4"), make_bot("f5", "five 5")]
+  let five_vm = comments_vm(five)
+  assert five_vm.comment_runs.length() == 1
+  assert five_vm.comment_runs[0].total == 5
+  assert five_vm.comment_runs[0].folded.length() == 4
+  assert five_vm.comment_runs[0].shown.length() == 1
+  assert five_vm.comment_runs[0].shown[0].id == "f5"
+  let assert Ok(five_html) = render("comments", five_vm)
+  assert five_html.contains("Show all 5")
+  assert five_html.contains("aria-controls=\"fold-items-f1\"")
+
+  // Bot-authored server_record (no author_kind="system") is never foldable, and
+  // a bot's direct reply to a person's question stays uncollapsed even when
+  // 5 more bot comments follow it.
+  let thread = [
+    make_person("q1", "Did the migration pass?"),
+    make_bot("r1", "Yes, all migrations passed."),
+    make_bot("c1", "bot 1"),
+    make_bot("c2", "bot 2"),
+    make_bot("c3", "bot 3"),
+    make_bot("c4", "bot 4"),
+    make_bot("c5", "bot 5"),
+    make_bot("c6", "bot 6"),
+    make_bot_server("s1", "bot-ci forced claim release"),
+  ]
+  let vm = comments_vm(thread)
+  assert vm.comment_runs.length() == 4
+  assert vm.comment_runs[0].folded.is_empty() && vm.comment_runs[0].shown[0].id == "q1"
+  assert vm.comment_runs[1].folded.is_empty() && vm.comment_runs[1].shown[0].id == "r1"
+  assert vm.comment_runs[2].total == 6 && vm.comment_runs[2].folded.length() == 5 && vm.comment_runs[2].shown[0].id == "c6"
+  assert vm.comment_runs[3].folded.is_empty() && vm.comment_runs[3].shown[0].id == "s1"
+
+  let assert Ok(html) = render("comments", vm)
+  assert html.contains("Show all 6")
+  assert html.contains("id=\"fold-c1\"")
+  assert html.contains("Yes, all migrations passed.")
+  assert html.contains("bot-ci forced claim release")
+
+  let raw = issue_raw(IssueVM { key: "T-9", comments: thread, .. })
+  for body in ["Did the migration pass?", "Yes, all migrations passed.", "bot 1", "bot 2", "bot 3", "bot 4", "bot 5", "bot 6", "bot-ci forced claim release"] {
+    assert raw.contains(body)
+  }
 }

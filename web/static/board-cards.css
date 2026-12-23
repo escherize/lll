@@ -93,3 +93,19 @@
 .add-child-form input[type="text"]::placeholder { color: var(--text-3); }
 .add-child-form input[type="text"]:hover { border-color: var(--border-strong); }
 .add-child-form input[type="text"]:focus { border-color: var(--accent); outline: none; }
+
+/* LLL-1068: folded runs of >= 5 consecutive bot comments on issue page. */
+.bot-fold-items[hidden] { display: none; }
+.bot-fold-items.has-pinned { display: block; }
+.bot-fold-items.has-pinned > .comment:not(.comment-pinned) { display: none; }
+.bot-fold-toggle[hidden] { display: none; }
+.bot-fold-toggle {
+  margin: 0 0 14px 34px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.bot-fold-toggle:hover { color: var(--text); }
+@media (max-width: 720px) {
+  .bot-fold-toggle { margin-left: 0; }
+}

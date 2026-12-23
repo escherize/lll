@@ -1,6 +1,7 @@
-// Board card behaviors:
+// Board card and issue thread behaviors:
 // - LLL-1048: highlight any card moved by a live update.
 // - LLL-1052: safe card actions menu (keyboard + touch) on each card.
+// - LLL-1068: fold/expand runs of >= 5 consecutive bot comments on the issue page.
 (() => {
   const board = document.getElementById('board');
   if (!board) return;
@@ -427,4 +428,117 @@
   reducedMotion?.addEventListener?.('change', (event) => {
     if (event.matches) clearAllHighlights();
   });
+})();
+
+// LLL-1068: fold/expand runs of >= 5 consecutive bot comments on the issue page.
+// Preserves expanded state across live SSE morphs, keeps comments already visible
+// or received live during this session unhidden, and reveals #comment-<id> targets
+// on page load and hashchange only (never scrolling or reopening on later patches).
+(() => {
+  const commentsRoot = document.getElementById('comments');
+  if (!commentsRoot) return;
+
+  const expandedFolds = new Set();
+  const seenCommentIds = new Set();
+  const pinnedVisibleIds = new Set();
+
+  const recordInitialComments = () => {
+    for (const el of document.querySelectorAll('#comments .comment[id]')) {
+      seenCommentIds.add(el.id);
+      if (!el.closest('.bot-fold-items[hidden]')) {
+        pinnedVisibleIds.add(el.id);
+      }
+    }
+  };
+
+  const applyFold = (fold) => {
+    const id = fold.dataset.foldId;
+    const items = fold.querySelector('.bot-fold-items');
+    const btn = fold.querySelector('.bot-fold-toggle');
+    if (!items || !btn) return;
+    const expanded = expandedFolds.has(id);
+    if (expanded) {
+      items.hidden = false;
+      items.classList.remove('has-pinned');
+      for (const c of items.querySelectorAll(':scope > .comment')) {
+        c.classList.remove('comment-pinned');
+      }
+      btn.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      btn.textContent = 'Hide older';
+      return;
+    }
+
+    const foldedComments = [...items.querySelectorAll(':scope > .comment[id]')];
+    let pinnedCount = 0;
+    for (const c of foldedComments) {
+      const pinned = pinnedVisibleIds.has(c.id);
+      c.classList.toggle('comment-pinned', pinned);
+      if (pinned) pinnedCount++;
+    }
+    const hiddenCount = foldedComments.length - pinnedCount;
+    if (pinnedCount > 0) {
+      items.hidden = false;
+      items.classList.add('has-pinned');
+    } else {
+      items.hidden = true;
+      items.classList.remove('has-pinned');
+    }
+    btn.hidden = hiddenCount === 0;
+    btn.setAttribute('aria-expanded', 'false');
+    btn.textContent = `Show all ${fold.dataset.foldTotal || ''}`.trim();
+  };
+
+  const expandHashTarget = () => {
+    if (!location.hash.startsWith('#comment-')) return;
+    const target = document.getElementById(location.hash.slice(1));
+    const fold = target?.closest?.('.bot-fold-items')?.closest?.('.bot-fold');
+    if (!fold) return;
+    const id = fold.dataset.foldId;
+    if (!id) return;
+    expandedFolds.add(id);
+    applyFold(fold);
+    target.scrollIntoView({ block: 'nearest' });
+  };
+
+  const syncFoldsAfterMorph = () => {
+    for (const el of document.querySelectorAll('#comments .comment[id]')) {
+      if (!seenCommentIds.has(el.id)) {
+        seenCommentIds.add(el.id);
+        pinnedVisibleIds.add(el.id);
+      }
+    }
+    for (const fold of document.querySelectorAll('#comments .bot-fold[data-fold-id]')) {
+      applyFold(fold);
+    }
+  };
+
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const btn = target?.closest?.('.bot-fold-toggle');
+    if (!btn) return;
+    const fold = btn.closest('.bot-fold');
+    const id = fold?.dataset.foldId;
+    if (!fold || !id) return;
+    const next = !expandedFolds.has(id);
+    if (next) {
+      expandedFolds.add(id);
+    } else {
+      expandedFolds.delete(id);
+      for (const c of fold.querySelectorAll('.bot-fold-items > .comment[id]')) {
+        pinnedVisibleIds.delete(c.id);
+      }
+    }
+    applyFold(fold);
+  });
+
+  window.addEventListener('hashchange', expandHashTarget);
+
+  document.addEventListener('datastar-fetch', ({ detail }) => {
+    if (detail?.el !== document.body || detail?.type !== 'datastar-patch-elements') return;
+    queueMicrotask(syncFoldsAfterMorph);
+  });
+
+  recordInitialComments();
+  expandHashTarget();
 })();
