@@ -21,9 +21,11 @@ unstarted.
 
 A job named `gate` passes only when every part, the macOS job and the
 deployment context pass, with one exception: when GitHub assigns no hosted
-macOS runner, it cancels the macOS job after 15 minutes before any step runs.
-The `gate` job reads that job through the Actions API. If the job was
-cancelled with no runner and no steps, the gate passes and shows a warning.
+macOS runner, it cancels the macOS job before any step runs. On 2026-12-22 that
+took 15 to 41 minutes. The `needs` context reports such a job as `abandoned`
+and the Actions API reports it as `cancelled`. The `gate` job reads it through
+the API. If the job had no runner and no steps, the gate passes and shows a
+warning.
 A macOS job that started and then failed or was cancelled still fails the
 gate (LLL-932). Between 2026-12-06 and 2026-12-08, 11 of 100 macOS attempts
 ended this way, 5 of them on main.
@@ -56,6 +58,35 @@ macOS rerun after a cancel for lack of a runner, because the Fly image is
 built on Linux. PRs never
 deploy. Main runs are serialized so a newer push cannot cancel a rollout.
 Fly rebuilds the verified context on its remote builder.
+
+## Try a binary from main
+
+Each push to main builds binaries from its emitted source context for
+macOS arm64, Linux amd64 and Linux arm64. CI retains these binaries and their
+SHA256 checksums for 30 days. The `main binaries` workflow runs independently
+for each main push, even if a newer push replaces a pending deployment gate.
+
+From a checkout with `gh` authenticated, set `commit` to the full commit SHA
+and `platform` to `darwin-arm64`, `linux-amd64` or `linux-arm64`. Fetch the
+artifact after its binary job succeeds:
+
+```sh
+gh run download "$(gh run list --workflow main-binaries.yml --branch main --event push --commit "$commit" --json databaseId --jq '.[0].databaseId')" --name "lll-$platform-$commit" --dir "lll-$commit"
+```
+
+If the run is still pending, wait for the platform's binary job. Check the
+run status if the artifact is missing. A failed or cancelled job can be rerun
+from Actions. Artifacts expire after 30 days. The artifact name identifies
+the commit, while `lll --version` prints the release version.
+
+Verify the checksum and make the downloaded binary executable before running it:
+
+```sh
+cd "lll-$commit"
+shasum -a 256 -c SHA256SUMS
+chmod +x "lll-$platform"
+"./lll-$platform" --version
+```
 
 ## Deployment setup
 

@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase"
@@ -137,6 +138,12 @@ func TestPermissionMigrationsRollbackAndRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := member.TokenKey()
+	_, invite, err := createInvite(app, nil, inviteGrant{teams: []string{team.Id}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite.Set("cancelled", time.Now())
+	save(invite)
 	runner := core.NewMigrationsRunner(app, core.AppMigrations)
 	schemaIntact := func() {
 		t.Helper()
@@ -150,8 +157,8 @@ func TestPermissionMigrationsRollbackAndRoundTrip(t *testing.T) {
 	}
 	// The permission pair (team_editor_grants, workspace_authority) plus every
 	// later migration, which must revert before the pair can: owner_sees_own_bots,
-	// team_lifecycle_people, asks, evidence, project_grants and audit_reason.
-	const permissionTail = 8
+	// team_lifecycle_people, asks, evidence, project_grants, audit_reason and invite_cancel.
+	const permissionTail = 9
 	blocked := func(message string) {
 		t.Helper()
 		if _, err := runner.Down(permissionTail); err == nil || !strings.Contains(err.Error(), message) {
@@ -211,6 +218,10 @@ func TestPermissionMigrationsRollbackAndRoundTrip(t *testing.T) {
 	}
 	if _, err := app.FindCollectionByNameOrId("permission_events"); err == nil {
 		t.Fatal("safe downgrade retained new audit collection")
+	}
+	oldInvite, err := app.FindRecordById("invites", invite.Id)
+	if err != nil || time.Now().Before(oldInvite.GetDateTime("expires").Time()) {
+		t.Fatalf("downgrade revived a cancelled invite: %v", err)
 	}
 	if err := app.RunAppMigrations(); err != nil {
 		t.Fatal(err)

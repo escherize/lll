@@ -68,6 +68,7 @@ fn page_error(w: http.ResponseWriter, r: Ref<http.Request>, message: string, sta
   let mut rail = get_rail()
   // Error pages do not load Datastar, so do not offer its bot-mint action.
   rail.bot_owner = ""
+  rail.can_create = false
   if rail.team_key == "" {
     rail.board_base = rail.teams.get(0).map_or("/", |t| t.href)
   }
@@ -113,6 +114,12 @@ fn patch_event(html: string) -> string {
 /// unsaved selection), which a morph would keep.
 fn replace_event(selector: string, html: string) -> string {
   f"event: datastar-patch-elements\ndata: mode replace\ndata: selector {selector}\n{elements_data(html)}\n\n"
+}
+
+/// The same event in `mode inner`: the fragment becomes the content of the
+/// element `selector` names, and the element itself stays.
+fn inner_event(selector: string, html: string) -> string {
+  f"event: datastar-patch-elements\ndata: mode inner\ndata: selector {selector}\n{elements_data(html)}\n\n"
 }
 
 /// Each line of HTML as its own `data: elements` line.

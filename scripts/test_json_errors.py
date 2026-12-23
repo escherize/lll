@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory(prefix='lll-json-errors-') as home:
 
     def run(*args, extra=None, machine=True):
         return subprocess.run([binary, *(['--json-errors'] if machine else []), *args],
-            env=env | (extra or {}), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30)
+            env=env | (extra or {}), cwd=home, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30)
 
     def refusal(result, code, reason, status=None, stdout=''):
         assert result.returncode == code, (result.returncode, code)
@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix='lll-json-errors-') as home:
         packet = json.loads(result.stderr.splitlines()[-1])
         assert set(packet) == {'error'}
         error = packet['error']
-        assert set(error) == {'reason', 'exit_code', 'http_status', 'server_code', 'output_failed', 'recovery'}
+        assert set(error) - {'next'} == {'reason', 'exit_code', 'http_status', 'server_code', 'output_failed', 'recovery'}
         assert error['exit_code'] == code and error['reason'] == reason, error
         if status is not None:
             assert error['http_status'] == status
@@ -51,6 +51,25 @@ with tempfile.TemporaryDirectory(prefix='lll-json-errors-') as home:
     for args in [('issue', 'release', key), ('issue', 'claim', key, '--renew')]:
         error = refusal(run(*args), 4, 'not_claimed', 0)
         assert error['server_code'] == ''
+        if '--renew' in args:
+            assert error['next'] == [['lll', 'issue', 'claim', key]]
+        else:
+            assert 'next' not in error
+    assert 'next' not in refusal(run('label', 'create', '-n', 'No team', extra={'LLL_TEAM': ''}), 2, 'usage', 0)
+    # One visible team is sufficient for a list with no user-supplied values.
+    ro = json.loads(run('bot', 'create', 'bot-diagnostic-ro', '--team', 'ERRJSON', '--read-only', '--json').stdout)
+    ro_env = {'LLL_TOKEN': ro['token'], 'LLL_TEAM': ''}
+    assert 'next' not in refusal(run('issue', 'claim', key, '--renew', extra=ro_env), 4, 'not_claimed', 0)
+    for noun in ('comment', 'claim', 'doc', 'finding'):
+        error = refusal(run(noun, 'list', extra=ro_env), 2, 'usage', 0)
+        assert error['next'] == [['lll', noun, 'list', '--team', 'ERRJSON']], error
+        assert run(*error['next'][0][1:], extra=ro_env).returncode == 0
+    assert 'next' not in refusal(run('finding', 'list', '--search', 'private', extra=ro_env), 2, 'usage', 0)
+    error = refusal(run('finding', 'list', '--json', extra=ro_env), 2, 'usage', 0)
+    assert error['next'] == [['lll', 'finding', 'list', '--json', '--team', 'ERRJSON']]
+    assert run(*error['next'][0][1:], extra=ro_env).returncode == 0
+    assert 'next' not in refusal(run('comment', 'list', extra={'LLL_TEAM': ''}), 2, 'usage', 0)
+    assert 'next' not in refusal(run('issue', 'claim', key, '--renew', '--team', 'ERRJSON'), 4, 'not_claimed', 0)
     refusal(run('issue', 'view', 'ERRJSON-999999'), 3, 'not_found')
     refusal(run('issue', 'update', key, '-t', 'Never applied', '--if-unchanged-since',
                 '2000-01-01T00:00:00Z'), 4, 'conflict')
@@ -99,7 +118,7 @@ with tempfile.TemporaryDirectory(prefix='lll-json-errors-') as home:
         # notice and skew warning must not corrupt the diagnostic document.
         for status, code, reason in [(401, '', 'not_authenticated'), (404, '', 'not_found'),
                 (409, '', 'conflict'), (412, '', 'conflict'), (403, '', 'refused'),
-                (400, 'not_claimed', 'not_claimed'), (400, 'claim_changed', 'conflict'),
+                (400, 'not_claimed', 'not_claimed'), (400, 'claim_held', 'claim_held'), (400, 'claim_changed', 'conflict'),
                 (403, 'future_unknown_reason', 'refused'), (500, '', 'server_error')]:
             Answers.status, Answers.code = status, code
             result = run('api', 'GET', '/failure', '--fail', extra=other)
@@ -107,7 +126,11 @@ with tempfile.TemporaryDirectory(prefix='lll-json-errors-') as home:
             packet = refusal(result, expected, reason, status, stdout=result.stdout)
             assert json.loads(result.stdout)['message'] == Answers.secret
             assert Answers.secret not in result.stderr
-            assert packet['server_code'] == (code if code in {'not_claimed', 'claim_changed'} else '')
+            assert 'next' not in packet
+            assert packet['server_code'] == (code if code in {'not_claimed', 'claim_changed', 'claim_held'} else '')
+        Answers.status, Answers.code = 503, ''
+        error = refusal(run('finding', 'list', extra=other | {'LLL_TEAM': ''}), 2, 'usage', 0)
+        assert 'next' not in error
         before = Answers.calls
         refusal(run('issue', 'list', '--not-a-flag', extra=other), 2, 'usage', 0)
         assert Answers.calls == before, 'usage validation made an HTTP request'

@@ -128,6 +128,15 @@ fn a_project_filter_keeps_its_chip_when_the_catalogue_is_missing() {
   assert g.opts.map(|o| f"{o.value}={o.count}={o.active}").equals(["Alpha=0=true"])
 }
 
+#[test]
+fn a_toast_is_escaped_and_links_only_the_issue_it_names() {
+  let filed = toast("Filed", "ENG-7")
+  assert filed.contains("data: mode inner\ndata: selector #toasts\n")
+  assert filed.contains("Filed <a href=\"/issue/ENG-7\">ENG-7</a>")
+  let saved = toast("Saved view <b>x</b>", "")
+  assert saved.contains("Saved view &lt;b&gt;x&lt;/b&gt;") && !saved.contains("<a ")
+}
+
 /// A comment as PocketBase answers `expand=author.owner` (LLL-610).
 fn decoded_comment(record: string) -> models.Comment {
   let mut c = models.Comment { .. }
@@ -343,7 +352,7 @@ fn ages_render_time_tags_with_utc_titles_and_keep_raw_unchanged() {
   let assert Ok(card_html) = render("card", card)
   assert card_html.contains(age_html)
 
-  let assert Ok(table_html) = render("issues-table", IssuesVM { cols: issue_cols(ViewQuery { .. }, "/t/ENG/issues"), rows: [card], .. })
+  let assert Ok(table_html) = render("issues-table", IssuesVM { cols: issue_cols(ViewQuery { .. }, "/t/ENG/issues"), groups: [IssueGroupVM { rows: [card], .. }], .. })
   assert strings.Count(table_html, age_html) == 2
 
   let cmt = comment_vm(decoded_comment(f"{{\"id\":\"c1\",\"created\":\"{ts}\",\"body\":\"hi\",\"expand\":{{\"author\":{{\"name\":\"alice\"}}}}}}"))
@@ -410,6 +419,37 @@ fn video_attachment_detection_and_markup_require_matching_mime() {
   let vms_no_probe = attachment_vms(unreachable, vid_issue, false)
   assert vms_no_probe[0].video
   assert !vms_no_probe[1].video
+}
+
+// LLL-1037: phone topbar carries touch controls for the jump palette and
+// composer; read-only viewers get Search without create controls.
+#[test]
+fn rail_renders_phone_search_and_composer_controls() {
+  let assert Ok(rw) = render("rail", RailVM { team_key: "ENG", board_base: "/t/ENG/", can_create: true, .. })
+  assert rw.contains("id=\"mobile-bar\"")
+  assert rw.contains("id=\"mobile-search\"")
+  assert rw.contains("id=\"mobile-compose\"")
+  assert rw.contains("id=\"shell-composer\"")
+  assert rw.contains("aria-label=\"Navigation\"")
+
+  let assert Ok(ro) = render("rail", RailVM { team_key: "ENG", board_base: "/t/ENG/", can_create: false, .. })
+  assert ro.contains("id=\"mobile-search\"")
+  assert !ro.contains("id=\"mobile-compose\"")
+  assert !ro.contains("id=\"shell-composer\"")
+
+  let assert Ok(head) = render("accent-head", RailVM { .. })
+  assert head.contains("href=\"/static/shell-nav.css\"")
+}
+
+// LLL-1041: rail labels are wrapped for icon-only folding and '?' lists '['.
+#[test]
+fn rail_fold_labels_and_shortcut_sheet_render() {
+  let assert Ok(rail) = render("rail", RailVM { team_key: "ENG", board_base: "/t/ENG/", .. })
+  assert rail.contains("<span class=\"rail-label\">Board</span>")
+  assert rail.contains("<span class=\"rail-label\">Search</span>")
+
+  let assert Ok(help) = render("kbd-help", RailVM { .. })
+  assert help.contains("<span>Fold rail</span><kbd class=\"cmdk-esc\">[</kbd>")
 }
 
 // LLL-1068: runs of >= 5 consecutive bot comments fold older N-1 behind

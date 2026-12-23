@@ -71,9 +71,10 @@ lll issue ask APP-1                   # the issue's asks, with their answers
 
 `lll issue ask APP-1 -b - --wait 1h` blocks until the ask is answered
 and prints the answer alone on stdout; it exits 5 if the hour passes first.
-The board shows a "Needs human" badge on the card and an answer form on the
-issue page. The session that asked cannot answer its own ask: another
-member answers, or the same member under a different agent label.
+The board shows a "Needs human" badge on the card and an answer form on both
+the issue page and the team's Attention page (`/t/KEY/attention`). The session
+that asked cannot answer its own ask: another member answers, or the same
+member under a different agent label.
 
 An issue with an open ask cannot move to done or cancelled: answer it, or
 pass `--force --reason -` with the reason on stdin to `lll issue close` or
@@ -224,9 +225,11 @@ Server settings, environment only, read by `lll up`:
 
 ## Web board
 
-The board is server-rendered: all teams at `/`, one team at `/t/KEY/`, issues
-at `/issue/KEY-123`, docs at `/t/KEY/docs`, search at `/search?q=TEXT`, and
-your login at `/me`. Changes appear in every open page without a reload.
+The board is server-rendered: all teams at `/`, one team at `/t/KEY/`,
+attention at `/t/KEY/attention` (waiting on me, unaddressed asks with inline
+answer forms, mine, and bots at work), issues at `/issue/KEY-123`, docs at
+`/t/KEY/docs`, search at `/search?q=TEXT`, and your login at `/me`. Changes
+appear in every open page without a reload.
 Cards drag between state columns. `/search` queries the database, so a search
 is a shareable URL; `lll search TEXT` runs the same engine.
 

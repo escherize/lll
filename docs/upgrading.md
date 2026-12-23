@@ -22,6 +22,8 @@ new capability. Consumers should ignore additional fields and event topics.
 | Resumable `lll watch` (`--after`, cursors) | Client that reads the activity log | Authenticated `/api/lll/activity` names `log`, `floor` and `head`; a server with the audit log but without them streams but refuses `--after`; a server without the audit log is refused |
 | Attributed claim events and comment/claim webhooks | `webhook add --activity`; activity-aware consumer | Server with the claim-actor migration and activity webhook hooks |
 | Per-team Viewer/Editor grants | `member permissions`; `member access --team KEY --role ROLE` | `permissions.teams`; permission management version2 |
+| Disable a bot from Permissions | Admin bot review and disable | `permissions.bot_disable` |
+| List and cancel outstanding invitations | `invite list`, `invite cancel ID`, Permissions on the board | `invites.manage` |
 | Explicit workspace administration | `member access --workspace-role ROLE`; Permissions on the board | `permissions.workspace`; an Admin member or explicit operator authentication |
 
 Activity is opt-in. Plain watch and existing webhook registrations remain

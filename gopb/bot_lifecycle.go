@@ -153,10 +153,8 @@ func manageOwnedBot(app core.App, auth *core.Record, id, name, action string, fo
 			return router.NewApiError(http.StatusConflict, "the bot changed since it was read; look it up again", nil)
 		}
 		if action == "disable" {
-			setAccess(bot, access{all: false, rw: false, teams: []string{}})
-			bot.RefreshTokenKey()
-			if err := tx.Save(bot); err != nil {
-				return router.NewInternalServerError("could not disable the bot", err)
+			if err := disableBot(tx, bot); err != nil {
+				return err
 			}
 			result = map[string]any{"id": bot.Id, "name": name, "disabled": true}
 			return nil
@@ -178,4 +176,13 @@ func manageOwnedBot(app core.App, auth *core.Record, id, name, action string, fo
 		return nil
 	})
 	return result, err
+}
+
+func disableBot(app core.App, bot *core.Record) error {
+	setAccess(bot, access{all: false, rw: false, teams: []string{}})
+	bot.RefreshTokenKey()
+	if err := app.Save(bot); err != nil {
+		return router.NewInternalServerError("could not disable the bot", err)
+	}
+	return nil
 }

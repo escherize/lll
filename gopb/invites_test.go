@@ -62,6 +62,7 @@ func newInviteFixture(t *testing.T) inviteFixture {
 		&core.RelationField{Name: "creator", CollectionId: members.Id, MaxSelect: 1, Hidden: true},
 		&core.BoolField{Name: "superuser", Hidden: true},
 		&core.DateField{Name: "redeemed", Hidden: true},
+		&core.DateField{Name: "cancelled", Hidden: true},
 		&core.RelationField{Name: "redeemed_by", CollectionId: members.Id, MaxSelect: 1, Hidden: true},
 	)
 	invites.AddIndex("idx_invites_code_hash", true, "code_hash", "")

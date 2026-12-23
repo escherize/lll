@@ -1,0 +1,23 @@
+import "go:encoding/json"
+import "go:net/url"
+import "pb"
+
+#[json]
+pub struct BotDisablePlan {
+  pub id: string,
+  pub name: string,
+  pub claims: Slice<string>,
+  pub revision: string,
+}
+
+#[json]
+struct BotDisableRequest { preview: bool, revision: string }
+
+pub fn permission_disable_bot(ctx: pb.Client, id: string, preview: bool, revision: string) -> Result<BotDisablePlan, pb.CliError> {
+  require_capability(ctx, "permissions.bot_disable", "/api/lll/permissions/bot-disable/support", "bot disabling from Permissions; upgrade the server before retrying")?
+  let payload = json.Marshal(BotDisableRequest { preview, revision }).map_err(|e| pb.failed(f"encoding bot disable: {e}"))?
+  let raw = ctx.post(f"/api/lll/permissions/{url.PathEscape(id)}/disable-bot", payload as string)?
+  let mut plan = BotDisablePlan { .. }
+  json.Unmarshal(raw.bytes(), &plan).map_err(|e| pb.failed(f"decoding bot disable: {e}"))?
+  Ok(plan)
+}

@@ -359,6 +359,9 @@ pub struct RailVM {
   // The agent instructions the topbar's copy button copies (LLL-719), scoped
   // to this page's team and issue. "" on pages without the button.
   pub agent_text: string,
+  // Whether this viewer may create issues in this page's team (LLL-1037):
+  // active team plus write access, false for read-only, archived or teamless pages.
+  pub can_create: bool,
 }
 
 /// One starred issue in the rail's FAVORITES group.
@@ -534,16 +537,22 @@ pub struct IssueLinkVM {
 /// no PB field behind it and does not sort; `dir` is "asc" or "desc" only on
 /// the column currently doing the sorting.
 pub struct IssueColVM {
+  pub key: string,
   pub label: string,
   pub href: string,
   pub dir: string,
   pub cls: string,
 }
 
+pub struct IssueGroupVM {
+  pub name: string,
+  pub rows: Slice<CardVM>,
+}
+
 /// View model for the /issues table.
 ///
 /// Everything the page can be is in the URL, so this is a pure projection of
-/// four query params. `shown` and `total` are kept apart on purpose: PB is
+/// query params. `shown` and `total` are kept apart on purpose: PB is
 /// asked for 200 rows and reports how many matched, so the page can say
 /// "showing 200 of 340" instead of silently ending at 200.
 pub struct IssuesVM {
@@ -553,7 +562,12 @@ pub struct IssuesVM {
   pub base: string,
   // Header cells, in the order the row cells below them are written.
   pub cols: Slice<IssueColVM>,
-  pub rows: Slice<CardVM>,
+  pub groups: Slice<IssueGroupVM>,
+  pub column_opts: Slice<FilterOptVM>,
+  pub mobile_column_opts: Slice<FilterOptVM>,
+  pub column_selection: string,
+  pub group: string,
+  pub group_opts: Slice<StateOpt>,
   pub shown: int,
   pub total: int,
   pub truncated: bool,
@@ -561,6 +575,8 @@ pub struct IssuesVM {
   pub limit: int,
   // Filter chooser contents and the values currently selected.
   pub states: Slice<StateOpt>,
+  pub prios: Slice<StateOpt>,
+  pub prio: string,
   pub members: Slice<string>,
   pub label_names: Slice<string>,
   pub project_names: Slice<string>,

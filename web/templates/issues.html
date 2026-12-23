@@ -39,16 +39,25 @@
       {{/* The sort rides along as a hidden field, so filtering keeps the
            column you were sorting by. */}}
       <input type="hidden" name="sort" value="{{.Page.Sort}}">
+      <input type="hidden" name="cols" value="{{.Page.ColumnSelection}}">
       <label for="f-state">State</label>
       <select id="f-state" name="state"><option value="">Any</option>{{range .Page.States}}<option value="{{.Value}}"{{if eq .Value $.Page.State}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      <label for="f-prio">Priority</label>
+      <select id="f-prio" name="prio"><option value="">Any</option>{{range .Page.Prios}}<option value="{{.Value}}"{{if eq .Value $.Page.Prio}} selected{{end}}>{{.Label}}</option>{{end}}</select>
       <label for="f-assignee">Assignee</label>
       <select id="f-assignee" name="assignee"><option value="">Anyone</option>{{range .Page.Members}}<option value="{{.}}"{{if eq . $.Page.Assignee}} selected{{end}}>{{.}}</option>{{end}}</select>
       <label for="f-label">Label</label>
       <select id="f-label" name="label"><option value="">Any</option>{{range .Page.LabelNames}}<option value="{{.}}"{{if eq . $.Page.Label}} selected{{end}}>{{.}}</option>{{end}}</select>
       <label for="f-project">Project</label>
       <select id="f-project" name="project"><option value="">Any</option>{{range .Page.ProjectNames}}<option value="{{.}}"{{if eq . $.Page.Project}} selected{{end}}>{{.}}</option>{{end}}</select>
+      <label for="f-group">Group by</label>
+      <select id="f-group" name="group">{{range .Page.GroupOpts}}<option value="{{.Value}}"{{if eq .Value $.Page.Group}} selected{{end}}>{{.Label}}</option>{{end}}</select>
       <button type="submit" class="btn">Filter</button>
-      {{if or .Page.State .Page.Assignee .Page.Label .Page.Project}}<a class="itbl-clear" href="{{.Page.ClearHref}}">Clear</a>{{end}}
+      <details class="itbl-columns"><summary>Columns</summary>
+        <div class="itbl-column-options{{if not .Page.ColumnSelection}} itbl-column-options-desktop{{end}}">{{template "issue-column-options" .Page.ColumnOpts}}</div>
+        {{if not .Page.ColumnSelection}}<div class="itbl-column-options itbl-column-options-mobile">{{template "issue-column-options" .Page.MobileColumnOpts}}</div>{{end}}
+      </details>
+      {{if or .Page.State .Page.Assignee .Page.Label .Page.Project .Page.Prio}}<a class="itbl-clear" href="{{.Page.ClearHref}}">Clear</a>{{end}}
     </form>
     {{template "issues-table" .Page}}
   </div>
@@ -56,33 +65,29 @@
 </body>
 </html>{{end}}
 
+{{define "issue-column-options"}}{{range .}}<a href="{{.Href}}" aria-label="{{if .Active}}Hide{{else}}Show{{end}} {{.Label}}"><span aria-hidden="true">{{if .Active}}☑{{else}}☐{{end}}</span> {{.Label}}</a>{{end}}{{end}}
+
 {{/* #issues is this page's stable id, matching the board's #board. It is not
      a morph target (nothing morphs here), but agents read the markup and the
      Stable Id Rule holds for every surface.
 
-     .Cols and the row cells below share one column order, and the empty
-     state's colspan is that same count a third time. Nothing here can be
-     derived from .Cols (each cell has its own markup), so the link is an
-     assertion instead (TASK-164): serve/issues.test.lis reads THIS FILE out
-     of the embedded FS, counts the <td>s in the row-range block below, reads
-     the colspan number off the empty state, and pins both to
-     issue_cols().length(). Add a ninth column and that test goes red rather
-     than the table rendering one cell short forever. */}}
+     Header, body and empty state share .Cols. */}}
 {{define "issues-table"}}<div class="itbl-scroll">
-<table id="issues" class="itbl">
+<table id="issues" class="itbl{{if .ColumnSelection}} itbl-custom{{end}}">
 <thead><tr>{{range .Cols}}<th class="{{.Cls}}"{{if eq .Dir "asc"}} aria-sort="ascending"{{else if eq .Dir "desc"}} aria-sort="descending"{{end}}>{{if .Href}}<a href="{{.Href}}"{{if .Dir}} class="on"{{end}}>{{.Label}}<svg class="cr{{if .Dir}} cr-{{.Dir}}{{end}}" width="14" height="14" aria-hidden="true"><use href="#ic-sort"/></svg></a>{{else}}{{.Label}}{{end}}</th>{{end}}</tr></thead>
-<tbody>
-{{range .Rows}}<tr id="issue-{{.Id}}">
-<td class="c-id"><a href="/issue/{{.Key}}">{{.Key}}</a></td>
-<td class="c-title"><a href="/issue/{{.Key}}">{{.Title}}</a>{{if .Emoji}}<span class="emoji">{{.Emoji}}</span>{{end}}{{if .Ask}}<span class="card-ask" title="{{.Ask}}">Needs human</span>{{end}}</td>
-<td class="c-state">{{template "state-icon" .State}}<span>{{.StateLabel}}</span></td>
-<td class="c-prio"><span class="pri-slot">{{template "priority-icon" .Prio}}</span><span>{{.PrioLabel}}</span></td>
-<td class="c-labels">{{range .Labels}}<span class="chip"><span class="dot" style="background:{{if .Color}}{{.Color}}{{else}}var(--text-3){{end}}"></span>{{.Name}}</span>{{end}}</td>
-<td class="c-assignee">{{if .Assignee}}{{template "avatar" .Avatar}}<span>{{.Assignee}}</span>{{else}}<span class="none">-</span>{{end}}</td>
-<td class="c-age c-created">{{template "age" .CreatedTime}}</td>
-<td class="c-age c-updated">{{template "age" .UpdatedTime}}</td>
-</tr>
-{{else}}<tr class="itbl-empty"><td colspan="8">No issues match this filter.</td></tr>
-{{end}}</tbody>
+{{range .Groups}}<tbody>
+{{if .Name}}<tr class="itbl-group"><th scope="rowgroup" colspan="{{len $.Cols}}">{{.Name}} <span>({{len .Rows}})</span></th></tr>{{end}}
+{{range .Rows}}{{$row := .}}<tr id="issue-{{.Id}}">
+{{range $.Cols}}<td data-label="{{.Label}}" class="{{.Cls}}">{{if eq .Key "id"}}<a href="/issue/{{$row.Key}}">{{$row.Key}}</a>
+{{else if eq .Key "title"}}<a href="/issue/{{$row.Key}}">{{$row.Title}}</a>{{if $row.Emoji}}<span class="emoji">{{$row.Emoji}}</span>{{end}}{{if $row.Ask}}<span class="card-ask" title="{{$row.Ask}}">Needs human</span>{{end}}
+{{else if eq .Key "state"}}{{template "state-icon" $row.State}}<span>{{$row.StateLabel}}</span>
+{{else if eq .Key "priority"}}<span class="pri-slot">{{template "priority-icon" $row.Prio}}</span><span>{{$row.PrioLabel}}</span>
+{{else if eq .Key "labels"}}{{range $row.Labels}}<span class="chip"><span class="dot" style="background:{{if .Color}}{{.Color}}{{else}}var(--text-3){{end}}"></span>{{.Name}}</span>{{end}}
+{{else if eq .Key "assignee"}}{{if $row.Assignee}}{{template "avatar" $row.Avatar}}<span>{{$row.Assignee}}</span>{{else}}<span class="none">-</span>{{end}}
+{{else if eq .Key "created"}}{{template "age" $row.CreatedTime}}
+{{else if eq .Key "updated"}}{{template "age" $row.UpdatedTime}}
+{{else if eq .Key "claim"}}{{if $row.ClaimHolder}}{{$row.ClaimHolder}}{{if $row.ClaimAgent}} · via {{$row.ClaimAgent}}{{end}}{{else}}<span class="none">-</span>{{end}}{{end}}</td>{{end}}
+</tr>{{end}}
+</tbody>{{else}}<tbody><tr class="itbl-empty"><td colspan="{{len .Cols}}">No issues match this filter.</td></tr></tbody>{{end}}
 </table>
 </div>{{end}}

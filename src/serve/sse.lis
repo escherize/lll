@@ -26,7 +26,7 @@ import "realtime"
 /// The board login's key is "board": only its rail carries the workspace's
 /// favorites and saved views. `scoped` and `writes` are presentation
 /// (shown_refs, the claim button).
-struct Reader { key: string, client: pb.Client, scoped: bool, writes: bool, access: Option<models.Access> }
+struct Reader { key: string, client: pb.Client, scoped: bool, writes: bool, access: Option<models.Access>, member_id: Option<models.MemberId> }
 
 /// One connected browser: its scope ("board:KEY:ORDER" for a team's board
 /// view in one card ordering, or "issue:KEY-1"), who it reads as, and the
@@ -50,7 +50,7 @@ struct OpenView { scope: string, reader: Reader }
 /// with it, for one client or all (0). The reply has one entry per distinct
 /// (scope, reader).
 struct WatchQuery { scope: string, exact: bool, client_id: int, reply: Channel<Slice<OpenView>> }
-struct PageSnapshot { key: string, team: string, order: string, client_id: int }
+struct PageSnapshot { page: string, key: string, team: string, order: string, client_id: int }
 
 /// Fan-out hub. A single owner task holds the client registry and is fed
 /// exclusively through these channels — no shared mutable state.
@@ -190,7 +190,7 @@ fn readers_of(views: Slice<OpenView>) -> Slice<Reader> {
 /// key always share the client and the presentation flags (review F2, F3).
 /// A team link's reader token is minted per request, so each link stream
 /// reads with its own.
-fn reader_of(v: Viewing) -> Reader {
+fn reader_of(v: Viewing, board_member_id: models.MemberId) -> Reader {
   let key = match v.viewer {
     Viewer.Full => "board",
     Viewer.Scoped(s) => s.member.map_or_else(
@@ -199,12 +199,17 @@ fn reader_of(v: Viewing) -> Reader {
     ),
   }
   let access = match v.viewer { Viewer.Full => None, Viewer.Scoped(s) => s.member.map(|m| m.access) }
+  let member_id = match v.viewer {
+    Viewer.Full => if board_member_id.is_empty() { None } else { Some(board_member_id) },
+    Viewer.Scoped(s) => s.member.map(|m| m.id),
+  }
   Reader {
     key,
     client: v.reads,
     scoped: viewer_is_scoped(v.viewer),
     writes: viewer_writes(v.viewer),
     access,
+    member_id,
   }
 }
 
@@ -226,6 +231,7 @@ fn events_stream(
   r: Ref<http.Request>,
   hub: Hub,
   boot_key: string,
+  board_member_id: models.MemberId,
   v: Viewing,
 ) {
   let mut page = ""
@@ -243,7 +249,11 @@ fn events_stream(
   team = records.normalize_team_key(team)
   if board_orders().find(|o| o == order).is_none() { order = "manual" }
   let mut scope = f"board:{team}:{order}"
-  if page == "issue" && key != "" { scope = f"issue:{key}" }
+  if page == "issue" && key != "" {
+    scope = f"issue:{key}"
+  } else if page == "attention" {
+    scope = f"attention:{team}"
+  }
   // A scoped viewer streams only what it can read (LLL-658): its own read of
   // the issue or team answers, and one it cannot see is a 404 in a missing
   // one's words.
@@ -279,15 +289,17 @@ fn events_stream(
     return
   }
   let ch = Channel.buffered<string>(64)
-  let _ = hub.register.send(SseClient { id, scope, ch, reader: reader_of(v), .. })
+  let _ = hub.register.send(SseClient { id, scope, ch, reader: reader_of(v, board_member_id), .. })
   // Response headers acknowledge registration, so a client that has opened
   // the stream cannot miss an immediately following issue mutation.
   w.WriteHeader(200)
   flusher.Flush()
   if page == "issue" && key != "" {
-    let _ = hub.snapshots.send(PageSnapshot { key, client_id: id, .. })
+    let _ = hub.snapshots.send(PageSnapshot { page: "issue", key, client_id: id, .. })
+  } else if page == "attention" {
+    let _ = hub.snapshots.send(PageSnapshot { page: "attention", team, client_id: id, .. })
   } else {
-    let _ = hub.snapshots.send(PageSnapshot { team, order, client_id: id, .. })
+    let _ = hub.snapshots.send(PageSnapshot { page: "board", team, order, client_id: id, .. })
   }
   // Revocation (LLL-626): narrowing or deleting a member revokes it, open
   // streams included. A scoped viewer's access is read again before every
@@ -440,6 +452,7 @@ fn launch(ctx: pb.Client, run: RefreshRun, hub: Hub, done: Channel<RunEnd>, slow
 fn run_refresh(ctx: pb.Client, job: Refresh, hub: Hub, follow: Channel<Refresh>) -> Result<(), pb.CliError> {
   match job {
     Refresh.Board(b) => board_refresh(hub, b),
+    Refresh.Attention(a) => attention_refresh(hub, a),
     Refresh.Issue(i) => issue_snapshot(hub, i.key, i.client_id),
     Refresh.Resolve(r) => resolve_issue(ctx, r, follow),
     Refresh.Favorites => favorites_broadcast(ctx, hub),
@@ -466,6 +479,7 @@ fn event_refreshes(ev: realtime.RecordEvent) -> Slice<Refresh> {
       // Titles and state icons in favorites are issue data too.
       [
         Refresh.Board(BoardRefresh { team_key, team_id, order: "", client_id: 0 }),
+        Refresh.Attention(AttentionRefresh { team_key, team_id, client_id: 0 }),
         Refresh.Issue(IssueRefresh { key: f"{team_key}-{rec.number}", client_id: 0 }),
         Refresh.Favorites,
       ]
@@ -502,6 +516,9 @@ fn snapshot_refresh(snapshot: PageSnapshot) -> Refresh {
   if snapshot.key != "" {
     return Refresh.Issue(IssueRefresh { key: snapshot.key, client_id: snapshot.client_id })
   }
+  if snapshot.page == "attention" {
+    return Refresh.Attention(AttentionRefresh { team_key: records.normalize_team_key(snapshot.team), team_id: None, client_id: snapshot.client_id })
+  }
   Refresh.Board(BoardRefresh { team_key: records.normalize_team_key(snapshot.team), team_id: None, order: snapshot.order, client_id: snapshot.client_id })
 }
 
@@ -513,6 +530,8 @@ fn resync_refreshes(scopes: Slice<string>) -> Slice<Refresh> {
   for scope in scopes {
     if let Some(key) = strings.CutPrefix(scope, "issue:") {
       jobs = jobs.append(Refresh.Issue(IssueRefresh { key, client_id: 0 }))
+    } else if let Some(team) = strings.CutPrefix(scope, "attention:") {
+      jobs = jobs.append(Refresh.Attention(AttentionRefresh { team_key: records.normalize_team_key(team), team_id: None, client_id: 0 }))
     } else if let Some(rest) = strings.CutPrefix(scope, "board:") {
       let (team, order, _) = strings.Cut(rest, ":")
       jobs = jobs.append(Refresh.Board(BoardRefresh { team_key: records.normalize_team_key(team), team_id: None, order, client_id: 0 }))
@@ -620,6 +639,22 @@ fn board_snapshot(hub: Hub, reader: Reader, b: BoardRefresh, orders: Slice<strin
   Ok(())
 }
 
+/// Re-render a team's #attention-content for every reader that has it open,
+/// reading and computing waiting/mine/bots as each reader's own member.
+fn attention_refresh(hub: Hub, a: AttentionRefresh) -> Result<(), pb.CliError> {
+  let open = watching(hub, f"attention:{a.team_key}", true, a.client_id)
+  for_readers(readers_of(open), |reader: Reader| {
+    let Some(team) = records.find_team(reader.client, a.team_key)? else { return Ok(()) };
+    let read_only = team.archived || !reader.access.map_or(reader.writes, |ac| ac.writes_team(team.id))
+    let vm = fetch_attention_vm(reader.client, team, reader.member_id, reader.scoped, read_only)?
+    let html = render("attention-content", vm)?
+    let _ = hub.broadcast.send(
+      Broadcast { scope: f"attention:{a.team_key}", reader: reader.key, payload: patch_event(html), client_id: a.client_id, .. },
+    )
+    Ok(())
+  })
+}
+
 /// A claim or comment event's issue, read fresh, then its page (and board)
 /// refreshed under their own keys, so they stay ordered with every other
 /// refresh of the same views. An issue deleted since is nothing to refresh.
@@ -630,6 +665,7 @@ fn resolve_issue(ctx: pb.Client, r: ResolveRefresh, follow: Channel<Refresh>) ->
   let Some(issue) = found.items.get(0) else { return Ok(()) }
   let team_key = issue.expand.team.key
   let _ = follow.send(Refresh.Issue(IssueRefresh { key: f"{team_key}-{issue.number}", client_id: 0 }))
+  let _ = follow.send(Refresh.Attention(AttentionRefresh { team_key, team_id: Some(issue.team), client_id: 0 }))
   if r.board {
     let _ = follow.send(Refresh.Board(BoardRefresh { team_key, team_id: Some(issue.team), order: "", client_id: 0 }))
   }

@@ -130,28 +130,21 @@ fn board_raw(vm: BoardVM) -> string {
   strings.Join(lines, "\n")
 }
 
-/// One /issues row as markdown cells, in issue_cols() order.
-///
-/// Named rather than inlined so a test can count it against issue_cols()
-/// without booting a server (TASK-164). The header and the rule row are
-/// derived from vm.cols; these cells are written by hand, so a ninth column
-/// added to issue_cols() would give a 9-cell header over 8-cell bodies — a
-/// malformed table emitted silently, from the surface whose whole promise is
-/// that an agent can parse it. serve/issues.test.lis pins the two lengths
-/// equal, so the drift fails a test instead of a parser.
-fn issue_row_cells(r: CardVM) -> Slice<string> {
-  let labels = strings.Join(r.labels.map(|l| l.name), ", ")
+/// One /issues row as markdown cells in the selected column order.
+fn issue_row_cells(r: CardVM, cols: Slice<IssueColVM>) -> Slice<string> {
   let marker = if r.ask != "" { " · Needs human" } else { "" }
-  [
-    f"[{r.key}](/issue/{r.key})",
-    cell(r.title) + marker,
-    r.state,
-    r.prio_label,
-    cell(labels),
-    cell(r.assignee),
-    r.created,
-    r.updated,
-  ]
+  cols.map(|col| match col.key {
+    "id" => f"[{r.key}](/issue/{r.key})",
+    "title" => cell(r.title) + marker,
+    "state" => r.state,
+    "priority" => r.prio_label,
+    "labels" => cell(strings.Join(r.labels.map(|l| l.name), ", ")),
+    "assignee" => cell(r.assignee),
+    "created" => r.created,
+    "updated" => r.updated,
+    "claim" => cell(display.via_agent(r.claim_holder, r.claim_agent)),
+    _ => "",
+  })
 }
 
 /// GET /issues?raw — the table as a markdown table: the same columns in the
@@ -165,10 +158,14 @@ fn issues_raw(vm: IssuesVM) -> string {
   lines = lines.append(f"Showing {vm.shown} of {vm.total}.")
   let heads = vm.cols.map(|c| c.label)
   let rules = vm.cols.map(|_c| "---")
-  lines = lines.append(f"| {strings.Join(heads, " | ")} |")
-  lines = lines.append(f"| {strings.Join(rules, " | ")} |")
-  for r in vm.rows {
-    lines = lines.append(f"| {strings.Join(issue_row_cells(r), " | ")} |")
+  let groups = if vm.groups.is_empty() { [IssueGroupVM { .. }] } else { vm.groups }
+  for group in groups {
+    if group.name != "" { lines = lines.append(f"\n## {line_text(group.name)} ({group.rows.length()})") }
+    lines = lines.append(f"| {strings.Join(heads, " | ")} |")
+    lines = lines.append(f"| {strings.Join(rules, " | ")} |")
+    for r in group.rows {
+      lines = lines.append(f"| {strings.Join(issue_row_cells(r, vm.cols), " | ")} |")
+    }
   }
   strings.Join(lines, "\n")
 }

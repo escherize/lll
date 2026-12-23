@@ -246,6 +246,17 @@ subscription to `audit_events` delivers a create event per row under the same
 read rule; delivery order across writes is not guaranteed, so read rows in
 `seq` order rather than trusting the pushed order.
 
+## Managing outstanding invitations
+
+`GET /api/lll/invites` returns an array of outstanding invitations. Each has
+`id`, `creator` (display name), `teams` (team keys), `mode` (`ro` or `rw`) and
+`expires` (UTC timestamp). The response contains no invite codes or hashes.
+
+`POST /api/lll/invites/{id}/cancel` with `{}` returns `{"cancelled":true}`.
+Repeating a successful cancellation returns the same receipt. A redeemed or
+expired invitation returns 410. Both routes require the same authority as
+invite creation. The server advertises `invites.manage`.
+
 ## Accepting an invite as an existing person
 
 `POST /api/lll/invites/redeem` with a valid member Authorization token applies
@@ -259,4 +270,15 @@ redemption continues creating a new person and returns its token.
 Bots, owned identities and incompatible member-wide access modes are refused
 without consuming the code. Identity comes from authentication, never an ID
 in the request body. Invite validity and creator access are rechecked in the
-same transaction as for a new person.
+same transaction as for a new person. Redeeming a cancelled invite returns
+HTTP 410.
+
+## Disabling a bot as a workspace Admin
+
+`POST /api/lll/permissions/{member}/disable-bot` with `{"preview":true}` returns
+`id`, `name`, `claims` (held issue keys) and an opaque `revision`. Preview makes
+no change. Send `{"preview":false,"revision":"..."}` to confirm the same review.
+A changed review returns 409. A successful disable retires current credentials
+and removes team access, retaining the account, attribution and claims. The
+server advertises `permissions.bot_disable`. Only a workspace Admin or
+superuser can use this route.

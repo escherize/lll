@@ -20,23 +20,36 @@
      a template, so it never carries this line. */}}
 {{define "rail"}}<a class="skip-link" href="#main-content">Skip to content</a>
 <p class="agent-hint" aria-hidden="true">{{.AgentHint}}</p>
-<button id="nav-toggle" class="nav-toggle" type="button" aria-controls="rail" aria-expanded="false">Navigation</button>
+<div id="mobile-bar" class="mobile-bar">
+<button id="nav-toggle" class="nav-toggle" type="button" aria-controls="rail" aria-expanded="false" aria-label="Navigation" title="Navigation"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 3.5 H12 M2 7 H12 M2 10.5 H12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>{{if .TeamKey}}{{.TeamKey}}{{else}}lll{{end}}</span></button>
+<div class="mobile-bar-spacer"></div>
+<button id="mobile-search" class="mobile-bar-btn" type="button" aria-label="Search" title="Jump to an issue, doc or team"><svg width="14" height="14" aria-hidden="true"><use href="#ic-search"/></svg><span>Search</span></button>
+{{if .CanCreate}}<button id="mobile-compose" class="mobile-bar-btn mobile-compose-btn" type="button" aria-label="New issue" title="New issue" aria-expanded="false" aria-controls="shell-composer"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5 V10.5 M1.5 6 H10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>{{end}}
+</div>
+{{if .CanCreate}}<form id="shell-composer" class="shell-composer" hidden>
+<input type="hidden" name="team" value="{{.TeamKey}}">
+<input id="shell-composer-title" name="title" placeholder="Issue title" autocomplete="off" aria-label="Issue title">
+<button type="submit" class="btn primary">Create</button>
+<button type="button" class="btn shell-composer-close" aria-label="Close composer">Cancel</button>
+<p id="shell-composer-status" class="shell-composer-status" role="status" aria-live="polite" hidden></p>
+</form>{{end}}
 <nav id="rail" class="rail" aria-label="Workspace">
-<div class="workspace"><span class="mark">L</span> lll</div>
-{{if or .TeamKey .Teams}}<a data-g="b" href="{{.BoardBase}}"{{if eq .Active "board"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-board"/></svg> Board</a>
-<a data-g="i" href="{{.BoardBase}}issues"{{if eq .Active "issues"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-issues"/></svg> All issues</a>
-{{if .Me}}<a data-g="m" href="{{.BoardBase}}?assignee={{.Me}}" title="Issues assigned to {{.Me}}"{{if eq .Active "mine"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-me"/></svg> My issues</a>
-{{end}}<a data-g="p" href="{{.BoardBase}}projects"{{if eq .Active "projects"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-project"/></svg> Projects</a>
-<a data-g="d" href="{{.BoardBase}}docs"{{if eq .Active "docs"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-doc"/></svg> Docs</a>
-<a data-g="s" href="{{.BoardBase}}search"{{if eq .Active "search"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-search"/></svg> Search{{/* The palette's only advertisement. A shortcut nobody is told about is a shortcut nobody uses. */}}<kbd class="rail-kbd" title="Open the jump palette: Cmd+K, or Ctrl+K">⌘K</kbd></a>
+<div class="workspace"><span class="mark">L</span> <span class="rail-label">lll</span></div>
+{{if or .TeamKey .Teams}}<a data-g="b" href="{{.BoardBase}}"{{if eq .Active "board"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-board"/></svg> <span class="rail-label">Board</span></a>
+<a data-g="a" href="{{.BoardBase}}attention"{{if eq .Active "attention"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-attention"/></svg> <span class="rail-label">Attention</span></a>
+<a data-g="i" href="{{.BoardBase}}issues"{{if eq .Active "issues"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-issues"/></svg> <span class="rail-label">All issues</span></a>
+{{if .Me}}<a data-g="m" href="{{.BoardBase}}?assignee={{.Me}}" title="Issues assigned to {{.Me}}"{{if eq .Active "mine"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-me"/></svg> <span class="rail-label">My issues</span></a>
+{{end}}<a data-g="p" href="{{.BoardBase}}projects"{{if eq .Active "projects"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-project"/></svg> <span class="rail-label">Projects</span></a>
+<a data-g="d" href="{{.BoardBase}}docs"{{if eq .Active "docs"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-doc"/></svg> <span class="rail-label">Docs</span></a>
+<a data-g="s" href="{{.BoardBase}}search"{{if eq .Active "search"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-search"/></svg> <span class="rail-label">Search</span>{{/* The palette's only advertisement. A shortcut nobody is told about is a shortcut nobody uses. */}}<kbd class="rail-kbd" title="Open the jump palette: Cmd+K, or Ctrl+K">⌘K</kbd></a>
 {{template "rail-teams" .Teams}}{{end}}
 {{if not .Scoped}}{{template "rail-favorites" .Favorites}}
 {{template "rail-views" .Views}}
-<a href="{{.BoardBase}}settings"{{if eq .Active "settings"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-settings"/></svg> Settings</a>{{end}}
-{{if .PermissionManagement}}<a href="/permissions"{{if eq .Active "permissions"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-settings"/></svg> Permissions</a>{{end}}
+<a href="{{.BoardBase}}settings"{{if eq .Active "settings"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-settings"/></svg> <span class="rail-label">Settings</span></a>{{end}}
+{{if .PermissionManagement}}<a href="/permissions"{{if eq .Active "permissions"}} class="active" aria-current="page"{{end}}><svg width="14" height="14"><use href="#ic-settings"/></svg> <span class="rail-label">Permissions</span></a>{{end}}
 {{if .BotOwner}}{{template "rail-bot" .}}{{end}}
 {{/* /me is open to every viewer, scoped or not: who this browser is, and
-     the member's CLI login. Root-relative, like the page itself. */}}<a href="/me" title="Who this browser is signed in as, and your CLI login"><svg width="14" height="14"><use href="#ic-me"/></svg> Your login</a>
+     the member's CLI login. Root-relative, like the page itself. */}}<a href="/me" title="Who this browser is signed in as, and your CLI login"><svg width="14" height="14"><use href="#ic-me"/></svg> <span class="rail-label">Your login</span></a>
 <div class="rail-foot">v{{.Version}}</div>
 </nav>
 {{template "cmdk" .}}
@@ -113,6 +126,7 @@
 <div id="cmdk-goto" class="cmdk-group">
 <h3>Go to</h3>
 <a data-cmdk-item href="{{.BoardBase}}"><span class="cmdk-kind">board</span>{{if .TeamKey}}{{.TeamKey}} board{{else}}Board{{end}}</a>
+<a data-cmdk-item href="{{.BoardBase}}attention"><span class="cmdk-kind">page</span>Attention</a>
 <a data-cmdk-item href="{{.BoardBase}}issues"><span class="cmdk-kind">list</span>All issues</a>
 {{if .Me}}<a data-cmdk-item href="{{.BoardBase}}?assignee={{.Me}}"><span class="cmdk-kind">list</span>My issues</a>
 {{end}}<a data-cmdk-item href="{{.BoardBase}}projects"><span class="cmdk-kind">list</span>Projects</a>
@@ -141,8 +155,10 @@
 <h3>Anywhere</h3>
 <p><span>Jump to an issue, doc or team</span><kbd class="cmdk-esc">⌘K</kbd></p>
 <p><span>Search</span><kbd class="cmdk-esc">/</kbd></p>
+<p><span>Fold rail</span><kbd class="cmdk-esc">[</kbd></p>
 <p><span>This sheet</span><kbd class="cmdk-esc">?</kbd></p>
 <p><span>Go to board</span><kbd class="cmdk-esc">g b</kbd></p>
+<p><span>Go to attention</span><kbd class="cmdk-esc">g a</kbd></p>
 <p><span>Go to all issues</span><kbd class="cmdk-esc">g i</kbd></p>
 {{if .Me}}<p><span>Go to my issues</span><kbd class="cmdk-esc">g m</kbd></p>
 {{end}}<p><span>Go to projects</span><kbd class="cmdk-esc">g p</kbd></p>
@@ -176,7 +192,7 @@
      the open page. An empty AccentCss means nobody chose one: the <style>
      stays empty and theme.css's canonical orange is left byte-identical. */}}
 {{define "team-title-prefix"}}lll - {{if .TeamKey}}{{.TeamKey}} {{end}}{{end}}
-{{define "accent-head"}}<meta name="viewport" content="width=device-width, initial-scale=1"><script src="/static/navigation.js" defer></script><script src="/static/skip-link.js" defer></script><style id="accent">{{.AccentCss}}</style><link id="favicon" rel="icon" href="{{.Favicon}}">{{end}}
+{{define "accent-head"}}<meta name="viewport" content="width=device-width, initial-scale=1"><link id="shell-nav-css" rel="stylesheet" href="/static/shell-nav.css"><script id="rail-fold-init">try{if(localStorage.getItem('lllRailFolded')==='1')document.documentElement.classList.add('rail-folded')}catch(_){}</script><script src="/static/navigation.js" defer></script><script src="/static/skip-link.js" defer></script><style id="accent">{{.AccentCss}}</style><link id="favicon" rel="icon" href="{{.Favicon}}">{{end}}
 
 {{/* The team switcher (TASK-198): every team on the server, this page's own
      marked. One server hosts every team now, so the rail is where a browser

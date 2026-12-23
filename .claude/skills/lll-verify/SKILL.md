@@ -94,6 +94,15 @@ tokens out of failures. Drive stable handles - the `#claim-form`, `.card-claim`
 and `[name=title]` selectors the drivers already use - never coordinates or
 tab order.
 
+**Check a visual change on `/_design`.** A scratch board serves this page at
+`$SCRATCH_WEB/_design` (signed in; a normal board answers 404). It renders the
+real board, issue page, row, message, empty and error templates with stress
+data: long names, unbroken strings and twelve labels. Take a screenshot of it
+before and after a change to `theme.css` or a template, at 1280 and 390 px
+wide, and compare. It loads no Datastar, so it shows layout, not behaviour;
+drive the real page for that. The data is in `src/serve/design.lis`: when you
+add a component or a state, add its specimen there.
+
 **When no driver covers your path:** write the steps into your verify script
 (playwright-cli calls against `$SCRATCH_LOGIN_URL`, or CLI calls) and say so in
 the evidence, or add a driver if the path is one this repo will

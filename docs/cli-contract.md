@@ -77,6 +77,7 @@ lll --json-errors issue release ENG-12 2>diagnostic.json
 | `http_status` | Underlying HTTP status, or `0` for a local decision |
 | `server_code` | A recognized server code, or `""` when absent or unknown |
 | `output_failed` | A stdout write failed; committed work may already exist |
+| `next` | Optional array of argument arrays for a single certain fix, in the same authentication context |
 | `recovery` | `"one_time_output_lost"` when one-time credential/invite output was lost, otherwise `""` |
 
 Reasons are `usage`, `not_found`, `not_authenticated`, `nothing_to_do`,
@@ -89,6 +90,12 @@ guessed. `server_code` is empty for local decisions, including an unclaimed
 issue caught before a request.
 
 The diagnostic excludes raw messages, server bodies, URLs and input values.
+The optional `next` field may include a resolved issue or team key. For example,
+renewing an unclaimed issue yields `[["lll", "issue", "claim", "ENG-12"]]`
+when the caller can claim the issue and no agent, bot or team override is needed.
+An unfiltered team-scoped list with one visible team can suggest the command
+with `--team KEY`. Claim-held, missing-team with zero or several visible
+teams, commands with user-supplied values and output failures omit `next`.
 Renderer notices, login-renewal notes and version-skew warnings are suppressed
 in this mode. On success it emits no diagnostic. Streaming commands and child
 processes may write their own stderr first; the final diagnostic is the last
@@ -371,9 +378,11 @@ and names a recovery command without copying the token to stderr.
 
 A member's `owner`, `created_by`, `scope`, `teams`, `mode` and `team_keys` are
 absent when empty. `created_by` is the member record id of the bot that
-created a bot, set by the server; such a bot's `owner` is that bot's owner. A comment's `author_kind` is `"system"` on a comment the server wrote on
-its own (the claim-expiry note has no `author`), and absent
-otherwise. A doc's `last_editor` is the member record id of the member who last
+created a bot, set by the server; such a bot's `owner` is that bot's owner.
+A comment's `author_kind` is `"system"` on a comment the server wrote on
+its own (claim-expiry and claimed-issue edit notices have no `author`) and
+absent otherwise. Read the body to distinguish the notices. An edit notice
+leaves the claim in place. A doc's `last_editor` is the member record id of the member who last
 changed its content (`slug`, `title`, `kind`, `body`, `area` or `paths`), set
 by the server: the author until another member edits it. Linking an issue,
 confirming or refuting a finding, and a write that changes no content leave it
@@ -388,8 +397,9 @@ them.
 In `issue view --json` and `issue next --json`, comment `author_name` is
 `"hidden member"` for an inaccessible author and `""` for an empty relation.
 `server_record` is always a boolean: true for server-written comments,
-including forced-release notes attributed to a member and expiry notes
-with `author_kind: "system"`. These fields need no extra member lookup.
+including forced-release notes attributed to a member, plus expiry and
+claimed-issue edit notes with `author_kind: "system"`. These fields need no
+extra member lookup.
 
 `lll watch --json` prints one event per line. Its timestamps are RFC3339;
 the covered envelope has `topic`, `action`, `record`, `key`, `cursor`, `seq`,
@@ -591,6 +601,16 @@ without a returned link), and boolean `complete`. Partial failure exits nonzero
 and preserves that JSON on stdout; stderr carries the error. A failed request
 may have committed, so creation retries are not idempotent. See
 [Inviting people and agents](inviting.md).
+
+## Outstanding invitations
+
+`invite list --json` returns an array of objects with `id`, `creator` (display
+name), `teams` (team keys), `mode` (`ro` or `rw`) and `expires` (UTC timestamp).
+The list contains no link or code. `invite cancel ID` cancels an outstanding
+invitation. `invite cancel ID --json` returns `{"id":"ID","cancelled":true}`
+when cancellation succeeds, including a repeated cancellation. The server must
+advertise `invites.manage` or confirm support
+through its support route. See [Inviting people and agents](inviting.md).
 
 ## Project cascade
 

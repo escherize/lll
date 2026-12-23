@@ -277,8 +277,8 @@ func closeIssue(app core.App, issueID, expectedClaimID string, by releaser, keep
 // by its claim's holder releases the claim and keeps the assignee, unless
 // keepClaim. /assignment and a native PATCH (registerFinishRelease) use it;
 // /close reads the close rows of the same table. A move by anyone else
-// leaves the claim alone: it is not their hold to give back, and a PATCH
-// carries no force and writes no comment.
+// leaves the claim alone and writes an edit notice. A PATCH carries no
+// force or forced-release comment.
 func finishReleases(held *core.Record, from, to string, by releaser, keepClaim bool) bool {
 	effect, _ := TransitionClaim(VerbMove, from, to, holdOf(held, by), keepClaim, false)
 	return effect == ClaimReleased
@@ -355,7 +355,7 @@ func needsForce(held *core.Record, name, hold string) error {
 }
 
 // systemAuthorKind marks a comment the server wrote on its own, with no
-// member behind it (LLL-654): today only the claim-expiry note. Tools that
+// member behind it (LLL-654), such as a claim expiry or edit notification. Tools that
 // treated every authorless comment as the human's read this instead of
 // guessing. Only the server sets it; registerSystemCommentGuard refuses it
 // from any request. A system comment never carries caller-supplied text, so
