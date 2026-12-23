@@ -128,6 +128,15 @@ fn a_project_filter_keeps_its_chip_when_the_catalogue_is_missing() {
   assert g.opts.map(|o| f"{o.value}={o.count}={o.active}").equals(["Alpha=0=true"])
 }
 
+#[test]
+fn a_toast_is_escaped_and_links_only_the_issue_it_names() {
+  let filed = toast("Filed", "ENG-7")
+  assert filed.contains("data: mode inner\ndata: selector #toasts\n")
+  assert filed.contains("Filed <a href=\"/issue/ENG-7\">ENG-7</a>")
+  let saved = toast("Saved view <b>x</b>", "")
+  assert saved.contains("Saved view &lt;b&gt;x&lt;/b&gt;") && !saved.contains("<a ")
+}
+
 /// A comment as PocketBase answers `expand=author.owner` (LLL-610).
 fn decoded_comment(record: string) -> models.Comment {
   let mut c = models.Comment { .. }
@@ -430,4 +439,15 @@ fn rail_renders_phone_search_and_composer_controls() {
 
   let assert Ok(head) = render("accent-head", RailVM { .. })
   assert head.contains("href=\"/static/shell-nav.css\"")
+}
+
+// LLL-1041: rail labels are wrapped for icon-only folding and '?' lists '['.
+#[test]
+fn rail_fold_labels_and_shortcut_sheet_render() {
+  let assert Ok(rail) = render("rail", RailVM { team_key: "ENG", board_base: "/t/ENG/", .. })
+  assert rail.contains("<span class=\"rail-label\">Board</span>")
+  assert rail.contains("<span class=\"rail-label\">Search</span>")
+
+  let assert Ok(help) = render("kbd-help", RailVM { .. })
+  assert help.contains("<span>Fold rail</span><kbd class=\"cmdk-esc\">[</kbd>")
 }

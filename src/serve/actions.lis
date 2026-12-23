@@ -1,7 +1,9 @@
 import "records"
+import "go:encoding/json"
 import "go:html/template"
 import "go:net/http"
 import "go:strings"
+import "go:time"
 
 import "models"
 import "pb"
@@ -22,7 +24,7 @@ import "writes"
 /// one place instead of once per fallible step.
 ///
 /// The Ok value is any extra SSE the action owes the page past the cleared
-/// flash. Almost none owes any and returns "".
+/// flash: on the board and the issue page, at least its toast (LLL-1043).
 fn flashing(
   ctx: pb.Client,
   write: fn(pb.Client, Viewing, mut Ref<http.Request>) -> Result<string, pb.CliError>,
@@ -79,14 +81,36 @@ fn flash_target(wr: mut Ref<http.Request>) -> string {
 }
 
 /// One issue edit from a board control, as the viewer, through the write
-/// layer. Each endpoint sets exactly the field its control edits.
-fn patch_issue(who: Acting, active: records.WritableIssue, patch: writes.IssuePatch) -> Result<string, pb.CliError> {
+/// layer. Each endpoint sets exactly the field its control edits, and `said`
+/// is what the toast says once the edit is saved.
+fn patch_issue(who: Acting, active: records.WritableIssue, patch: writes.IssuePatch, said: string) -> Result<string, pb.CliError> {
   match writes.update_issue(who.reads, active.issue(), patch, writes.UpdateOptions.as_caller(who.caller)) {
-    Ok(_) => Ok(""),
+    Ok(_) => Ok(issue_toast(active.issue(), said)),
     Err(writes.UpdateFailure.Failed(e)) => Err(e),
     Err(writes.UpdateFailure.Changed(e)) => Err(e),
     Err(writes.UpdateFailure.ReplaceMatched(n)) => Err(pb.failed(f"the description edit matched {n} times")),
   }
+}
+
+pub struct ToastVM {
+  pub id: string,
+  pub text: string,
+  pub key: string,
+}
+
+/// Confirm a write that succeeded (LLL-1043), with a link to the issue `key`
+/// when it is set. Each toast has its own id, so the next one replaces the
+/// element and its timer starts again. The write is already saved, so a
+/// render failure costs the toast and never the answer.
+fn toast(text: string, key: string) -> string {
+  let vm = ToastVM { id: f"{time.Now().UnixNano()}", text, key }
+  render("toast", vm).map_or("", |html| inner_event("#toasts", html))
+}
+
+/// A toast about one issue, named first: on the board the write may be to a
+/// card that is out of view.
+fn issue_toast(issue: models.Issue, said: string) -> string {
+  toast(f"{issue.expand.team.key}-{issue.number}: {said}", "")
 }
 
 /// Who a board write runs as (LLL-545). The board token writes as the
@@ -240,14 +264,19 @@ fn create_write(ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<
     labels,
     ..,
   }
-  let _ = writes.create_issue_from_form(who.reads, who.caller, new_issue, form_key(r))?
+  let created = writes.create_issue_from_form(who.reads, who.caller, new_issue, form_key(r))?
   // Only a success closes the dialog and empties the composers, and the
   // server is what says so. If the client cleared optimistically, a rejected
   // create would take a typed description down with it — the field this whole
   // dialog exists for. Clearing new_title matters because the dialog opens
   // carrying the topbar's text: leaving it behind would arm a duplicate the
   // next time someone pressed Enter up there.
-  Ok(signals_event("{\"ni_open\": false, \"new_title\": \"\", \"child_title\": \"\"}"))
+  let mut filed = models.Issue { .. }
+  let said = match json.Unmarshal(created.bytes(), &filed) {
+    Ok(_) => toast("Filed", f"{t.key}-{filed.number}"),
+    Err(_) => toast("Issue filed", ""),
+  }
+  Ok(signals_event("{\"ni_open\": false, \"new_title\": \"\", \"child_title\": \"\"}") + said)
 }
 
 fn state_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<string, pb.CliError> {
@@ -268,7 +297,8 @@ fn state_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<
   // A drag is a move (LLL-685): the server releases the viewer's own hold
   // on a finish and leaves anyone else's.
   let effects = models.transition(models.Ask.Move { to: state, keep_claim: false })
-  patch_issue(who, active, writes.IssuePatch { state: Some(effects), sort: Some(sort), ..writes.IssuePatch.unchanged() })
+  let said = if issue.state() == Some(state) { "reordered" } else { f"moved to {state_label(state.wire())}" }
+  patch_issue(who, active, writes.IssuePatch { state: Some(effects), sort: Some(sort), ..writes.IssuePatch.unchanged() }, said)
 }
 
 /// New manual position for `issue` landing in `state` before the record id
@@ -314,13 +344,14 @@ fn favorite_write(ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Resul
   let issue = records.fetch_issue(ctx, key)?
   let existing = fetch_favorite(ctx, issue.id)?
   if on {
-    if existing.is_some() { return Ok("") }
+    if existing.is_some() { return Ok(issue_toast(issue, "starred")) }
     // member stays empty: a star belongs to the workspace.
     writes.create_favorite(v.reads, caller, models.NewFavorite { issue: issue.id, .. })?
   } else if let Some(fav) = existing {
     writes.delete_favorite(v.reads, caller, fav.id)?
   }
-  Ok("")
+  let said = if on { "starred" } else { "unstarred" }
+  Ok(issue_toast(issue, said))
 }
 
 /// Who writes a workspace row: a favorite or a saved view (LLL-664). Both
@@ -347,7 +378,8 @@ fn priority_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Resu
   // An archived team's board is read-only (TASK-210): the edit is handed
   // only an issue whose team takes writes.
   let active = records.active_issue(issue)?
-  patch_issue(who, active, writes.IssuePatch { priority: Some(prio), ..writes.IssuePatch.unchanged() })
+  let said = if prio == models.Priority.None { "priority cleared" } else { f"priority set to {prio_label(slug)}" }
+  patch_issue(who, active, writes.IssuePatch { priority: Some(prio), ..writes.IssuePatch.unchanged() }, said)
 }
 
 /// Set or clear the issue's marker from the web picker.
@@ -367,7 +399,8 @@ fn emoji_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<
   // An archived team's board is read-only (TASK-210): the edit is handed
   // only an issue whose team takes writes.
   let active = records.active_issue(issue)?
-  patch_issue(who, active, writes.IssuePatch { emoji: Some(emoji), ..writes.IssuePatch.unchanged() })
+  let said = if emoji == "" { "emoji removed" } else { f"emoji set to {emoji}" }
+  patch_issue(who, active, writes.IssuePatch { emoji: Some(emoji), ..writes.IssuePatch.unchanged() }, said)
 }
 
 fn title_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<string, pb.CliError> {
@@ -379,7 +412,7 @@ fn title_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<
   // An archived team's board is read-only (TASK-210): the edit is handed
   // only an issue whose team takes writes.
   let active = records.active_issue(issue)?
-  patch_issue(who, active, writes.IssuePatch { title: Some(title), ..writes.IssuePatch.unchanged() })
+  patch_issue(who, active, writes.IssuePatch { title: Some(title), ..writes.IssuePatch.unchanged() }, "title saved")
 }
 
 /// Replace the description from the board's editor (LLL-784). `base` is the
@@ -405,7 +438,7 @@ fn description_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> R
     let mut opts = writes.UpdateOptions.as_caller(who.caller)
     opts.stamp = Some(active.issue().updated)
     match writes.update_issue(who.reads, active.issue(), patch, opts) {
-      Ok(_) => return Ok(signals_event("{\"edit_desc\": false}")),
+      Ok(_) => return Ok(signals_event("{\"edit_desc\": false}") + issue_toast(active.issue(), "description saved")),
       Err(writes.UpdateFailure.Changed(_)) => continue,
       Err(writes.UpdateFailure.Failed(e)) => return Err(e),
       Err(writes.UpdateFailure.ReplaceMatched(n)) => return Err(pb.failed(f"the description edit matched {n} times")),
@@ -429,12 +462,13 @@ fn project_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Resul
   // An archived team's board is read-only (TASK-210): the edit is handed
   // only an issue whose team takes writes.
   let active = records.active_issue(issue)?
-  let project = if id == "" {
-    writes.Relation.Clear
+  let (project, said) = if id == "" {
+    (writes.Relation.Clear, "project cleared")
   } else {
-    writes.Relation.Set(picked_project(records.fetch_projects(who.reads, query.TeamScope.Only(issue.team))?, id)?.id)
+    let picked = picked_project(records.fetch_projects(who.reads, query.TeamScope.Only(issue.team))?, id)?
+    (writes.Relation.Set(picked.id), f"project set to {picked.name}")
   }
-  patch_issue(who, active, writes.IssuePatch { project, ..writes.IssuePatch.unchanged() })
+  patch_issue(who, active, writes.IssuePatch { project, ..writes.IssuePatch.unchanged() }, said)
 }
 
 fn assignee_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<string, pb.CliError> {
@@ -444,7 +478,7 @@ fn assignee_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Resu
   let issue = who.issue(key)?
   // The picker offers the viewer's roster for the issue's team (LLL-551); a
   // posted id outside it is as unknown as a deleted one.
-  let picked = if id == "" { None } else { Some(picked_member(read_roster(who.reads)?, id)?.id) }
+  let picked = if id == "" { None } else { Some(picked_member(read_roster(who.reads)?, id)?) }
   // An archived team's board is read-only (TASK-210): the edit is handed
   // only an issue whose team takes writes.
   let active = records.active_issue(issue)?
@@ -452,16 +486,15 @@ fn assignee_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Resu
   // picker clears only the viewer's own hold. Taking anyone else's goes
   // through the Release form, which asks for a reason. The write layer reads
   // the observed claim as the viewer.
-  let assignee = match picked {
-    None => writes.Relation.Clear,
-    Some(member) => writes.Relation.Set(member),
+  let (assignee, said) = match picked {
+    None => (writes.Relation.Clear, "unassigned"),
+    Some(member) => (writes.Relation.Set(member.id), f"assigned to {member.name}"),
   }
-  let _ = patch_issue(who, active, writes.IssuePatch { assignee, ..writes.IssuePatch.unchanged() }).map_err(|e| {
+  patch_issue(who, active, writes.IssuePatch { assignee, ..writes.IssuePatch.unchanged() }, said).map_err(|e| {
     if e.has_code(pb.ServerCode.NeedsForce) {
       e.with_message(f"{strings.TrimSuffix(pb.display_error(e).summary, ".")} - release it with a reason first (the Release form on the issue)")
     } else { e }
-  })?
-  Ok("")
+  })
 }
 
 /// Add or remove the one label whose chip was toggled: `label` is its id,
@@ -493,13 +526,13 @@ fn labels_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result
   // An archived team's board is read-only (TASK-210): the edit is handed
   // only an issue whose team takes writes.
   let active = records.active_issue(issue)?
-  let label = picked_label(records.fetch_labels(who.reads, query.TeamScope.Only(issue.team))?, id)?.id
-  let labels = if r.FormValue("on") == "true" {
-    writes.LabelEdit.Delta { add: [label], remove: [] }
+  let label = picked_label(records.fetch_labels(who.reads, query.TeamScope.Only(issue.team))?, id)?
+  let (labels, said) = if r.FormValue("on") == "true" {
+    (writes.LabelEdit.Delta { add: [label.id], remove: [] }, f"label {label.name} added")
   } else {
-    writes.LabelEdit.Delta { add: [], remove: [label] }
+    (writes.LabelEdit.Delta { add: [], remove: [label.id] }, f"label {label.name} removed")
   }
-  patch_issue(who, active, writes.IssuePatch { labels, ..writes.IssuePatch.unchanged() })
+  patch_issue(who, active, writes.IssuePatch { labels, ..writes.IssuePatch.unchanged() }, said)
 }
 
 fn comment_write(ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<string, pb.CliError> {
@@ -521,7 +554,7 @@ fn comment_write(ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result
   // leaves the draft exactly where it was. `mode replace` rather than a morph
   // because a morph retains the live value, which is the thing being cleared.
   let html = render("comment-composer", f"{issue.expand.team.key}-{issue.number}")?
-  Ok(replace_event("#comment-form", html))
+  Ok(replace_event("#comment-form", html) + issue_toast(issue, "comment added"))
 }
 
 /// Save the board's current view under a name (TASK-94, half two): one row
@@ -562,7 +595,7 @@ fn views_save(_ctx: pb.Client, v: Viewing, w: http.ResponseWriter, r: mut Ref<ht
   if team_key != "" {
     set_view_cookie(w, f"lll_view_{team_key}", raw_q.hide)
   }
-  Ok("")
+  Ok(toast(f"Saved view {name}", ""))
 }
 
 /// The board uses its process identity; the button names it explicitly.
@@ -573,12 +606,12 @@ fn claim_write(ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result<s
   // fragment last rendered on the button (LLL-545).
   if let Some(m) = who.member {
     let _ = writes.acquire_claim(who.reads, who.caller, issue.id, m.id, "")?
-    return Ok("")
+    return Ok(issue_toast(issue, "claimed"))
   }
   let Some(member) = records.find_actor(ctx)? else { return Err(pb.failed("No member is configured for this board.")) };
   if r.FormValue("member_id") != member.id.string() { return Err(pb.failed("The board identity changed; refresh before claiming.")) }
   let _ = writes.acquire_claim(who.reads, who.caller, issue.id, member.id, "")?
-  Ok("")
+  Ok(issue_toast(issue, "claimed"))
 }
 
 /// The viewer releases as itself (LLL-662): a member login as that member,
@@ -600,7 +633,7 @@ fn release_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Resul
       e.with_message(f"{strings.TrimSuffix(pb.display_error(e).summary, ".")} - type a reason to release it anyway; it is recorded in a comment on the issue")
     } else { e }
   })?
-  Ok("")
+  Ok(issue_toast(issue, "claim released"))
 }
 
 /// Answer an open ask from the issue page (LLL-837), as the viewer. The form
@@ -615,7 +648,7 @@ fn answer_write(_ctx: pb.Client, v: Viewing, r: mut Ref<http.Request>) -> Result
   let who = acting_as(v)?
   let issue = records.active_issue(who.issue(r.PostFormValue("key"))?)?.issue()
   let _ = writes.answer_ask(who.reads, who.caller, issue.id, ask, answer, "")?
-  Ok("")
+  Ok(issue_toast(issue, "answer sent"))
 }
 
 /// A label id a form posted, parsed against the team's labels: one from
