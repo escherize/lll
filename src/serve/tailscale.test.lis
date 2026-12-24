@@ -1,0 +1,19 @@
+import "models"
+
+fn member(email: string, kind: string) -> models.Member {
+  models.Member { id: "m1", name: "ann", email, kind_wire: kind, .. }
+}
+
+#[test]
+fn a_tailscale_login_names_one_person_by_email() {
+  let ann = member("ann@example.com", "person")
+  assert tailscale_member([ann], "ann@example.com").is_some()
+  assert tailscale_member([ann], "Ann@Example.com").is_some()
+  assert tailscale_member([ann], "eve@example.com").is_none()
+  assert tailscale_member([], "ann@example.com").is_none()
+  // A member picks its own bots' emails; an unknown kind is not a person.
+  assert tailscale_member([member("ann@example.com", "bot")], "ann@example.com").is_none()
+  assert tailscale_member([member("ann@example.com", "")], "ann@example.com").is_none()
+  // Emails that differ only by case name nobody.
+  assert tailscale_member([ann, member("ANN@example.com", "person")], "ann@example.com").is_none()
+}

@@ -1,0 +1,23 @@
+import "config"
+
+fn bound(bind: string) -> config.Settings {
+  config.resolve(config.Env { bind, .. }, config.no_overrides())
+}
+
+#[test]
+fn trusting_tailscale_needs_loopback_and_a_full_name() {
+  for bind in ["", "127.0.0.1", "::1", "localhost"] {
+    let assert Ok(trusted) = trust_tailscale(bound(bind), " Box.Tail1234.ts.net. ")
+    assert trusted.tailscale_name() == "box.tail1234.ts.net"
+  }
+  for bind in ["0.0.0.0", "::", "192.168.1.5", "100.64.0.9", "box.tail1234.ts.net"] {
+    let assert Err(e) = trust_tailscale(bound(bind), "box.tail1234.ts.net")
+    assert e.message.contains("refuses a board that listens on " + bind)
+  }
+  for name in ["", "box", "ts.net", "tail1234.ts.net.evil.example", "https://box.tail1234.ts.net/",
+               "127.0.0.1", "localhost", "*.ts.net", "box.tail1234.ts.net:443"] {
+    assert trust_tailscale(bound(""), name).is_err()
+  }
+  assert bound("").tailscale_name() == ""
+  assert tailscale_lines("", 8100).is_empty()
+}

@@ -56,6 +56,8 @@ SUITES=(
   "test_viewer_reads.py"
   # every registered non-GET board route refuses another origin (LLL-630)
   "test_board_origin.py"
+  # --trust-tailscale: the Serve identity header signs in; forgeries do not (LLL-1066)
+  "test_tailscale_sign_in.py"
   "test_access_agent_prompt.py"
   "test_access_agent_prompt.py lan"
   # invite create + /join/<code>: single-use, bounded by the creator (LLL-544)

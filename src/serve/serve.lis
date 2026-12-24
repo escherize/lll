@@ -214,8 +214,9 @@ pub fn run_server(
     fmt.Println(line)
   }
   // LLL-676: a loopback board answers only loopback Host names, which
-  // refuses DNS-rebinding pages (the API listener checks the same).
-  let handler = gopb.LoopbackHostGuard(bind, mux)
+  // refuses DNS-rebinding pages (the API listener checks the same). The one
+  // other name is the Tailscale Serve name --trust-tailscale gave.
+  let handler = gopb.LoopbackHostGuard(bind, ctx.settings.tailscale_name(), mux)
   for l in also {
     task {
       if let Err(e) = http.Serve(l, handler) { fmt.Println(f"server: {e}") }

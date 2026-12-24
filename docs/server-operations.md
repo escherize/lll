@@ -129,6 +129,56 @@ browser link uses the board process’s identity; each CLI token names its own
 member. Do not publish the file or data directory. Use normal invitations
 when people should have their own browser identity.
 
+### Sign in with Tailscale
+
+A person on your tailnet can open the board without a link or token. Give each
+person the email they use for Tailscale, then start the board with the
+machine's full Tailscale name and point Tailscale Serve at it:
+
+<!-- example-check: skip: needs a tailnet and administrator access -->
+```sh
+lll member set-password NAME --email their@email
+lll up --trust-tailscale box.tail1234.ts.net
+tailscale serve --bg 8100
+```
+
+Use the port in the banner. The first page a person loads at
+`https://box.tail1234.ts.net/` signs that browser in as their member for a
+week; the first page load after that signs in again. They get their member's
+teams and role, and what they write is recorded as theirs. A login that
+matches no person gets the usual sign-in page, which says so. Bots never
+match, and neither does a login that is not an email address, such as
+`name@github`.
+
+`set-password` also asks for a password and ends the member's existing logins,
+so their browsers, their CLI and any agent using their token must sign in
+again. Bots they own keep their own tokens. If it answers `email: Value must be unique`, another account has that email; find it
+with `lll member list`. A person with read-write access to every team can
+create accounts, so check one you do not recognize: a Tailscale login opens
+whichever account has its email. When two emails differ only by case, that
+login opens neither.
+
+**Any program on the board's machine can sign in as any person on the board.**
+Serve removes a forged login from requests that pass through it, but a program
+that connects to the board's port directly can write its own. Leave the option
+off, the default, on a machine you share with people or software you do not
+trust.
+
+**Reach the port only through Serve's HTTPS proxy, as above.** Do not point
+another proxy or tunnel at it, and never use `tailscale serve --tcp` or
+`--tls-terminated-tcp`: they forward raw traffic, a forged login included, so
+anyone on the tailnet could sign in as anyone. The board cannot detect this.
+
+With the option on:
+
+- `lll up` refuses to start unless it listens on loopback only. `--bind` or
+  `LLL_BIND` with a LAN or tailnet address is refused.
+- Tailscale Funnel requests, which come from the public internet, are refused.
+- Only a page load over HTTPS, Serve's default, signs in.
+
+The server's log names the login and member for each sign-in. To end a
+person's access, remove the member.
+
 ## Database administration
 
 The lll web board is the interface for everyday work. The separate database

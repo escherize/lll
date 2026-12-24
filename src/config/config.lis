@@ -166,6 +166,9 @@ pub struct Overrides {
   pub board_token: Option<string>,
   /// The address `lll up --bind` listens on.
   pub bind: Option<string>,
+  /// The Tailscale Serve name `lll up --trust-tailscale` answers (LLL-1066).
+  /// None, the default, trusts no Tailscale header.
+  pub tailscale_name: Option<string>,
   /// The bot file `lll --bot NAME` read (LLL-1002): its url, team and token
   /// each outrank the environment and the files.
   pub bot: Option<BotFile>,
@@ -390,6 +393,13 @@ impl Settings {
     out
   }
 
+  /// These settings trusting Tailscale Serve's identity header at `name`.
+  pub fn with_tailscale_name(self, name: string) -> Settings {
+    let mut out = self
+    out.overrides.tailscale_name = Some(name)
+    out
+  }
+
   /// The same environment and flags over the files as they are now: for a
   /// command that has just written a config file and reports the result.
   pub fn reload(self) -> Settings {
@@ -416,6 +426,12 @@ impl Settings {
   pub fn bind(self) -> string {
     let b = self.overrides.bind.unwrap_or(self.env.bind)
     if b == "" { "127.0.0.1" } else { b }
+  }
+
+  /// The Tailscale Serve name this board trusts identities at, "" when
+  /// `lll up` ran without --trust-tailscale. No file or variable sets it.
+  pub fn tailscale_name(self) -> string {
+    self.overrides.tailscale_name.unwrap_or("")
   }
 
   /// `auto_update` as the config files set it, the repo's over the

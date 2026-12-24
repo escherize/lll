@@ -1,0 +1,76 @@
+import "go:encoding/json"
+import "go:fmt"
+import "go:github.com/escherize/lll/gopb"
+import "go:html"
+import "go:net/http"
+import "go:net/url"
+import "go:os"
+import "go:strings"
+
+import "models"
+import "pb"
+import "query"
+
+// Tailscale sign-in (LLL-1066): `lll up --trust-tailscale NAME` lets a person
+// who opens the board through `tailscale serve` in without a link or token.
+//
+// The header only SIGNS IN. The gate asks here when a browser holds no
+// credential that works; a match hands it the member's own token in the usual
+// cookie, and that cookie is what every later request is checked by, as after
+// /join. What a request must be to be believed is gopb.TailscaleLogin.
+
+/// A sign-in lasts a week, as a team link's does. The next page load after
+/// that signs in again by itself.
+const TAILSCALE_COOKIE_AGE = 604800
+
+/// The member Tailscale says is asking, now signed in, or None with the 401
+/// written.
+fn tailscale_viewer(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>) -> Option<ScopedViewer> {
+  let login = gopb.TailscaleLogin(ctx.settings.tailscale_name(), r)
+  if login == "" {
+    refused(w, r)
+    return None
+  }
+  let note = match tailscale_token(ctx, login) {
+    Ok(Some(tok)) => {
+      if let Some(viewer) = member_viewer(ctx, tok) {
+        set_board_cookie(w, tok, TAILSCALE_COOKIE_AGE)
+        return Some(viewer)
+      }
+      "The board could not sign you in; try again."
+    },
+    Ok(None) => f"Tailscale says you are <strong>{html.EscapeString(login)}</strong>, but no one person on this board has that email. Ask whoever runs the board to set it with <code>lll member set-password NAME --email EMAIL</code>.",
+    Err(e) => {
+      // The cause can name internal addresses: the log gets it, the page not.
+      fmt.Fprintln(os.Stderr, f"board: Tailscale sign-in failed: {e.message}")
+      "The board could not check your Tailscale login; try again."
+    },
+  }
+  refused_saying(w, r, f"<p class='flash' role='alert'>{note}</p>")
+  None
+}
+
+/// A week's token for the one person whose email is `login`, or None. It is
+/// minted with the administrator pair `lll up` holds and checked at boot: no
+/// member may mint another's token, the board's own included.
+fn tailscale_token(ctx: pb.Client, login: string) -> Result<Option<string>, pb.CliError> {
+  let Some(admin) = ctx.settings.admin() else { return Err(pb.failed("no administrator credentials")) }
+  let su = verify_admin(ctx, admin.password)?
+  let filter = url.QueryEscape(f"email:lower = {query.quote(strings.ToLower(login))}")
+  let body = ctx.get_as(f"/api/collections/members/records?perPage=2&filter={filter}", su)?
+  let mut found = models.MemberList { .. }
+  if let Err(e) = json.Unmarshal(body.bytes(), &found) { return Err(pb.failed(f"decoding members: {e}")) }
+  let Some(member) = tailscale_member(found.items, login) else { return Ok(None) }
+  let token = pb.impersonate_member(ctx.url()?, su, member.id.string(), TAILSCALE_COOKIE_AGE)?
+  // Tokens are stateless, so this line is the only record of the sign-in.
+  fmt.Println(f"board  Tailscale signed in {login} as member {member.id}")
+  Ok(Some(token))
+}
+
+/// Pure. The member a login names: exactly one, a person, with that email. A
+/// bot never matches, because any member picks the email of a bot it creates.
+/// Two people whose emails differ only by case are nobody, not a guess.
+fn tailscale_member(found: Slice<models.Member>, login: string) -> Option<models.Member> {
+  if found.length() != 1 { return None }
+  found.find(|m| m.kind() == Some(models.MemberKind.Person) && strings.EqualFold(m.email, login))
+}

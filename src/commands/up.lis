@@ -71,6 +71,13 @@ pub fn up_spec() -> Slice<flags.Flag> {
       help: "start a shareable local board on this reachable address",
       ..,
     },
+    flags.Flag {
+      name: "--trust-tailscale",
+      value: true,
+      hint: "NAME.ts.net",
+      help: "sign members in by the identity header 'tailscale serve' adds at\nthis name; loopback only, and it trusts every program on this machine",
+      ..,
+    },
   ]
 }
 
@@ -128,6 +135,11 @@ fn up_run(input: flags.CommandInput, named: Option<NamedBoard>) -> Result<output
     }
   }
   let ctx = if share_bind != "" { ctx.with_settings(ctx.settings.with_bind(share_bind)) } else { ctx }
+  let ctx = if p.given("--trust-tailscale") {
+    ctx.with_settings(trust_tailscale(ctx.settings, p.one("--trust-tailscale"))?)
+  } else {
+    ctx
+  }
   let mut web_port = if scratch { available_port()? } else { 8100 }
   let raw_port = p.one("--port")
   if raw_port != "" {
@@ -385,6 +397,12 @@ password in its own data directory's .lll-admin.json."),
     }
   }
   let member_token_ok = using_token
+  if ctx.settings.tailscale_name() != "" && !admin_ok {
+    if let Err(e) = superuser_token(db_url, email, pass) {
+      return Err(e.with_message(f"--trust-tailscale signs members in with this server's administrator credentials, and they did not work at {db_url}: {e.message}
+set LLL_ADMIN_EMAIL and LLL_ADMIN_PASSWORD to that server's administrator, or stop it and let lll up start its own"))
+    }
+  }
 
   // An unscoped board cannot create issues, and a configured-but-missing
   // team is fatal further down, so settle the team here: `lll up` on a fresh
@@ -569,7 +587,8 @@ password in its own data directory's .lll-admin.json."),
     Some(n) => (share_lines(n.links, chosen, ctx.settings.board_token()), n.also_listen),
     None => ([], []),
   }
-  streamed(serve.run_server(ctx, chosen, also, refresh, p.given("--admin-ui"), capabilities, shared.append(agent...), scratch))
+  let trailer = shared.append(tailscale_lines(ctx.settings.tailscale_name(), chosen)...).append(agent...)
+  streamed(serve.run_server(ctx, chosen, also, refresh, p.given("--admin-ui"), capabilities, trailer, scratch))
 }
 
 /// Pure. The warning for an API that started on another port than the
@@ -875,6 +894,7 @@ Usage:
   lll up [--port 8100] [--pb-dir pb/pb_data] [--no-open] [--demo] [--admin-ui]
   lll up --scratch [--no-open]
   lll up --bind LAN_OR_TAILSCALE_IP [--no-open]
+  lll up --trust-tailscale NAME.ts.net [--no-open]
 
 Reuses a server API already running at the configured URL; otherwise runs one
 in-process (first free port from the configured port up) after upserting the
@@ -916,6 +936,17 @@ It chooses a local API port, serves the API through the board URL, saves this
 machine's CLI connection, and keeps its board login token in the data directory
 so a restart with the same directory preserves shared links. Run 'lll member
 passes --count 10' in another terminal to create distinct human credentials.
+
+--trust-tailscale NAME.ts.net signs people in without a link when they open the
+board through 'tailscale serve' on this machine, at https://NAME.ts.net/. Their
+Tailscale login must be the email of one member who is a person; bots never
+match. It is off by default, and refuses to start unless the board listens on
+loopback only, because anything that reaches the port directly can forge the
+login. That includes every program and user account on this machine: use it
+only where you trust them all. Point no other proxy or tunnel at the port, and
+never 'tailscale serve --tcp': it forwards a forged login unchecked, so anyone on
+the tailnet could sign in as anyone. Tailscale Funnel (public internet) requests
+are refused.
 
 Whichever way the team was settled, it is written to .lll.toml unless a
 config file already supplies it, so the NEXT boot in this directory needs no
