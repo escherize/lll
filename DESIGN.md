@@ -606,7 +606,8 @@ stays outside page morphs. Static pages update their snapshot on reload.
 ### Avatars (signature)
 - 18px circles with 8.5px/700 avatar-ink initials on a per-member pastel hue
   (`av-0`..`av-3`), assigned server-side from a name hash so the color never
-  shifts between renders, surfaces, or sessions. Appear on cards
+  shifts between renders, surfaces, or sessions. A member's profile picture,
+  when it has one, fills the circle in place of the initials. Appear on cards
   (right-aligned), comments, and the assignee prop.
 
 ### Properties Panel (signature)

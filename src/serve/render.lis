@@ -176,10 +176,18 @@ fn avatar_vm(member: models.Member) -> AvatarVM {
     sum += b as int
   }
   AvatarVM {
+    picture: avatar_src(member),
     initials: strings.Join(first[..min(2, first.length())], ""),
     class: f"av-{sum % 4}",
     bot: member.is_bot(),
   }
+}
+
+/// The board's own address for a member's picture (avatar_file), or "" when
+/// there is none.
+fn avatar_src(member: models.Member) -> string {
+  if member.avatar == "" || member.id == "" { return "" }
+  f"/avatar?member={url.QueryEscape(member.id.string())}&file={url.QueryEscape(member.avatar)}"
 }
 
 fn label_vms(labels: Slice<models.Label>) -> Slice<LabelVM> {

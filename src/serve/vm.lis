@@ -66,8 +66,10 @@ pub struct StateOpt {
 
 /// View model for an avatar: initials, a stable per-name color class, and
 /// whether the member is a bot — the badge the shared avatar template
-/// appends so automation is attributable at a glance (LLL-407).
+/// appends so automation is attributable at a glance (LLL-407). `picture` is
+/// the address of the member's own picture, "" for one that has none.
 pub struct AvatarVM {
+  pub picture: string,
   pub initials: string,
   pub class: string,
   pub bot: bool,

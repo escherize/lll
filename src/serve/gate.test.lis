@@ -29,7 +29,7 @@ fn scoped_viewer_allowlist() {
   let get = |path: string| route_kind(scoped_route("GET", path, false))
   for path in ["/t/AAA", "/t/AAA/", "/t/AAA/attention", "/t/AAA/issues", "/t/AAA/projects", "/t/AAA/docs", "/t/AAA/search",
                "/t/AAA/issue/AAA-3", "/t/AAA/issue/aaa-3", "/t/AAA/doc/index", "/t/aaa/", "/static/app.js",
-               "/issue/AAA-3", "/issue/aaa-3", "/t/BBB/", "/t/BBB/issue/BBB-1", "/events", "/attachments/file",
+               "/issue/AAA-3", "/issue/aaa-3", "/t/BBB/", "/t/BBB/issue/BBB-1", "/events", "/attachments/file", "/avatar",
                "/t/AAA/7", "/t/BBB/7", "/llms.txt"] {
     assert get(path) == "open"
   }

@@ -609,6 +609,8 @@ pub fn scoped_route(method: string, path: string, writes: bool) -> ScopedVerdict
   if path == "/me" && (method == "GET" || method == "HEAD" || method == "POST") {
     return ScopedVerdict.Open
   }
+  // Its own picture, read-only viewers too: no team's data changes.
+  if path == "/me/avatar" && method == "POST" { return ScopedVerdict.Open }
   if method == "POST" && scoped_writes().contains(path) {
     if writes { return ScopedVerdict.Open }
     return ScopedVerdict.Closed("read-only board login: it can read its teams but not change them")
@@ -618,10 +620,10 @@ pub fn scoped_route(method: string, path: string, writes: bool) -> ScopedVerdict
   // A HEAD page read is finite; it must not open the live event stream.
   if method == "HEAD" && path == "/events" { return closed }
   if strings.HasPrefix(path, "/static/") { return ScopedVerdict.Open }
-  // The stream, the attachment download and the bare /issue/KEY address
-  // (cards, search rows and doc links use it) each read their issue or team
+  // The stream, the attachment download, a member's picture and the bare /issue/KEY address
+  // (cards, search rows and doc links use it) each read their record
   // as the viewer before answering.
-  if path == "/events" || path == "/attachments/file" { return ScopedVerdict.Open }
+  if path == "/events" || path == "/attachments/file" || path == "/avatar" { return ScopedVerdict.Open }
   // The agent instructions (LLL-717) list the teams the viewer's own read
   // returns, so a scoped login sees only its teams there too.
   if path == "/llms.txt" { return ScopedVerdict.Open }

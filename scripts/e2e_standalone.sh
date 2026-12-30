@@ -54,6 +54,8 @@ SUITES=(
   "test_board_viewer_scope.py"
   # the board reads as its viewer: team links, the link-token route, one access check (LLL-658)
   "test_viewer_reads.py"
+  # a member's own profile picture: set, replaced, removed, refused, and who sees it
+  "test_member_picture.py"
   # every registered non-GET board route refuses another origin (LLL-630)
   "test_board_origin.py"
   "test_access_agent_prompt.py"

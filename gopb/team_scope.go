@@ -232,6 +232,10 @@ func keepCommitted(app core.App, m *core.Record) *core.Record {
 			m.Set(field, stored.Get(field))
 		}
 	}
+	// Not in guardedMemberFields: a new picture is a file, not a string.
+	if !avatarChanged(m) {
+		m.Set("avatar", stored.GetString("avatar"))
+	}
 	if passwordHash(stored) != passwordHash(loaded) && passwordHash(m) == passwordHash(loaded) {
 		m.SetRaw("password", stored.GetRaw("password"))
 	}

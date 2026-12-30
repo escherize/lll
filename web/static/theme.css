@@ -354,6 +354,8 @@ input:focus, textarea:focus, select:focus {
   background: #7cc0e8;
   color: #0a1620;
 }
+/* A member's own picture, cropped to the same circle as the initials. */
+img.avatar { object-fit: cover; background: none; }
 /* Stable per-member hue, picked server-side from a name hash. */
 .avatar.av-0 { background: #7cc0e8; }
 .avatar.av-1 { background: #d8b06a; }

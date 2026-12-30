@@ -101,6 +101,10 @@ pub struct Member {
   pub editor_teams: Slice<TeamId>,
   #[json(omitempty)]
   pub workspace_role: string,
+  // The stored filename of the member's picture; "" for none, and on a
+  // server that predates pictures.
+  #[json(omitempty)]
+  pub avatar: string,
   // Keys of `teams` the caller can see; filled by 'member list --json' only.
   #[json(omitempty)]
   pub team_keys: Slice<string>,

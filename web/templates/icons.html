@@ -35,4 +35,4 @@
 
 {{define "priority-icon"}}{{if eq . "urgent"}}<svg class="pri-icon" width="14" height="14"><use href="#pri-urgent"/></svg>{{else if ne . "none"}}<svg class="pri-icon" width="14" height="14" style="color:var(--text-3)"><use href="#pri-{{.}}"/></svg>{{end}}{{end}}
 
-{{define "avatar"}}{{if .Initials}}<span class="avatar {{.Class}}">{{.Initials}}</span>{{if .Bot}}<span class="bot-glyph" role="img" aria-label="bot member" title="bot member"><svg width="14" height="14" aria-hidden="true"><use href="#ic-bot"/></svg></span>{{end}}{{end}}{{end}}
+{{define "avatar"}}{{if .Initials}}{{if .Picture}}<img class="avatar" src="{{.Picture}}" alt="{{.Initials}}" width="18" height="18">{{else}}<span class="avatar {{.Class}}">{{.Initials}}</span>{{end}}{{if .Bot}}<span class="bot-glyph" role="img" aria-label="bot member" title="bot member"><svg width="14" height="14" aria-hidden="true"><use href="#ic-bot"/></svg></span>{{end}}{{end}}{{end}}

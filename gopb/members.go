@@ -56,6 +56,7 @@ func registerMemberGuards(app core.App) {
 		}
 		return e.Next()
 	})
+	registerMemberAvatar(app)
 	app.OnRecordAuthWithPasswordRequest("members").BindFunc(func(e *core.RecordAuthWithPasswordRequestEvent) error {
 		// Fires after the identity lookup and before the password check, so
 		// the refusal names the account kind instead of grading a password a

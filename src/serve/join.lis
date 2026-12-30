@@ -199,7 +199,7 @@ fn join_respond(w: http.ResponseWriter, status: int, page: string) {
   h.Set("X-Frame-Options", "DENY")
   h.Set(
     "Content-Security-Policy",
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   )
   w.WriteHeader(status)
   let _ = w.Write(page.bytes())
@@ -244,24 +244,24 @@ autocomplete='name' spellcheck='false'>
 
 /// GET /me: who this browser is signed in as, its boards, and the offer of
 /// a CLI login. Never the token itself.
-pub fn me_page(_ctx: pb.Client, w: http.ResponseWriter, _r: Ref<http.Request>, viewer: Viewer) {
-  join_respond(w, 200, me_html(viewer, "", ""))
+pub fn me_page(ctx: pb.Client, w: http.ResponseWriter, _r: Ref<http.Request>, viewer: Viewer) {
+  join_respond(w, 200, me_html(viewer, "", "", viewer_picture(ctx, viewer), ""))
 }
 
 /// POST /me: the same page, plus the member's CLI login. Only a member
 /// cookie has one: the board token and a view-only link name no member.
 /// The board's origin guard has already refused a POST from another page.
-pub fn me_cli(_ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, viewer: Viewer) {
+pub fn me_cli(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, viewer: Viewer) {
   let token = match viewer {
     Viewer.Scoped(v) => v.member.map_or("", |m| m.token),
     Viewer.Full => "",
   }
   if token == "" {
-    join_respond(w, 403, me_html(viewer, "", ""))
+    join_respond(w, 403, me_html(viewer, "", "", "", ""))
     return
   }
   match request_origin(r) {
-    Ok(origin) => join_respond(w, 200, me_html(viewer, origin, token)),
+    Ok(origin) => join_respond(w, 200, me_html(viewer, origin, token, viewer_picture(ctx, viewer), "")),
     Err(_) => join_respond(
       w,
       400,
@@ -275,11 +275,13 @@ pub fn me_cli(_ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>, vie
 }
 
 /// The /me page. `token` is "" until the member asks for its CLI login;
+/// `picture` is the address of its picture, "" for none;
+/// `refused` is why a new picture was not saved, "" when none was refused;
 /// `origin` is the address the browser reached the board at, which serves
 /// the API too, so it is the CLI's --url.
-pub fn me_html(viewer: Viewer, origin: string, token: string) -> string {
+pub fn me_html(viewer: Viewer, origin: string, token: string, picture: string, refused: string) -> string {
   let body = match viewer {
-    Viewer.Full => "<p>This browser is signed in with the board token. It opens every team and names no member, so there is no CLI login to show here.</p>
+    Viewer.Full => "<p>This browser is signed in with the board token. It opens every team and names no member, so there is no CLI login and no profile picture to show here. A member sets its picture from its own login.</p>
 <p>On the machine running <code>lll up</code>, the CLI is already logged in: <code>lll whoami</code> says as whom. To give someone else a login, run <code>lll invite create --team KEY</code> and send them the link.</p>
 <p><a href='/'>Open the board</a></p>",
     Viewer.Scoped(v) => match v.member {
@@ -287,6 +289,7 @@ pub fn me_html(viewer: Viewer, origin: string, token: string) -> string {
 {board_links(v.teams)}",
       Some(m) => f"<p>Signed in as <strong>{template.HTMLEscapeString(viewer_words(v))}</strong>.</p>
 {board_links(v.teams)}
+{avatar_section(picture, refused)}
 <h2>Use lll from your terminal</h2>
 {cli_steps(m, v.teams, origin, token)}",
     },

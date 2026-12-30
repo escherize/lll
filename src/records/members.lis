@@ -52,6 +52,12 @@ pub fn member_by_id(ctx: pb.Client, id: models.MemberId) -> Result<models.Member
   Ok(m)
 }
 
+/// The member a web request names. The id is unchecked input, so it is
+/// escaped to stay one path segment.
+pub fn requested_member(ctx: pb.Client, id: string) -> Result<models.Member, pb.CliError> {
+  member_by_id(ctx, url.PathEscape(id) as models.MemberId)
+}
+
 /// `m`'s access as the server applies it (LLL-543): a bot with an owner
 /// holds its own access within its owner's current access. The second value
 /// is the owner when that cap is narrower than the bot's own access, so the

@@ -228,8 +228,9 @@ Server settings, environment only, read by `lll up`:
 The board is server-rendered: all teams at `/`, one team at `/t/KEY/`,
 attention at `/t/KEY/attention` (waiting on me, unaddressed asks with inline
 answer forms, mine, and bots at work), issues at `/issue/KEY-123`, docs at
-`/t/KEY/docs`, search at `/search?q=TEXT`, and your login at `/me`. Changes
-appear in every open page without a reload.
+`/t/KEY/docs`, search at `/search?q=TEXT`, and your login and profile picture
+at `/me`. Changes appear in every open page without a reload; a new picture
+shows the next time a page draws.
 Cards drag between state columns. `/search` queries the database, so a search
 is a shareable URL; `lll search TEXT` runs the same engine.
 

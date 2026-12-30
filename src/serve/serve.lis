@@ -262,6 +262,8 @@ fn board_mux(
   // it answers the cookie the join just set.
   mux.HandleFunc("GET /me", gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| me_page(ctx, w, r, v.viewer)))
   mux.HandleFunc("POST /me", gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| me_cli(ctx, w, r, v.viewer)))
+  mux.HandleFunc("POST /me/avatar", gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| me_avatar(w, r, v)))
+  mux.HandleFunc("GET /avatar", gated(ctx, |w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing| avatar_file(v.reads, w, r)))
   //
   // Every BOARD route sits behind the board gate (serve/gate.lis): pages,
   // writes, the SSE stream and static assets alike answer only board-token

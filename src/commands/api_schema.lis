@@ -251,6 +251,7 @@ Rules: list @request.auth.id != \"\" && ((@request.auth.scope = \"all\" && (@req
 | editor_teams | relation |  | maxSelect: 999; relation to teams |
 | workspace_role | select |  | values: member, admin |
 | projects | relation |  | maxSelect: 999; relation to projects |
+| avatar | file |  |  |
 
 ## permission_events (base)
 

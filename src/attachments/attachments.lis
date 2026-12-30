@@ -88,6 +88,20 @@ pub fn read_stored(ctx: pb.Client, collection: string, id: string, filename: str
   ctx.download(path).map_err(|e| redact_token_error(e, token))
 }
 
+/// read_stored for an image cut to `thumb`, one of the sizes the field
+/// lists (a member's picture).
+pub fn read_thumb(
+  ctx: pb.Client,
+  collection: string,
+  id: string,
+  filename: string,
+  thumb: string,
+) -> Result<string, pb.CliError> {
+  let token = file_token(ctx)?
+  let path = f"{file_path(collection, id, filename, token)}&thumb={url.QueryEscape(thumb)}"
+  ctx.download(path).map_err(|e| redact_token_error(e, token))
+}
+
 fn read_stored_head(ctx: pb.Client, collection: string, id: string, filename: string, max_bytes: int64) -> Result<string, pb.CliError> {
   let token = file_token(ctx)?
   let path = file_path(collection, id, filename, token)

@@ -40,17 +40,17 @@ fn the_join_form_accepts_into_the_existing_login() {
 fn the_me_page_shows_a_token_only_after_the_post() {
   let ada = ViewerMember { id: "m1", name: "Ada", token: "tok.en.x", access: models.Access { reach: models.Reach.Teams([]), mode: models.Mode.ReadOnly, .. } , workspace_admin: false }
   let viewer = Viewer.Scoped(ScopedViewer { teams: ["ALPHA"], member: Some(ada) })
-  let offer = me_html(viewer, "", "")
+  let offer = me_html(viewer, "", "", "", "")
   assert !strings.Contains(offer, "tok.en.x")
   assert strings.Contains(offer, "action='/me'")
   assert strings.Contains(offer, "href='/t/ALPHA/'")
-  let shown = me_html(viewer, "http://127.0.0.1:8100", "tok.en.x")
+  let shown = me_html(viewer, "http://127.0.0.1:8100", "tok.en.x", "", "")
   assert strings.Contains(shown, "lll login --url http://127.0.0.1:8100 --token -")
   assert strings.Contains(shown, "lll attach --key ALPHA")
   assert strings.Contains(shown, "reads as you")
   let link = Viewer.Scoped(ScopedViewer { teams: ["ALPHA"], member: None })
-  assert strings.Contains(me_html(link, "", ""), "names no member")
-  assert !strings.Contains(me_html(Viewer.Full, "", ""), "action='/me'")
+  assert strings.Contains(me_html(link, "", "", "", ""), "names no member")
+  assert !strings.Contains(me_html(Viewer.Full, "", "", "", ""), "action='/me'")
 }
 
 #[test]
@@ -67,11 +67,11 @@ fn the_member_setup_names_its_own_bot_without_exposing_the_personal_token_on_get
   let viewer = Viewer.Scoped(
     ScopedViewer { teams: ["ALPHA"], member: Some(ada) },
   )
-  let page = me_html(viewer, "https://board.example", "private-token")
+  let page = me_html(viewer, "https://board.example", "private-token", "", "")
   assert page.contains("lll bot create bot-ada-script --team ALPHA")
   assert !page.contains("Ada <script>")
   assert page.contains("already attached")
-  assert !me_html(viewer, "", "").contains("private-token")
+  assert !me_html(viewer, "", "", "", "").contains("private-token")
   let reader = ViewerMember {
     access: models.Access {
       reach: models.Reach.Teams([]),
@@ -83,7 +83,37 @@ fn the_member_setup_names_its_own_bot_without_exposing_the_personal_token_on_get
     Viewer.Scoped(ScopedViewer { teams: ["ALPHA"], member: Some(reader) }),
     "https://board.example",
     "private-token",
+    "",
+    "",
   )
   assert !read_page.contains("lll bot create")
   assert read_page.contains("creating an agent needs a read-write login")
+}
+
+#[test]
+fn the_me_page_offers_a_picture_only_to_a_member() {
+  let ada = ViewerMember { id: "m1", name: "Ada", token: "tok.en.x", access: models.Access { reach: models.Reach.Teams([]), mode: models.Mode.ReadOnly, .. } , workspace_admin: false }
+  let viewer = Viewer.Scoped(ScopedViewer { teams: ["ALPHA"], member: Some(ada) })
+  let without = me_html(viewer, "", "", "", "")
+  assert without.contains("Save picture")
+  assert !without.contains("Remove picture")
+  let with_one = me_html(viewer, "", "", "/avatar?member=m1&file=ada.png", "")
+  assert with_one.contains("src='/avatar?member=m1&amp;file=ada.png'")
+  assert with_one.contains("Remove picture")
+  assert !me_html(Viewer.Full, "", "", "", "").contains("Save picture")
+  let refused = me_html(viewer, "", "", "", "too <big>")
+  assert refused.contains("role='alert'")
+  assert refused.contains("too &lt;big&gt;")
+  assert refused.contains("Save picture")
+}
+
+#[test]
+fn a_refused_picture_says_why() {
+  let png = "\x89PNG\x0D\x0A\x1A\x0A"
+  assert picture_problem(png.bytes()) == ""
+  assert picture_problem((png + "acTL....IDAT").bytes()).contains("animated PNG")
+  assert picture_problem((png + "IDAT..acTL").bytes()) == ""
+  assert picture_problem([]).contains("empty")
+  assert picture_problem(strings.Repeat(png, 131073).bytes()).contains("larger than 1 MB")
+  assert picture_problem("<svg xmlns='http://www.w3.org/2000/svg'/>".bytes()).contains("must be a PNG")
 }

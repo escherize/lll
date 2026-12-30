@@ -1,0 +1,154 @@
+import "go:bytes"
+import "go:html/template"
+import "go:io"
+import "go:mime/multipart"
+import "go:net/http"
+import "go:net/url"
+import "go:path/filepath"
+import "go:time"
+
+import "attachments"
+import "models"
+import "pb"
+import "records"
+
+// A member's own picture, set and removed on /me. PocketBase's avatar field
+// enforces size and image type; the checks here only word the refusal. gopb
+// (member_avatar.go) refuses a picture that costs too much to decode, and lets
+// only the member itself change it, so the write rides the member's own token.
+
+const PICTURE_LIMIT: int = 1024 * 1024
+
+/// Why PocketBase would refuse this picture, or "" when it would not.
+fn picture_problem(data: Slice<byte>) -> string {
+  if data.is_empty() { return "the file is empty" }
+  if data.length() > PICTURE_LIMIT { return "the picture is larger than 1 MB" }
+  let content_type = http.DetectContentType(data)
+  if !is_raster(content_type) { return "the picture must be a PNG, JPEG, GIF or WebP file" }
+  // An animated PNG names itself in a chunk before its pixels. PocketBase
+  // gives it a type of its own and makes no thumbnail of it.
+  let (head, _, _) = bytes.Cut(data, "IDAT".bytes())
+  if content_type == "image/png" && bytes.Contains(head, "acTL".bytes()) { return "an animated PNG does not work here; save it as a still picture" }
+  ""
+}
+
+fn is_raster(content_type: string) -> bool {
+  ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(content_type)
+}
+
+/// GET /avatar?member=ID&file=NAME: a member's picture, cut to 64x64. `ctx`
+/// is the viewer's read client, so PocketBase decides who may see it. The
+/// name changes with every upload, so the browser may keep the answer.
+fn avatar_file(ctx: pb.Client, w: http.ResponseWriter, r: Ref<http.Request>) {
+  let mut request = r.Clone(r.Context())
+  let filename = request.FormValue("file")
+  let result = records.requested_member(ctx, request.FormValue("member")).and_then(|m| {
+    if filename == "" || m.avatar != filename { return Err(pb.failed("no such picture")) }
+    attachments.read_thumb(ctx, "members", m.id.string(), filename, "64x64")
+  })
+  let data = match result {
+    Ok(data) => data.bytes(),
+    Err(_) => { http.Error(w, "no such picture", 404); return },
+  }
+  let content_type = http.DetectContentType(data)
+  if !is_raster(content_type) { http.Error(w, "no such picture", 404); return }
+  w.Header().Set("Content-Type", content_type)
+  w.Header().Set("X-Content-Type-Options", "nosniff")
+  w.Header().Set("Cache-Control", "private, max-age=86400, immutable")
+  w.Header().Set("Content-Security-Policy", "sandbox")
+  let mut reader = bytes.NewReader(data)
+  http.ServeContent(w, r, "", time.Time { .. }, reader)
+}
+
+/// POST /me/avatar: store the uploaded picture, or clear it for `remove=1`,
+/// then show /me again.
+fn me_avatar(w: http.ResponseWriter, r: Ref<http.Request>, v: Viewing) {
+  let mut wr = r.Clone(r.Context())
+  let member = match v.viewer {
+    Viewer.Scoped(s) => s.member,
+    Viewer.Full => None,
+  }
+  let Some(m) = member else {
+    join_respond(w, 403, me_html(v.viewer, "", "", "", ""))
+    return
+  }
+  match save_avatar(v.reads, m, wr) {
+    Ok(_) => http.Redirect(w, r, "/me", 303),
+    Err(e) => join_respond(w, 400, me_html(v.viewer, "", "", viewer_picture(v.reads, v.viewer), e.message)),
+  }
+}
+
+fn save_avatar(ctx: pb.Client, m: ViewerMember, r: mut Ref<http.Request>) -> Result<(), pb.CliError> {
+  // The field's own limit is 1 MB. This bound only stops an endless body,
+  // and leaves room for PocketBase to name the real limit.
+  let Some(body) = r.Body else { return Err(pb.failed("choose a picture")) }
+  r.Body = Some(io.NopCloser(io.LimitReader(body, (8 * 1024 * 1024) as int64)))
+  let parsed = r.ParseMultipartForm((1024 * 1024) as int64)
+  if let Some(form) = r.MultipartForm { defer { let _ = form.RemoveAll() } }
+  if let Err(_) = parsed { return Err(pb.failed("the picture is too large or did not arrive whole; the limit is 1 MB")) }
+  let path = f"/api/collections/members/records/{url.PathEscape(m.id.string())}"
+  let caller = pb.Caller.Member(m.token)
+  if r.FormValue("remove") == "1" {
+    let _ = ctx.upload_as(caller, "PATCH", path, "{\"avatar\":null}", "application/json", "")?
+    return Ok(())
+  }
+  let (file, header) = match r.FormFile("avatar") {
+    Ok(pair) => pair,
+    Err(_) => return Err(pb.failed("choose a picture")),
+  }
+  defer file.Close()
+  let data = match io.ReadAll(file) {
+    Partial.Ok(data) => data,
+    Partial.Both(_, e) | Partial.Err(e) => return Err(pb.failed(f"reading the picture: {e}")),
+  }
+  let problem = picture_problem(data)
+  if problem != "" { return Err(pb.failed(problem)) }
+  let mut buffer = bytes.Buffer { .. }
+  let mut writer = multipart.NewWriter(&buffer)
+  let part = match writer.CreateFormFile("avatar", filepath.Base(header.Filename)) {
+    Ok(part) => part,
+    Err(e) => return Err(pb.failed(f"encoding the picture: {e}")),
+  }
+  let Partial.Ok(_) = part.Write(data) else { return Err(pb.failed("encoding the picture failed")) }
+  if let Err(e) = writer.Close() { return Err(pb.failed(f"encoding the picture: {e}")) }
+  let _ = ctx.upload_as(caller, "PATCH", path, buffer.String(), writer.FormDataContentType(), "")?
+  Ok(())
+}
+
+/// The picture part of /me: the picture now, and the forms that change it.
+fn avatar_section(picture: string, refused: string) -> string {
+  let button = "style='padding: .45rem .9rem; font: inherit; cursor: pointer;'"
+  let (now, remove) = if picture == "" {
+    ("", "")
+  } else {
+    (
+      f"<p><img src='{template.HTMLEscapeString(picture)}' alt='Your picture' width='64' height='64' style='border-radius: 50%; object-fit: cover;'></p>",
+      f"<form method='post' action='/me/avatar' enctype='multipart/form-data' style='margin-top: .6rem;'><input type='hidden' name='remove' value='1'><button type='submit' {button}>Remove picture</button></form>",
+    )
+  }
+  let problem = if refused == "" {
+    ""
+  } else {
+    f"<p role='alert'><strong>Your picture was not changed:</strong> {template.HTMLEscapeString(refused)}</p>"
+  }
+  f"<h2>Your picture</h2>
+{problem}
+{now}
+<form method='post' action='/me/avatar' enctype='multipart/form-data'>
+<label for='avatar'>PNG, JPEG, GIF or WebP, up to 1 MB. The board crops it to a circle. People who can see you on the board can also open the original file, with any details a camera put in it, such as the place.</label><br>
+<input id='avatar' name='avatar' type='file' required accept='image/png,image/jpeg,image/gif,image/webp' style='margin: .6rem 0; font: inherit;'>
+<button type='submit' {button}>Save picture</button>
+</form>
+{remove}"
+}
+
+/// The viewer's own stored picture, or "" when it has none or names no
+/// member. A failed read shows no picture rather than failing the page.
+fn viewer_picture(ctx: pb.Client, viewer: Viewer) -> string {
+  let Viewer.Scoped(v) = viewer else { return "" }
+  let Some(m) = v.member else { return "" }
+  match records.member_by_id(ctx, m.id) {
+    Ok(member) => avatar_src(member),
+    Err(_) => "",
+  }
+}

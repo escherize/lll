@@ -558,3 +558,11 @@ fn bot_comment_runs_fold_at_five_while_preserving_human_and_raw() {
     assert raw.contains(body)
   }
 }
+
+#[test]
+fn an_avatar_carries_the_members_picture_when_it_has_one() {
+  let ada = models.Member { id: "m1", name: "Ada", avatar: "ada_x1.png", .. }
+  assert avatar_vm(ada).picture == "/avatar?member=m1&file=ada_x1.png"
+  assert avatar_vm(ada).initials == "A"
+  assert avatar_vm(models.Member { id: "m1", name: "Ada", .. }).picture == ""
+}
